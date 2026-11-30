@@ -84,7 +84,9 @@ Source = "https://github.com/IHB-IBR-department/ConnInfPy"
 
 [project.optional-dependencies]
 app = [
-    "streamlit>=1.47",
+    # The test suite uses AppTest.session_state as a dict (`.get`), which needs
+    # the SessionStateProxy added in Streamlit 1.64.
+    "streamlit>=1.64",
     "pyyaml",
     "networkx",
     "nibabel>=3.2",
