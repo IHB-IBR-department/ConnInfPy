@@ -10,6 +10,14 @@ def render_workspace_docs_view():
         render_help("workspace_documentation")
     
     st.markdown("""
+    #### Preparing Atlases
+    - **Bundled (nothing to install):** the Schaefer-100/200/400 Yeo-7 ROI tables ship with the package (MIT).
+    - **On-demand (third-party licences):** the Brainnetome BNA-246 atlas and the SUIT cerebellar atlas are not bundled. Prepare them in the sidebar (**Atlas metadata → Prepare BNA-246 atlas**) or on the command line (`conninfpy download-atlases --accept-licenses`).
+    - **What BNA-246 consists of:** the BrainMap behavioural profiles download directly; the `BN_Atlas_246_1mm/2mm.nii.gz` images and the `sources/` tables come from CAS Cloud Box share pages (https://atlas.brainnetome.org/download.html) that need a browser — provide them via a local folder or upload in the sidebar, and `bna246.csv` / `bna246_hierarchy.csv` are rebuilt and SHA-256-verified from them. The same flow accepts `--from-dir <folder>` on the CLI.
+    - **Cache location:** `~/.cache/conninfpy/atlases` (override with the `CONNINFPY_ATLAS_DIR` environment variable); optional Brainnetome originals live under `~/conninfpy_data/brainnetome` (`CONNINFPY_DATA` / `CONNINFPY_BNA_DIR`).
+    - **What needs what:** the sidebar reference parcellation needs the two derived CSVs; the Brainnetome Annotation step additionally needs the 1 mm label image (`BrainnetomeReference`). Deriving the tables requires `openpyxl`.
+    - **Licences & citation:** Brainnetome — non-commercial research use with attribution and share-alike (cite Fan et al., 2016); SUIT — CC BY 4.0 (cite Diedrichsen et al., 2009). The full notice is shown before any in-app download.
+
     #### Experimental Designs
     - **Two-sample comparison:** permutation t-test of independent groups; Student's t (pooled variance, the app default and the NBS toolbox choice) or Welch's t (separate variances).
     - **Paired contrast:** Subject-wise difference contrast. The two conditions must be a strict one-to-one subject match: condition A (baseline) keeps the phenotype row order, condition B is matched by subject ID, and empty IDs, duplicate IDs within a condition, a subject measured in only one condition or different numbers of rows block the run and name the subjects. Nothing is dropped, sorted or matched by row position.

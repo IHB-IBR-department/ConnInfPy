@@ -44,9 +44,16 @@ def test_upload_loader_uses_only_bytes():
 def test_public_ui_hides_paths_and_manifest(monkeypatch):
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
+    # Examples section is the default; own-data options live behind the section radio.
     mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
     assert 'Dataset Manifest (data.yaml)' not in mode.options
+    assert 'Upload data' not in mode.options
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
+    mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
     assert 'Upload data' in mode.options
+    assert 'Built-in data' not in mode.options
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Explore examples').run()
+    mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
     mode.set_value('Built-in data').run()
     assert not app.exception
     assert not any('path' in x.label.lower() for x in app.text_input)
@@ -58,6 +65,7 @@ def test_public_ui_hides_paths_and_manifest(monkeypatch):
     assert not app.exception
     assert not any(x.label == 'Custom atlas source' for x in app.radio)
     assert not any('path' in x.label.lower() for x in app.text_input)
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
     next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
     assert not app.exception
     assert len(app.get('file_uploader')) >= 1
@@ -98,6 +106,7 @@ def test_public_upload_loads(monkeypatch):
                         lambda label, *, key, **kw: fake if key == 'data:upload_numpy' else (None if key == 'data:upload_pheno' else original(label, key=key, **kw)))
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
     next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
     assert not app.exception
     app.button(key='load_dataset_btn').click().run()
@@ -197,6 +206,7 @@ def test_public_mode_suppresses_st_exception_on_load_error(monkeypatch):
     monkeypatch.setattr(data_ingestion._UploadedNumpyLoader, 'load', _flaky_load)
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
     next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
     app.button(key='load_dataset_btn').click().run()
     assert len(app.error) >= 1

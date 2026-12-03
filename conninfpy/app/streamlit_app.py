@@ -11,6 +11,7 @@ from conninfpy.app.components.design_inference import render_design_inference_vi
 from conninfpy.app.components.inference_results import render_inference_results_view
 from conninfpy.app.components.bna_annotation import render_bna_annotation_view
 from conninfpy.app.components.workspace_docs import render_workspace_docs_view
+from conninfpy.app.utils.atlas_prepare import render_atlas_prepare_ui
 from conninfpy.app.utils.atlas_wizard import (
     custom_atlas_csv_template,
     inspect_atlas_readiness,
@@ -20,7 +21,7 @@ from conninfpy.app.utils.helpers import PROJECT_ROOT, is_public_mode, atlas_has_
 from conninfpy.app.utils.ui_state import persistent_file_uploader, persistent_key, retain_widget_state
 from conninfpy.app.utils.workspace import (
     DATA_TAB, DESIGN_TAB, RESULTS_TAB, ANNOTATION_TAB, DOCS_TAB,
-    render_analysis_context, render_progress, render_workspace_banner,
+    atlas_display_name, render_analysis_context, render_progress, render_workspace_banner,
 )
 from conninfpy.app.utils.workspace_io import (
     WorkspaceArchiveError,
@@ -196,7 +197,17 @@ with st.sidebar.expander("Save & restore workspace", expanded=False):
         except WorkspaceArchiveError as exc:
             st.error(str(exc))
 st.sidebar.markdown("### Atlas metadata")
-st.sidebar.caption("Used for the next dataset load. The active analysis keeps its loaded atlas.")
+_active_dataset_atlas = (
+    st.session_state.get("dataset_atlas")
+    or st.session_state.get("loaded_reference_atlas")
+)
+if _active_dataset_atlas is not None:
+    st.sidebar.caption(
+        f"Active analysis atlas: {atlas_display_name(_active_dataset_atlas, 'loaded dataset')}. "
+        "New selections below apply to the next dataset load."
+    )
+else:
+    st.sidebar.caption("Used for the next dataset load. The active analysis keeps its loaded atlas.")
 if st.session_state.get("atlas_mode") == "Custom atlas CSV":
     st.session_state["atlas_mode"] = "Custom atlas"
 atlas_mode = st.sidebar.radio("Atlas Metadata", ["No atlas metadata", "Bundled atlas", "Custom atlas"], index=1, key="atlas_mode")
@@ -215,8 +226,6 @@ if atlas_mode == "Bundled atlas":
             "bundled Schaefer atlas."
         )
         base_atlas = None
-    if "BNA-246" not in atlas_options:
-        st.sidebar.caption("BNA-246 becomes available after `conninfpy download-atlases` populates the atlas cache.")
     palette = {
         "Schaefer-100 Yeo-7": str(Path(__file__).resolve().parent / "assets/yeo7_schaefer100_sidebar_palette.png"),
         "Schaefer-200 Yeo-7": str(Path(__file__).resolve().parent / "assets/yeo7_schaefer200_sidebar_palette.png"),
@@ -281,6 +290,8 @@ elif atlas_mode == "Custom atlas":
             "- **3D NIfTI mask**: 3D integer labels (`0 = background`), ROI order = ascending label IDs (matching nilearn `NiftiLabelsMasker`), optional LUT (`id, name[, network]` or FreeSurfer LUT). 4D probabilistic maps are not label masks — convert to 3D integer labels or supply an MNI coordinate CSV.\n"
             "- **What each provides**: `name` → edge tables; `network` → `network_summary` + `cNBS`/`NI-TFNBS`/`FBC-TFNBS`; `x, y, z` → Brainnetome `sphere` annotation; 3D NIfTI → exact Brainnetome + SUIT `parcel` annotation."
         )
+
+render_atlas_prepare_ui()
 
 if base_atlas is None:
     st.sidebar.caption("Atlas metadata is optional for statistics. Network-aware methods need network labels; annotation needs ROI coordinates or a parcellation image.")

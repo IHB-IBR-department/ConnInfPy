@@ -557,6 +557,7 @@ Data: NBS v1.2 example, GNU GPL v3 or later; see `datasets/demo/NBS_schizophreni
     "manifest_import": """
 **Manifest Ingestion**
 - A `data.yaml` file declares `schema_version`, `name`, a supported `loader`, and its file `paths`. Add `params` for loader options, `preprocessing` for requested connectivity construction, and `checks` for expected dimensions.
+- An external phenotype table (participants.tsv / pheno.csv) joins by a subject ID column named `subject_id`, `participant_id`, `subject`, `sub_id`, or `id` (case-insensitive). Any other ID column name leaves the table unused — the load then warns with the accepted names.
 - Known preprocessing facts (GSR yes/no, estimator, standardize, shrinkage, TR) are carried from loaders and manifests into the analysis record; `preprocessing.applied` in the manifest declares what was done upstream (a declaration — the record keeps it separate from what this pipeline computed), while anything undeclared stays **unknown** and is never inferred from the connectivity values.
 - Relative paths are resolved from the manifest's own folder. Use `BUILTIN:<file>` for packaged atlas assets, for example `BUILTIN:bna246.csv`.
 - For ready connectivity matrices, choose the matching loader and include atlas metadata whenever ROI labels, networks, coordinates, or brain plots are needed.
@@ -622,6 +623,13 @@ Describes the ROIs and the detected connections with the Brainnetome atlas (BNA-
 - **BrainMap domains**: published forward-inference associations (which tasks activate a region in the literature). They are not the function of a region or of a connection; a region without terms has too few BrainMap studies.
 - **Summaries** put the detections next to the tested opportunities; nothing is tested and the correction is unchanged.
 - **Distance QC**: a contrast that covaries with head motion often shows short-range increases and long-range decreases.
+""",
+    "atlas_preparation": """
+**Preparing the BNA-246 Atlas**
+- The Schaefer atlases are bundled; the Brainnetome BNA-246 and SUIT atlases are third-party and prepared on demand into the local cache (`CONNINFPY_ATLAS_DIR`, default `~/.cache/conninfpy/atlases`).
+- The BrainMap profiles download directly. The `BN_Atlas_246_1mm/2mm.nii.gz` images and the `sources/` tables come from CAS Cloud Box share pages (https://atlas.brainnetome.org/download.html) — download them in a browser, then point the sidebar section at the folder or upload the files; `bna246.csv` / `bna246_hierarchy.csv` are derived and SHA-256-verified automatically (`openpyxl` required).
+- The sidebar reference parcellation needs the two derived CSVs; the Brainnetome Annotation step additionally needs the 1 mm label image.
+- The CLI equivalent is `conninfpy download-atlases --accept-licenses [--from-dir <folder>]`; see the Workspace Documentation tab for the full manual.
 """,
     "workspace_documentation": """
 **Workspace Documentation**
