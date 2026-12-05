@@ -643,7 +643,7 @@ class NiftiDirectoryLoader(BaseDataLoader):
         if groups:
             pheno["group"] = groups
 
-        merge_notes: list[str] = []
+        merge_notes = []
         pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes)
 
         atlas = _load_atlas_if_present(self.atlas_metadata)
