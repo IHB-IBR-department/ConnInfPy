@@ -3,7 +3,16 @@
 PALM is the reference MATLAB implementation for permutation inference on
 the GLM in neuroimaging. We validate the shared infrastructure —
 per-edge OLS t-stat, Freedman–Lane permutation, max-statistic FWER —
-on synthetic two-sample and one-sample designs.
+on synthetic two-sample (with and without continuous nuisance covariates,
+both one-sided and ``-twotail``), one-sample/paired (``-ise``), and
+site-stratified (``-eb -within``) designs.
+
+Tail convention: ConnInfPy v2.0 defaults to ``two_tailed=True`` (joint
+two-tailed max-statistic null across positive and negative tails), whereas
+PALM's default ``out_dat_tstat_fwep.csv`` without ``-twotail`` is one-sided.
+All one-sided PALM comparisons therefore pass ``two_tailed=False``
+explicitly, while the ``-twotail`` test validates ConnInfPy's default
+``two_tailed=True`` mode directly.
 
 PALM operates on (n, m) flat data and conninfpy on (n, N, N) tensors,
 so we generate flat data and symmetrize into the upper triangle of an
@@ -194,14 +203,16 @@ class TestPalmEquivalenceTwoSample(unittest.TestCase):
         )
 
     def test_fwer_pvalues_match_palm(self):
-        """Test C: FWER-corrected p-values within 2/n_perm MC quanta."""
+        """Test C: One-sided FWER p-values within 2/n_perm MC quanta."""
         Y_3d = _flat_to_3d(self.Y_flat, self.N)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # rng deprecation chatter
+            # ConnInfPy v2.0 defaults to two_tailed=True (joint two-tailed null);
+            # PALM without -twotail outputs one-sided FWER p-values.
             res = compute_p_val_glm(
                 Y_3d, design_matrix=self.X, contrast=self.contrast,
                 stat_type="tstat", method="tstat",
-                n_permutations=N_PERM, use_mp=False, rng=42,
+                n_permutations=N_PERM, two_tailed=False, use_mp=False, rng=42,
             )
         # PALM's [0, 1] contrast → "Group2 > Group1" → conninfpy's positive tail
         cinf_p = res["positive"][self.iu[0], self.iu[1]]
@@ -230,16 +241,13 @@ class TestPalmEquivalenceTwoSample(unittest.TestCase):
         Y_3d = _flat_to_3d(self.Y_flat, self.N)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
+            # Explicit one-sided calibration matching PALM's default without -twotail.
             res = compute_p_val_glm(
                 Y_3d, design_matrix=self.X, contrast=self.contrast,
                 stat_type="tstat", method="tstat",
-                n_permutations=N_PERM, use_mp=False, rng=42,
+                n_permutations=N_PERM, two_tailed=False, use_mp=False, rng=42,
             )
         cinf_p_pos = res["positive"][self.iu[0], self.iu[1]]
-        signed_t = compute_glm_stat(
-            Y_3d, self.X, self.contrast, stat_type="tstat",
-        )
-        cinf_t_pos = signed_t["positive"][self.iu[0], self.iu[1]]
 
         # Both pipelines apply Phipson–Smyth: p = (count + 1) / (n_perm + 1)
         # where count = #{null >= obs}. So a p of 0.05 ↔ null 95th percentile
@@ -321,9 +329,11 @@ class TestPalmEquivalenceOneSample(unittest.TestCase):
         Y_B_3d = _flat_to_3d(self.Y_B_flat, self.N)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
+            # ConnInfPy v2.0 defaults to two_tailed=True; PALM -ise without -twotail
+            # produces one-sided FWER p-values.
             res = compute_p_val(
                 Y_A_3d, Y_B_3d, test_type="paired", method="tstat",
-                n_permutations=N_PERM, use_mp=False, rng=42,
+                n_permutations=N_PERM, two_tailed=False, use_mp=False, rng=42,
             )
         cinf_p = res["positive"][self.iu[0], self.iu[1]]
 
@@ -418,10 +428,11 @@ class TestPalmEbParity(unittest.TestCase):
         Y_3d = _flat_to_3d(self.Y_flat, self.N)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
+            # Explicit one-sided calibration matching PALM's default without -twotail.
             res = compute_p_val_glm(
                 Y_3d, design_matrix=self.X, contrast=self.contrast,
                 stat_type="tstat", method="tstat",
-                n_permutations=N_PERM, use_mp=False, rng=42,
+                n_permutations=N_PERM, two_tailed=False, use_mp=False, rng=42,
                 strata=self.sites,
             )
         self.assertTrue(res.strata_provided)
@@ -438,6 +449,194 @@ class TestPalmEbParity(unittest.TestCase):
             corr, 0.99,
             msg=f"FWER p-value correlation = {corr:.4f}, expected > 0.99",
         )
+
+
+# ---------------------------------------------------------------------------
+# Continuous nuisance covariate GLM & two-tailed (-twotail) validation
+# ---------------------------------------------------------------------------
+
+def _make_nuisance_glm_data(
+    n1=15, n2=15, N=8, effect=0.7, n_signal_edges=5, seed=101,
+):
+    """Two-sample GLM with a non-orthogonal continuous nuisance covariate."""
+    m = N * (N - 1) // 2
+    n = n1 + n2
+    rng = np.random.RandomState(seed)
+    group = np.r_[np.zeros(n1), np.ones(n2)]
+    # Continuous nuisance covariate partially correlated with group
+    cov = rng.randn(n) + 0.4 * (group - 0.5)
+    beta_cov = rng.randn(m) * 0.8
+    Y_flat = rng.randn(n, m) * 0.5 + cov[:, None] * beta_cov[None, :]
+    Y_flat[n1:, :n_signal_edges] += effect
+    X = np.column_stack([np.ones(n), group, cov])
+    contrast = np.array([0.0, 1.0, 0.0])
+    return Y_flat, X, contrast, N, m
+
+
+def _make_twotailed_data(
+    n1=15, n2=15, N=8, effect=0.7, n_pos_edges=4, n_neg_edges=4, seed=77,
+):
+    """Two-sample data with both positive and negative planted effects."""
+    m = N * (N - 1) // 2
+    rng = np.random.RandomState(seed)
+    g1 = rng.randn(n1, m) * 0.5
+    g2 = rng.randn(n2, m) * 0.5
+    g2[:, :n_pos_edges] += effect
+    g2[:, n_pos_edges:n_pos_edges + n_neg_edges] -= effect
+    Y_flat = np.vstack([g1, g2])
+    X = np.column_stack([np.ones(n1 + n2), np.r_[np.zeros(n1), np.ones(n2)]])
+    contrast = np.array([0.0, 1.0])
+    return Y_flat, X, contrast, N, m
+
+
+@unittest.skipUnless(_matlab_available(), SKIP_MSG)
+class TestPalmEquivalenceNuisanceGLM(unittest.TestCase):
+    """Freedman–Lane GLM with a continuous nuisance covariate vs PALM."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.workdir = Path(tempfile.mkdtemp(prefix="palm_test_nuis_"))
+        Y_flat, X, contrast, N, m = _make_nuisance_glm_data()
+        cls.Y_flat = Y_flat
+        cls.X = X
+        cls.contrast = contrast
+        cls.N = N
+        cls.m = m
+        cls.iu = np.triu_indices(N, k=1)
+
+        np.savetxt(cls.workdir / "Y.csv", Y_flat, delimiter=",", fmt="%.10f")
+        np.savetxt(cls.workdir / "X.csv", X, delimiter=",", fmt="%.10f")
+        np.savetxt(cls.workdir / "C.csv", contrast[None, :], delimiter=",",
+                   fmt="%.10f")
+
+        _run_palm(
+            cls.workdir,
+            ["-i", "Y.csv", "-d", "X.csv", "-t", "C.csv",
+             "-n", str(N_PERM), "-o", "out", "-quiet", "-seed", "42"],
+        )
+        cls.palm_t = np.loadtxt(cls.workdir / "out_dat_tstat.csv",
+                                delimiter=",")
+        cls.palm_fwep = np.loadtxt(cls.workdir / "out_dat_tstat_fwep.csv",
+                                   delimiter=",")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.workdir, ignore_errors=True)
+
+    def test_nuisance_glm_tstat_matches_palm(self):
+        """Per-edge OLS t-stat with continuous nuisance matches PALM."""
+        Y_3d = _flat_to_3d(self.Y_flat, self.N)
+        stat_dict = compute_glm_stat(
+            Y_3d, self.X, self.contrast, stat_type="tstat",
+        )
+        signed = stat_dict["positive"] - stat_dict["negative"]
+        cinf_t = signed[self.iu[0], self.iu[1]]
+
+        np.testing.assert_allclose(
+            cinf_t, self.palm_t, atol=TSTAT_ATOL,
+            err_msg="Nuisance-GLM t-stats differ beyond PALM's CSV precision",
+        )
+
+    def test_nuisance_glm_fwer_pvalues_match_palm(self):
+        """Freedman–Lane FWER p-values with continuous nuisance match PALM."""
+        Y_3d = _flat_to_3d(self.Y_flat, self.N)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            # Explicit one-sided calibration matching PALM without -twotail.
+            res = compute_p_val_glm(
+                Y_3d, design_matrix=self.X, contrast=self.contrast,
+                stat_type="tstat", method="tstat",
+                n_permutations=N_PERM, two_tailed=False, use_mp=False, rng=42,
+            )
+        cinf_p = res["positive"][self.iu[0], self.iu[1]]
+
+        max_abs_diff = float(np.max(np.abs(self.palm_fwep - cinf_p)))
+        corr = float(np.corrcoef(self.palm_fwep, cinf_p)[0, 1])
+
+        self.assertLessEqual(
+            max_abs_diff, PVAL_ATOL,
+            msg=(f"Nuisance-GLM FWER max abs diff = {max_abs_diff:.5f} > "
+                 f"tolerance {PVAL_ATOL:.5f}"),
+        )
+        self.assertGreater(
+            corr, 0.99,
+            msg=f"Nuisance-GLM FWER correlation = {corr:.4f}, expected > 0.99",
+        )
+
+
+@unittest.skipUnless(_matlab_available(), SKIP_MSG)
+class TestPalmEquivalenceTwoTailed(unittest.TestCase):
+    """ConnInfPy v2.0 default two_tailed=True vs PALM `-twotail`."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.workdir = Path(tempfile.mkdtemp(prefix="palm_test_2t_"))
+        Y_flat, X, contrast, N, m = _make_twotailed_data()
+        cls.Y_flat = Y_flat
+        cls.X = X
+        cls.contrast = contrast
+        cls.N = N
+        cls.m = m
+        cls.iu = np.triu_indices(N, k=1)
+
+        np.savetxt(cls.workdir / "Y.csv", Y_flat, delimiter=",", fmt="%.10f")
+        np.savetxt(cls.workdir / "X.csv", X, delimiter=",", fmt="%.10f")
+        np.savetxt(cls.workdir / "C.csv", contrast[None, :], delimiter=",",
+                   fmt="%.10f")
+
+        _run_palm(
+            cls.workdir,
+            ["-i", "Y.csv", "-d", "X.csv", "-t", "C.csv",
+             "-twotail", "-n", str(N_PERM), "-o", "out",
+             "-quiet", "-seed", "42"],
+        )
+        cls.palm_t = np.loadtxt(cls.workdir / "out_dat_tstat.csv",
+                                delimiter=",")
+        cls.palm_fwep = np.loadtxt(cls.workdir / "out_dat_tstat_fwep.csv",
+                                   delimiter=",")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.workdir, ignore_errors=True)
+
+    def test_twotail_fwer_pvalues_match_palm(self):
+        """Default two_tailed=True matches PALM `-twotail` across both tails."""
+        Y_3d = _flat_to_3d(self.Y_flat, self.N)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            # Omit two_tailed to exercise ConnInfPy v2.0's default two_tailed=True.
+            res = compute_p_val_glm(
+                Y_3d, design_matrix=self.X, contrast=self.contrast,
+                stat_type="tstat", method="tstat",
+                n_permutations=N_PERM, use_mp=False, rng=42,
+            )
+        self.assertTrue(res.two_tailed)
+        # Joint two-tailed FWER p-value per edge is min(p_pos, p_neg), since
+        # only the observed sign's tail carries P(max|t*| >= |t_obs|) < 1.
+        cinf_p_twotail = np.minimum(
+            res["positive"], res["negative"],
+        )[self.iu[0], self.iu[1]]
+
+        max_abs_diff = float(np.max(np.abs(self.palm_fwep - cinf_p_twotail)))
+        corr = float(np.corrcoef(self.palm_fwep, cinf_p_twotail)[0, 1])
+
+        self.assertLessEqual(
+            max_abs_diff, PVAL_ATOL,
+            msg=(f"Two-tailed FWER max abs diff = {max_abs_diff:.5f} > "
+                 f"tolerance {PVAL_ATOL:.5f}"),
+        )
+        self.assertGreater(
+            corr, 0.99,
+            msg=f"Two-tailed FWER correlation = {corr:.4f}, expected > 0.99",
+        )
+        for alpha in (0.05, 0.10, 0.20):
+            n_palm_sig = int(np.sum(self.palm_fwep <= alpha))
+            n_cinf_sig = int(np.sum(cinf_p_twotail <= alpha))
+            self.assertLessEqual(
+                abs(n_palm_sig - n_cinf_sig), 1,
+                msg=(f"Two-tailed at alpha={alpha}: PALM marks {n_palm_sig} "
+                     f"edges significant, conninfpy marks {n_cinf_sig}"),
+            )
 
 
 if __name__ == "__main__":
