@@ -146,9 +146,11 @@ def test_changing_sidebar_atlas_keeps_the_loaded_atlas():
 def test_preprocessing_choices_are_kept_per_source():
     app = app_with_demo()
     next(c for c in app.checkbox if c.label == "Fisher r-to-z transform").set_value(False).run()
+    next(r for r in app.radio if r.label == "What would you like to do?").set_value("Use my own data").run()
     next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Dataset Manifest (data.yaml)").run()
     assert not app.exception
     assert next(c for c in app.checkbox if c.label == "Fisher r-to-z transform").value is True
+    next(r for r in app.radio if r.label == "What would you like to do?").set_value("Explore examples").run()
     next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
     assert next(c for c in app.checkbox if c.label == "Fisher r-to-z transform").value is False
     assert app.session_state.connectivity_data_kind == "fisher_z"

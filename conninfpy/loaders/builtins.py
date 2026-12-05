@@ -116,19 +116,67 @@ def _align_pheno_ids(pheno_ids: pd.Series, ext_ids: pd.Series) -> pd.Series:
     return ext_str.map(_map_id)
 
 
-def _merge_external_pheno(pheno: pd.DataFrame, pheno_path: str | None) -> pd.DataFrame:
-    """Read and left-merge an external phenotype table onto ``pheno`` by subject_id."""
+def _note_pheno_join_mismatches(
+    pheno: pd.DataFrame, ext_pheno: pd.DataFrame, pheno_path: str, notes: list[str]
+) -> None:
+    """Report rows the left join will silently drop or duplicate."""
+    basename = os.path.basename(pheno_path)
+    data_ids = set(pheno["subject_id"])
+    ext_ids = ext_pheno["subject_id"]
+
+    dup_values = sorted(set(ext_ids[ext_ids.duplicated(keep=False)].astype(str)))
+    if dup_values:
+        sample = ", ".join(dup_values[:5])
+        notes.append(
+            f"Phenotype table {basename} repeats {len(dup_values)} subject ID value(s) "
+            f"({sample}); the merge duplicates rows for those subjects."
+        )
+    unmatched = sorted(set(ext_ids[~ext_ids.isin(data_ids)].astype(str)))
+    if unmatched:
+        sample = ", ".join(unmatched[:5])
+        notes.append(
+            f"{len(unmatched)} subject ID(s) in phenotype table {basename} match no loaded "
+            f"subject (e.g. {sample}); those rows are ignored by the merge."
+        )
+    missing = sorted(set(pheno.loc[~pheno["subject_id"].isin(set(ext_ids)), "subject_id"]))
+    if missing:
+        sample = ", ".join(missing[:5])
+        notes.append(
+            f"{len(missing)} loaded subject(s) have no row in phenotype table {basename} "
+            f"(e.g. {sample}); their phenotype columns stay missing."
+        )
+
+
+def _merge_external_pheno(
+    pheno: pd.DataFrame, pheno_path: str | None, notes: list[str] | None = None
+) -> pd.DataFrame:
+    """Read and left-merge an external phenotype table onto ``pheno`` by subject_id.
+
+    Merge problems (ignored table, repeated or unmatched IDs) are appended to
+    ``notes`` so loaders can surface them as dataset warnings instead of the
+    phenotype columns disappearing silently.
+    """
     if not (pheno_path and os.path.exists(pheno_path)):
         return pheno
     ext_pheno = _read_pheno_table(pheno_path)
     id_col = _match_subject_id_column(ext_pheno)
     if id_col is None:
+        if notes is not None:
+            cols = ", ".join(str(c) for c in ext_pheno.columns) or "(no columns)"
+            notes.append(
+                f"Phenotype table {os.path.basename(pheno_path)} ignored: no recognized "
+                f"subject ID column. Expected one of: {', '.join(_SUBJECT_ID_CANDIDATES)} "
+                f"(case-insensitive); columns found: {cols}. Rename a column in the table "
+                "to match, then load again."
+            )
         return pheno
     if id_col != "subject_id":
         ext_pheno = ext_pheno.rename(columns={id_col: "subject_id"})
     pheno = pheno.copy()
     pheno["subject_id"] = pheno["subject_id"].astype(str)
     ext_pheno["subject_id"] = _align_pheno_ids(pheno["subject_id"], ext_pheno["subject_id"])
+    if notes is not None:
+        _note_pheno_join_mismatches(pheno, ext_pheno, pheno_path, notes)
     return pd.merge(pheno, ext_pheno, on="subject_id", how="left")
 
 
@@ -503,7 +551,8 @@ class NiftiDirectoryLoader(BaseDataLoader):
                 "group": all_groups
             })
 
-            pheno = _merge_external_pheno(pheno, self.pheno_path)
+            merge_notes: list[str] = []
+            pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes)
 
             atlas = _load_atlas_if_present(self.atlas_metadata)
 
@@ -517,7 +566,8 @@ class NiftiDirectoryLoader(BaseDataLoader):
                     "subjects": self.subjects,
                     "atlas_image_path": self.atlas_image_path,
                     "pheno_path": self.pheno_path
-                }
+                },
+                warnings=merge_notes,
             )
 
         files = self._get_files()
@@ -593,7 +643,8 @@ class NiftiDirectoryLoader(BaseDataLoader):
         if groups:
             pheno["group"] = groups
 
-        pheno = _merge_external_pheno(pheno, self.pheno_path)
+        merge_notes: list[str] = []
+        pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes)
 
         atlas = _load_atlas_if_present(self.atlas_metadata)
 
@@ -608,7 +659,8 @@ class NiftiDirectoryLoader(BaseDataLoader):
                 "atlas_image_path": self.atlas_image_path,
                 "confounds_pattern": self.confounds_pattern,
                 "hash": cache_key
-            }
+            },
+            warnings=merge_notes,
         )
 
         return result
@@ -1011,7 +1063,8 @@ class FmriprepDerivativesLoader(BaseDataLoader):
             "group": all_groups
         })
 
-        pheno = _merge_external_pheno(pheno, self.pheno_path)
+        merge_notes: list[str] = []
+        pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes)
 
         atlas = _load_atlas_if_present(self.atlas_metadata)
 
@@ -1030,7 +1083,8 @@ class FmriprepDerivativesLoader(BaseDataLoader):
                 "censoring": "load_confounds sample_mask applied",
                 "n_volumes": dict(zip(map(str, all_subject_ids), n_volumes, strict=True)),
                 "truncated_to": n_volumes[0] if len(set(n_volumes)) == 1 else None,
-            }
+            },
+            warnings=merge_notes,
         )
         # The denoising (incl. its global-signal option) is performed by this
         # loader's pipeline; the fact records what was actually configured.
@@ -1172,7 +1226,8 @@ class TimeseriesDirectoryLoader(BaseDataLoader):
             "group": groups
         })
 
-        pheno = _merge_external_pheno(pheno, self.pheno_path)
+        merge_notes: list[str] = []
+        pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes)
 
         atlas = _load_atlas_if_present(self.atlas)
 
@@ -1186,7 +1241,8 @@ class TimeseriesDirectoryLoader(BaseDataLoader):
                 "dir_path": self.dir_path,
                 "dir_paths": self.dir_paths,
                 "pattern": self.pattern
-            }
+            },
+            warnings=merge_notes,
         )
 
 
@@ -1457,7 +1513,8 @@ class ConnectivityMatrixLoader(BaseDataLoader):
             data = np.stack(matrices, axis=0)
             subject_ids = [self._extract_subject_id(f) for f in files]
             pheno = pd.DataFrame({"subject_id": subject_ids})
-            pheno = _merge_external_pheno(pheno, self.pheno_path)
+            merge_notes: list[str] = []
+            pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes)
             atlas = _load_atlas_if_present(self.atlas)
             return LoadedDataset(
                 data=data,
@@ -1471,6 +1528,7 @@ class ConnectivityMatrixLoader(BaseDataLoader):
                     "pheno_path": self.pheno_path,
                     "pattern": self.pattern,
                 },
+                warnings=merge_notes,
             )
         if self.data_paths:
             all_data = []

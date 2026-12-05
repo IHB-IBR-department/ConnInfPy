@@ -47,6 +47,9 @@ def _demo_path(label, *, value, key):
             "datasets/demo/open_close/ihb_open_Schaefer200_strategy-4_GSR.npy",
             "datasets/demo/open_close/ihb_close_Schaefer200_strategy-4_GSR.npy",
             "datasets/demo/open_close/subject_order_ihb.txt",
+            "datasets/demo/NBS_schizophrenia/nbs_schizophrenia.npy",
+            "datasets/demo/NBS_schizophrenia/pheno.csv",
+            "datasets/demo/NBS_schizophrenia/aal74_atlas.csv",
         }
         if value not in allowed:
             raise ValueError("Only built-in demo paths are allowed in public mode.")
@@ -138,35 +141,45 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
             and (PROJECT_ROOT / "datasets/demo/open_close/ihb_close_Schaefer200_strategy-4_GSR.npy").is_file()
         ):
             demos.append("OpenClose")
+        if (
+            (PROJECT_ROOT / "datasets/demo/NBS_schizophrenia/nbs_schizophrenia.npy").is_file()
+            and (PROJECT_ROOT / "datasets/demo/NBS_schizophrenia/pheno.csv").is_file()
+            and (PROJECT_ROOT / "datasets/demo/NBS_schizophrenia/aal74_atlas.csv").is_file()
+        ):
+            demos.append("NBS-Schizophrenia")
         return demos
 
     available_demos = _available_builtin_demos()
-    if is_public_mode():
-        ingest_options = (
-            ["Generate Synthetic Dataset", "Built-in data", "Upload data"]
-            if available_demos
-            else ["Generate Synthetic Dataset", "Upload data"]
-        )
-    else:
-        ingest_options = (
-            ["Generate Synthetic Dataset", "Built-in data", "Dataset Manifest (data.yaml)"]
-            if available_demos
-            else ["Generate Synthetic Dataset", "Dataset Manifest (data.yaml)"]
-        )
+    example_options = ["Generate Synthetic Dataset"] + (["Built-in data"] if available_demos else [])
+    own_data_options = ["Upload data"] if is_public_mode() else ["Dataset Manifest (data.yaml)"]
+    section_choices = ["Explore examples", "Use my own data"]
 
-    # Ingestion type selector - simplified options
+    # A restored session may already hold an ingestion method from the other
+    # section; derive the default section from it so the selection survives.
+    _stored_mode = st.session_state.get("data:select_ingestion_method")
+    _default_section = "Use my own data" if _stored_mode in own_data_options else "Explore examples"
+    section_mode = st.radio(
+        "What would you like to do?",
+        section_choices,
+        horizontal=True,
+        index=section_choices.index(_default_section),
+        key=persistent_key("data:select_data_section", scope="data", options=section_choices),
+    )
+
+    # Ingestion type selector - options depend on the chosen section
+    ingest_options = example_options if section_mode == "Explore examples" else own_data_options
     ingest_mode = st.radio(
         "Select Ingestion Method",
         ingest_options,
         horizontal=True,
         key=persistent_key('data:select_ingestion_method', scope='data', options=ingest_options),
     )
-    if not available_demos:
+    if section_mode == "Explore examples" and not available_demos:
         st.caption(
-            "Built-in demo datasets are not bundled in the wheel; use synthetic data, "
-            "upload files, or load a local manifest/checkout."
+            "Built-in demo datasets ship with a repository checkout only (not in the wheel); "
+            "the synthetic generator works everywhere. Use the other section to load your own data."
         )
-    if is_public_mode():
+    if section_mode == "Use my own data" and is_public_mode():
         st.info("Manifest and server-path imports are disabled in public mode. Upload data files instead.")
     with st.container(key="data_actions"):
         load_action, next_action = st.columns(2)
@@ -935,14 +948,14 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     except Exception as e:
                         st.error(f"Error parsing manifest: {e}")
 
-                with st.expander("Build / inspect manifest from a data folder (fMRIPrep, connectivity, timeseries)", expanded=False):
+                with st.expander("Build / inspect manifest from a data folder or 3D array file (fMRIPrep, connectivity, timeseries)", expanded=False):
                     from pathlib import Path as _WizPath
                     from conninfpy.app.utils.manifest_wizard import inspect_and_prepare_manifest
 
                     wiz_data_dir = st.text_input(
-                        "Data folder path",
+                        "Data folder or 3D array file path",
                         value="",
-                        placeholder="/path/to/bids/derivatives/fmriprep or /path/to/matrices",
+                        placeholder="/path/to/bids/derivatives/fmriprep, /path/to/matrices, or /path/to/stack.npy",
                         key=persistent_key("data:wizard_data_dir", scope="data"),
                     )
                     wiz_pheno_path = st.text_input(
@@ -950,6 +963,12 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                         value="",
                         placeholder="/path/to/participants.tsv",
                         key=persistent_key("data:wizard_pheno_path", scope="data"),
+                    )
+                    wiz_dataset_name = st.text_input(
+                        "Optional dataset name",
+                        value="",
+                        placeholder="My study",
+                        key=persistent_key("data:wizard_dataset_name", scope="data"),
                     )
                     wiz_use_bna = st.checkbox(
                         "Use built-in Brainnetome-246 volumetric atlas (BUILTIN:bna_246_2mm + BUILTIN:bna246.csv)",
@@ -970,12 +989,13 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                         key=persistent_key("data:wizard_save_path", scope="data"),
                     )
 
-                    if st.button("Inspect folder & prepare manifest", key="btn_inspect_folder_manifest"):
+                    if st.button("Inspect data & prepare manifest", key="btn_inspect_folder_manifest"):
                         st.session_state["wizard_inspection_result"] = inspect_and_prepare_manifest(
                             wiz_data_dir,
                             pheno_path=wiz_pheno_path or None,
                             atlas_image_path=None if wiz_use_bna else (wiz_atlas_path or None),
                             use_builtin_bna=wiz_use_bna,
+                            dataset_name=wiz_dataset_name or None,
                             out_manifest_path=wiz_save_path or None,
                         )
 

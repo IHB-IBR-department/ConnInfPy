@@ -316,11 +316,24 @@ class AtlasInfo:
         region is its own group unless ``networks`` is given (see
         :meth:`from_nifti`).
 
+        A fetched atlas is passed as is, for instance
+        ``AtlasInfo.from_nilearn(datasets.fetch_atlas_harvard_oxford(...))``; the
+        example below builds an equivalent label image and ``lut`` in memory, so
+        it runs offline.
+
         Example
         -------
-        >>> from nilearn import datasets
-        >>> ho = datasets.fetch_atlas_harvard_oxford("cort-maxprob-thr25-2mm", symmetric_split=True)
-        >>> atlas = AtlasInfo.from_nilearn(ho)
+        >>> import nibabel as nib
+        >>> import numpy as np
+        >>> import pandas as pd
+        >>> data = np.zeros((4, 4, 1), dtype=np.int16)
+        >>> data[[0, 1, 2, 3], [0, 1, 2, 3], 0] = [1, 2, 3, 7]
+        >>> img = nib.Nifti1Image(data, np.diag([2.0, 2.0, 2.0, 1.0]))
+        >>> lut = pd.DataFrame({"index": [0, 1, 2, 3, 7],
+        ...                     "name": ["Background", "L_A", "L_B", "R_A", "R_B"]})
+        >>> atlas = AtlasInfo.from_nilearn({"maps": img, "lut": lut})
+        >>> atlas.labels
+        ['L_A', 'L_B', 'R_A', 'R_B']
         """
         get = (
             (lambda k: atlas.get(k))

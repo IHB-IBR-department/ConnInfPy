@@ -1,0 +1,12 @@
+schema_version: 1
+name: subs
+loader: ConnectivityMatrixLoader
+paths:
+  dir_path: C:/Users/administrator/Desktop/conn_testing/matrix/subs
+  pheno_path: C:/Users/administrator/Desktop/conn_testing/matrix/phen_stress.csv
+  atlas: BUILTIN:bna246.csv
+params:
+  pattern: '*.npy'
+  data_kind: correlation
+checks:
+  expected_rois: 246

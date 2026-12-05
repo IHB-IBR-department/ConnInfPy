@@ -1767,9 +1767,10 @@ def compute_p_val(
     >>> import numpy as np
     >>> np.random.seed(2)
     >>> group1 = np.random.rand(5, 3, 3)
-    >>> for arr in group1: np.fill_diagonal(arr, 0)
     >>> group2 = np.random.rand(8, 3, 3)
-    >>> for arr in group2: np.fill_diagonal(arr, 0)
+    >>> # Connectivity is undirected, so symmetrise; the diagonal is zeroed inside.
+    >>> group1 = (group1 + group1.transpose(0, 2, 1)) / 2
+    >>> group2 = (group2 + group2.transpose(0, 2, 1)) / 2
     >>> # Standard t-test
     >>> p_vals = compute_p_val(group1, group2, n_permutations=10,
     ...                        test_type='two-sample', method='tstat',

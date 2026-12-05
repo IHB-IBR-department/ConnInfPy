@@ -139,6 +139,26 @@ estimator and shrinkage before loading. Fisher transformation remains an
 independent option. The built-in demo picker contains ABIDE-mini and OpenClose;
 other datasets can be loaded through a manifest.
 
+Phenotype tables
+----------------
+
+Loaders and manifests join an external phenotype table (``participants.tsv``,
+``pheno.csv``, …) onto the data **by a subject ID column**. The ID column must
+be named exactly one of (case-insensitive): ``subject_id``, ``participant_id``,
+``subject``, ``sub_id``, ``id``. Its values are matched against the subject IDs
+extracted from the data file names (e.g. ``sub-005.npy`` → ``005``); a ``sub-``
+prefix on either side is tolerated.
+
+- One row per subject. Rows whose ID matches no loaded subject are ignored;
+  subjects with no row keep empty (missing) covariates. Both cases produce a
+  load-time warning in ``LoadedDataset.warnings``.
+- If no recognized ID column exists, the table is ignored and loading reports
+  a warning listing the accepted column names and the columns found.
+- Missing values follow the BIDS convention (``n/a``, ``NA``, ``N/A``, ``NaN``,
+  ``null``, empty string).
+- Repeated subject IDs are reported: the merge would duplicate rows for those
+  subjects.
+
 Preprocessing provenance
 ------------------------
 
