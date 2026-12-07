@@ -219,6 +219,25 @@ NumPy arrays, CSV/TSV matrix or time-series directories, NIfTI directories and
 fMRIPrep derivatives through a v1 YAML manifest. [Custom atlas constructors](#atlases-and-interpretation)
 accept CSV, NIfTI, coordinates and nilearn atlases.
 
+### Phenotype tables (participants.tsv / pheno.csv)
+
+Loaders and manifests join an external phenotype table onto the data **by a
+subject ID column**. The ID column must be named exactly one of
+(case-insensitive): `subject_id`, `participant_id`, `subject`, `sub_id`, `id`.
+Its values are matched against the subject IDs extracted from the data file
+names (e.g. `sub-005.npy` → `005`); a `sub-` prefix on either side is
+tolerated.
+
+- One row per subject. Rows whose ID matches no loaded subject are ignored;
+  subjects with no row keep empty (missing) covariates. Both cases produce a
+  load-time warning.
+- If no recognized ID column exists, the table is ignored and loading reports
+  a warning that lists the accepted column names and the columns found.
+- Missing values follow the BIDS convention (`n/a`, `NA`, `N/A`, `NaN`,
+  `null`, empty string).
+- Repeated subject IDs are reported: the merge would duplicate rows for those
+  subjects.
+
 ### Command line
 
 Run the full workflow on your own folder without writing Python:
@@ -254,11 +273,18 @@ uv pip install "conninfpy[app]"   # or: python -m pip install -r requirements/gu
 conninfpy app                    # or: streamlit run apps/streamlit_app.py from a clone
 ```
 
-Under **Dataset Manifest (data.yaml)**, use **Build / inspect manifest from a data
-folder** to check an fMRIPrep, connectivity, or time-series directory for
-missing files and generate `manifest.yaml`; use **Custom atlas** in the sidebar
-to load a custom ROI CSV or 3D integer NIfTI mask. The **Brainnetome Annotation**
-step exports descriptive tables, an evidence packet and connectograms offline.
+The **Data** step first separates **Explore examples** (synthetic generator,
+built-in demos, and the repository's example `datasets/*.yaml` manifests) from
+**Use my own data**: paste the path to your own `manifest.yaml`, or build one
+with **Build / inspect manifest from a data folder or 3D array file**, which
+checks an fMRIPrep, connectivity, or time-series directory — or a single
+`.npy`/`.npz` stack — for missing files, validates the phenotype table's
+subject ID column, and generates `manifest.yaml`; use **Custom atlas** in the
+sidebar to load a custom ROI CSV
+or 3D integer NIfTI mask, and **Prepare BNA-246 atlas** to download and verify
+the third-party Brainnetome atlas in the app (no CLI needed). The **Brainnetome
+Annotation** step exports descriptive tables, an evidence packet and
+connectograms offline.
 The repository-root `requirements.txt` mirrors `requirements/gui.txt` for
 Streamlit Cloud, which reads dependency files beside the entry point or at
 the repository root.

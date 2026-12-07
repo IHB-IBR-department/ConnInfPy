@@ -14,12 +14,40 @@ def test_data_tab_two_top_level_sections():
     assert section.options == ["Explore examples", "Use my own data"]
     mode = next(r for r in app.radio if r.label == "Select Ingestion Method")
     assert "Generate Synthetic Dataset" in mode.options
+    assert "Example manifests (datasets/)" in mode.options
     assert "Dataset Manifest (data.yaml)" not in mode.options
     section.set_value("Use my own data").run()
     assert not app.exception
-    mode = next(r for r in app.radio if r.label == "Select Ingestion Method")
-    assert "Dataset Manifest (data.yaml)" in mode.options
-    assert "Generate Synthetic Dataset" not in mode.options
+    # Own data renders the manifest path input directly, without a method radio.
+    assert not any(r.label == "Select Ingestion Method" for r in app.radio)
+    path_input = next(t for t in app.text_input if t.label == "Path to your manifest.yaml")
+    assert path_input.value == ""
+    assert any(b.key == "btn_inspect_folder_manifest" for b in app.button)
+
+
+def test_own_data_manifest_path_loads():
+    app = AppTest.from_file(APP, default_timeout=300).run()
+    assert not app.exception
+    next(r for r in app.radio if r.label == "What would you like to do?").set_value("Use my own data").run()
+    next(t for t in app.text_input if t.label == "Path to your manifest.yaml").set_value("datasets/nbs_schizophrenia.yaml").run()
+    assert not app.exception
+    assert not app.error
+    app.button(key="load_dataset_btn").click().run()
+    assert not app.exception
+    assert app.session_state.connectivity_data.shape == (27, 74, 74)
+    assert app.session_state.dataset_info["manifest_file"].endswith("nbs_schizophrenia.yaml")
+
+
+def test_example_manifest_option_loads():
+    app = AppTest.from_file(APP, default_timeout=300).run()
+    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Example manifests (datasets/)").run()
+    assert not app.exception
+    picker = next(s for s in app.selectbox if s.label == "Select Example Manifest (.yaml)")
+    assert "datasets/nbs_schizophrenia.yaml" in picker.options
+    picker.set_value("datasets/nbs_schizophrenia.yaml").run()
+    app.button(key="load_dataset_btn").click().run()
+    assert not app.exception
+    assert app.session_state.connectivity_data.shape == (27, 74, 74)
 
 
 def test_restored_own_data_mode_selects_own_data_section():
@@ -32,8 +60,7 @@ def test_restored_own_data_mode_selects_own_data_section():
     assert not app.exception
     section = next(r for r in app.radio if r.label == "What would you like to do?")
     assert section.value == "Use my own data"
-    mode = next(r for r in app.radio if r.label == "Select Ingestion Method")
-    assert mode.value == "Dataset Manifest (data.yaml)"
+    assert any(t.label == "Path to your manifest.yaml" for t in app.text_input)
 
 
 def test_nbs_schizophrenia_example_loads():

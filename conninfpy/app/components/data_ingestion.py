@@ -63,6 +63,138 @@ def _open_manifest(path):
     return ManifestLoader(path)
 
 
+def _resolve_manifest_input(path: str) -> str:
+    """Resolve a pasted manifest path against the CWD, then the project root."""
+    require_local_paths()
+    p = Path(path.strip()).expanduser()
+    if p.is_absolute() or p.is_file():
+        return str(p)
+    candidate = PROJECT_ROOT / p
+    return str(candidate) if candidate.is_file() else str(p)
+
+
+def _render_manifest_wizard():
+    """Render the manifest inspection wizard (own-data section).
+
+    Returns ``(loader, needs_timeseries_preprocessing)`` — the loader built
+    from a saved wizard manifest when its use-checkbox is on, else ``None``.
+    """
+    from pathlib import Path as _WizPath
+    from conninfpy.app.utils.manifest_wizard import inspect_and_prepare_manifest
+
+    loader = None
+    ts_required = False
+    with st.expander("Build / inspect manifest from a data folder or 3D array file (fMRIPrep, connectivity, timeseries)", expanded=False):
+        wiz_data_dir = st.text_input(
+            "Data folder or 3D array file path",
+            value="",
+            placeholder="/path/to/bids/derivatives/fmriprep, /path/to/matrices, or /path/to/stack.npy",
+            key=persistent_key("data:wizard_data_dir", scope="data"),
+        )
+        wiz_pheno_path = st.text_input(
+            "Optional phenotype file path (participants.tsv / pheno.csv)",
+            value="",
+            placeholder="/path/to/participants.tsv",
+            key=persistent_key("data:wizard_pheno_path", scope="data"),
+        )
+        wiz_dataset_name = st.text_input(
+            "Optional dataset name",
+            value="",
+            placeholder="My study",
+            key=persistent_key("data:wizard_dataset_name", scope="data"),
+        )
+        wiz_use_bna = st.checkbox(
+            "Use built-in Brainnetome-246 volumetric atlas (BUILTIN:bna_246_2mm + BUILTIN:bna246.csv)",
+            value=True,
+            key=persistent_key("data:wizard_use_bna", scope="data"),
+        )
+        wiz_atlas_path = st.text_input(
+            "Optional custom atlas NIfTI path (for fMRIPrep)",
+            value="",
+            disabled=wiz_use_bna,
+            placeholder="/path/to/atlas_MNI152NLin2009cAsym.nii.gz",
+            key=persistent_key("data:wizard_atlas_path", scope="data"),
+        )
+        wiz_save_path = st.text_input(
+            "Save manifest path (outside repository recommended)",
+            value="",
+            placeholder="/path/to/study/manifest.yaml",
+            key=persistent_key("data:wizard_save_path", scope="data"),
+        )
+
+        if st.button("Inspect data & prepare manifest", key="btn_inspect_folder_manifest"):
+            st.session_state["wizard_inspection_result"] = inspect_and_prepare_manifest(
+                wiz_data_dir,
+                pheno_path=wiz_pheno_path or None,
+                atlas_image_path=None if wiz_use_bna else (wiz_atlas_path or None),
+                use_builtin_bna=wiz_use_bna,
+                dataset_name=wiz_dataset_name or None,
+                out_manifest_path=wiz_save_path or None,
+            )
+
+        wiz_res = st.session_state.get("wizard_inspection_result")
+        if wiz_res is not None:
+            st.markdown("**Readiness checklist**")
+            for item in wiz_res.checklist:
+                if item.status == "ok":
+                    st.success(f"**{item.label}:** {item.detail}")
+                elif item.status == "warning":
+                    msg = f"**{item.label}:** {item.detail}"
+                    if item.guidance:
+                        msg += f"\n\n*How to fix / where to get:* {item.guidance}"
+                    st.warning(msg)
+                else:
+                    msg = f"**{item.label}:** {item.detail}"
+                    if item.guidance:
+                        msg += f"\n\n*How to fix / where to get:* {item.guidance}"
+                    st.error(msg)
+
+            if wiz_res.ready_for_manifest and wiz_res.manifest_yaml:
+                st.code(wiz_res.manifest_yaml, language="yaml")
+                dl_col, save_col = st.columns(2)
+                with dl_col:
+                    st.download_button(
+                        "Download manifest.yaml",
+                        data=wiz_res.manifest_yaml,
+                        file_name="manifest.yaml",
+                        mime="text/yaml",
+                        key="btn_download_wizard_manifest",
+                    )
+                with save_col:
+                    if st.button("Save manifest to path", key="btn_save_wizard_manifest"):
+                        if not wiz_save_path.strip():
+                            st.error("Enter a destination path in 'Save manifest path' first.")
+                        else:
+                            dest = _WizPath(wiz_save_path.strip()).expanduser().resolve()
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            dest.write_text(wiz_res.manifest_yaml, encoding="utf-8")
+                            st.session_state["wizard_saved_manifest_path"] = str(dest)
+                            st.success(f"Saved manifest to `{dest}`.")
+
+        saved_wiz_path = st.session_state.get("wizard_saved_manifest_path")
+        if saved_wiz_path and _WizPath(saved_wiz_path).is_file():
+            if st.checkbox(
+                f"Use saved wizard manifest ({_WizPath(saved_wiz_path).name})",
+                value=False,
+                key="chk_use_saved_wizard_manifest",
+            ):
+                try:
+                    loader = _open_manifest(saved_wiz_path)
+                    if loader.manifest.loader in {
+                        "NiftiDirectoryLoader",
+                        "CSVDirectoryLoader",
+                        "FmriprepDerivativesLoader",
+                        "TimeseriesDirectoryLoader",
+                        "StressTimeseriesLoader",
+                        "ZerssenNiftiLoader",
+                    }:
+                        ts_required = True
+                    st.success(f"✅ Loaded wizard manifest: `{saved_wiz_path}`")
+                except Exception as e:
+                    st.error(f"Error loading saved manifest: {e}")
+    return loader, ts_required
+
+
 def _redact_demo_paths(value):
     if isinstance(value, str):
         return value.replace(str(PROJECT_ROOT), "<built-in>")
@@ -150,14 +282,23 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
         return demos
 
     available_demos = _available_builtin_demos()
-    example_options = ["Generate Synthetic Dataset"] + (["Built-in data"] if available_demos else [])
-    own_data_options = ["Upload data"] if is_public_mode() else ["Dataset Manifest (data.yaml)"]
+    example_manifests: list[str] = [] if is_public_mode() else list_manifest_files()
+
+    example_choices = ["Generate Synthetic Dataset"]
+    if available_demos:
+        example_choices.append("Built-in data")
+    if example_manifests:
+        example_choices.append("Example manifests (datasets/)")
     section_choices = ["Explore examples", "Use my own data"]
 
-    # A restored session may already hold an ingestion method from the other
-    # section; derive the default section from it so the selection survives.
+    # A restored session may already hold an own-data ingestion method; derive
+    # the default section from it so the selection survives.
     _stored_mode = st.session_state.get("data:select_ingestion_method")
-    _default_section = "Use my own data" if _stored_mode in own_data_options else "Explore examples"
+    _default_section = (
+        "Use my own data"
+        if _stored_mode in ("Upload data", "Dataset Manifest (data.yaml)")
+        else "Explore examples"
+    )
     section_mode = st.radio(
         "What would you like to do?",
         section_choices,
@@ -166,18 +307,26 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
         key=persistent_key("data:select_data_section", scope="data", options=section_choices),
     )
 
-    # Ingestion type selector - options depend on the chosen section
-    ingest_options = example_options if section_mode == "Explore examples" else own_data_options
-    ingest_mode = st.radio(
-        "Select Ingestion Method",
-        ingest_options,
-        horizontal=True,
-        key=persistent_key('data:select_ingestion_method', scope='data', options=ingest_options),
-    )
-    if section_mode == "Explore examples" and not available_demos:
+    # Examples pick a method; own data goes straight to its flow (a manifest
+    # path locally, uploads in public mode).
+    if section_mode == "Explore examples":
+        ingest_mode = st.radio(
+            "Select Ingestion Method",
+            example_choices,
+            horizontal=True,
+            key=persistent_key('data:select_ingestion_method', scope='data', options=example_choices),
+        )
+        if ingest_mode == "Example manifests (datasets/)":
+            ingest_mode = "Dataset Manifest (data.yaml)"
+    elif is_public_mode():
+        ingest_mode = "Upload data"
+    else:
+        ingest_mode = "Dataset Manifest (data.yaml)"
+    if section_mode == "Explore examples" and not available_demos and not example_manifests:
         st.caption(
-            "Built-in demo datasets ship with a repository checkout only (not in the wheel); "
-            "the synthetic generator works everywhere. Use the other section to load your own data."
+            "Built-in demos and example manifests ship with a repository checkout only "
+            "(not in the wheel); the synthetic generator works everywhere. Use the other "
+            "section to load your own data."
         )
     if section_mode == "Use my own data" and is_public_mode():
         st.info("Manifest and server-path imports are disabled in public mode. Upload data files instead.")
@@ -879,22 +1028,28 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     st.markdown("##### Import from manifest")
                 with col_mh:
                     render_help("manifest_import")
-                manifest_options = list_manifest_files()
-                if manifest_options:
-                    default_idx = 0
-                    if "datasets/abide_mini.yaml" in manifest_options:
-                        default_idx = manifest_options.index("datasets/abide_mini.yaml")
-                    manifest_file = st.selectbox(
-                        "Select Ingestion Manifest File (.yaml)",
-                        manifest_options,
-                        index=default_idx,
-                        key=persistent_key('data:select_ingestion_manifest_file_yaml', scope='data', options=manifest_options),
+                if section_mode == "Use my own data":
+                    manifest_file = st.text_input(
+                        "Path to your manifest.yaml",
+                        value="",
+                        placeholder="C:/data/study/manifest.yaml",
+                        key=persistent_key('data:own_manifest_path', scope='data'),
+                    )
+                    if manifest_file:
+                        manifest_file = _resolve_manifest_input(manifest_file)
+                    st.caption(
+                        "Relative paths resolve from the working directory or the repository root; "
+                        "paths inside the manifest resolve from the manifest's own folder."
                     )
                 else:
-                    manifest_file = st.text_input(
-                        "Path to data.yaml Manifest File",
-                        value="datasets/abide_mini.yaml",
-                        key=persistent_key('data:path_to_data_yaml_manifest_file', scope='data'),
+                    default_idx = 0
+                    if "datasets/abide_mini.yaml" in example_manifests:
+                        default_idx = example_manifests.index("datasets/abide_mini.yaml")
+                    manifest_file = st.selectbox(
+                        "Select Example Manifest (.yaml)",
+                        example_manifests,
+                        index=default_idx,
+                        key=persistent_key('data:select_ingestion_manifest_file_yaml', scope='data', options=example_manifests),
                     )
                 if manifest_file:
                     try:
@@ -948,118 +1103,12 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     except Exception as e:
                         st.error(f"Error parsing manifest: {e}")
 
-                with st.expander("Build / inspect manifest from a data folder or 3D array file (fMRIPrep, connectivity, timeseries)", expanded=False):
-                    from pathlib import Path as _WizPath
-                    from conninfpy.app.utils.manifest_wizard import inspect_and_prepare_manifest
-
-                    wiz_data_dir = st.text_input(
-                        "Data folder or 3D array file path",
-                        value="",
-                        placeholder="/path/to/bids/derivatives/fmriprep, /path/to/matrices, or /path/to/stack.npy",
-                        key=persistent_key("data:wizard_data_dir", scope="data"),
-                    )
-                    wiz_pheno_path = st.text_input(
-                        "Optional phenotype file path (participants.tsv / pheno.csv)",
-                        value="",
-                        placeholder="/path/to/participants.tsv",
-                        key=persistent_key("data:wizard_pheno_path", scope="data"),
-                    )
-                    wiz_dataset_name = st.text_input(
-                        "Optional dataset name",
-                        value="",
-                        placeholder="My study",
-                        key=persistent_key("data:wizard_dataset_name", scope="data"),
-                    )
-                    wiz_use_bna = st.checkbox(
-                        "Use built-in Brainnetome-246 volumetric atlas (BUILTIN:bna_246_2mm + BUILTIN:bna246.csv)",
-                        value=True,
-                        key=persistent_key("data:wizard_use_bna", scope="data"),
-                    )
-                    wiz_atlas_path = st.text_input(
-                        "Optional custom atlas NIfTI path (for fMRIPrep)",
-                        value="",
-                        disabled=wiz_use_bna,
-                        placeholder="/path/to/atlas_MNI152NLin2009cAsym.nii.gz",
-                        key=persistent_key("data:wizard_atlas_path", scope="data"),
-                    )
-                    wiz_save_path = st.text_input(
-                        "Save manifest path (outside repository recommended)",
-                        value="",
-                        placeholder="/path/to/study/manifest.yaml",
-                        key=persistent_key("data:wizard_save_path", scope="data"),
-                    )
-
-                    if st.button("Inspect data & prepare manifest", key="btn_inspect_folder_manifest"):
-                        st.session_state["wizard_inspection_result"] = inspect_and_prepare_manifest(
-                            wiz_data_dir,
-                            pheno_path=wiz_pheno_path or None,
-                            atlas_image_path=None if wiz_use_bna else (wiz_atlas_path or None),
-                            use_builtin_bna=wiz_use_bna,
-                            dataset_name=wiz_dataset_name or None,
-                            out_manifest_path=wiz_save_path or None,
-                        )
-
-                    wiz_res = st.session_state.get("wizard_inspection_result")
-                    if wiz_res is not None:
-                        st.markdown("**Readiness checklist**")
-                        for item in wiz_res.checklist:
-                            if item.status == "ok":
-                                st.success(f"**{item.label}:** {item.detail}")
-                            elif item.status == "warning":
-                                msg = f"**{item.label}:** {item.detail}"
-                                if item.guidance:
-                                    msg += f"\n\n*How to fix / where to get:* {item.guidance}"
-                                st.warning(msg)
-                            else:
-                                msg = f"**{item.label}:** {item.detail}"
-                                if item.guidance:
-                                    msg += f"\n\n*How to fix / where to get:* {item.guidance}"
-                                st.error(msg)
-
-                        if wiz_res.ready_for_manifest and wiz_res.manifest_yaml:
-                            st.code(wiz_res.manifest_yaml, language="yaml")
-                            dl_col, save_col = st.columns(2)
-                            with dl_col:
-                                st.download_button(
-                                    "Download manifest.yaml",
-                                    data=wiz_res.manifest_yaml,
-                                    file_name="manifest.yaml",
-                                    mime="text/yaml",
-                                    key="btn_download_wizard_manifest",
-                                )
-                            with save_col:
-                                if st.button("Save manifest to path", key="btn_save_wizard_manifest"):
-                                    if not wiz_save_path.strip():
-                                        st.error("Enter a destination path in 'Save manifest path' first.")
-                                    else:
-                                        dest = _WizPath(wiz_save_path.strip()).expanduser().resolve()
-                                        dest.parent.mkdir(parents=True, exist_ok=True)
-                                        dest.write_text(wiz_res.manifest_yaml, encoding="utf-8")
-                                        st.session_state["wizard_saved_manifest_path"] = str(dest)
-                                        st.success(f"Saved manifest to `{dest}`.")
-
-                    saved_wiz_path = st.session_state.get("wizard_saved_manifest_path")
-                    if saved_wiz_path and _WizPath(saved_wiz_path).is_file():
-                        if st.checkbox(
-                            f"Use saved wizard manifest ({_WizPath(saved_wiz_path).name})",
-                            value=False,
-                            key="chk_use_saved_wizard_manifest",
-                        ):
-                            try:
-
-                                loader_instance = _open_manifest(saved_wiz_path)
-                                if loader_instance.manifest.loader in {
-                                    "NiftiDirectoryLoader",
-                                    "CSVDirectoryLoader",
-                                    "FmriprepDerivativesLoader",
-                                    "TimeseriesDirectoryLoader",
-                                    "StressTimeseriesLoader",
-                                    "ZerssenNiftiLoader",
-                                }:
-                                    ts_preprocess_required = True
-                                st.success(f"✅ Loaded wizard manifest: `{saved_wiz_path}`")
-                            except Exception as e:
-                                st.error(f"Error loading saved manifest: {e}")
+                if section_mode == "Use my own data":
+                    wizard_loader, wizard_ts = _render_manifest_wizard()
+                    if wizard_loader is not None:
+                        loader_instance = wizard_loader
+                        if wizard_ts:
+                            ts_preprocess_required = True
 
 
 

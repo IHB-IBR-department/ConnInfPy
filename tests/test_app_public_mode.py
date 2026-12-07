@@ -44,14 +44,15 @@ def test_upload_loader_uses_only_bytes():
 def test_public_ui_hides_paths_and_manifest(monkeypatch):
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    # Examples section is the default; own-data options live behind the section radio.
+    # Examples section is the default; the manifest import never appears.
     mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
     assert 'Dataset Manifest (data.yaml)' not in mode.options
+    assert 'Example manifests (datasets/)' not in mode.options
     assert 'Upload data' not in mode.options
     next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
-    mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
-    assert 'Upload data' in mode.options
-    assert 'Built-in data' not in mode.options
+    # Own data renders the upload flow directly, without a method radio.
+    assert not any(x.label == 'Select Ingestion Method' for x in app.radio)
+    assert len(app.get('file_uploader')) >= 1
     next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Explore examples').run()
     mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
     mode.set_value('Built-in data').run()
@@ -66,7 +67,6 @@ def test_public_ui_hides_paths_and_manifest(monkeypatch):
     assert not any(x.label == 'Custom atlas source' for x in app.radio)
     assert not any('path' in x.label.lower() for x in app.text_input)
     next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
-    next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
     assert not app.exception
     assert len(app.get('file_uploader')) >= 1
 
@@ -107,7 +107,6 @@ def test_public_upload_loads(monkeypatch):
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
-    next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
     assert not app.exception
     app.button(key='load_dataset_btn').click().run()
     assert not app.exception
@@ -207,7 +206,6 @@ def test_public_mode_suppresses_st_exception_on_load_error(monkeypatch):
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
-    next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
     app.button(key='load_dataset_btn').click().run()
     assert len(app.error) >= 1
     assert str(helpers.PROJECT_ROOT) not in app.error[0].value

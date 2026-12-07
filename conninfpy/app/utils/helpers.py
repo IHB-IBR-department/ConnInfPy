@@ -506,6 +506,8 @@ Choose Fisher-z output or correlation-scale output (r). Confound effects and var
 """,
     "data_source": """
 **Data Ingestion Methods**
+- The **Explore examples** section offers the synthetic generator, the built-in demo templates, and the repository's example manifests (`datasets/*.yaml`).
+- The **Use my own data** section takes the path to your own `manifest.yaml` (build one with the inspection wizard below the path field) — or file uploads in public deployments.
 - **Generate Synthetic Dataset**: Simulates groups/conditions and connectivity changes for testing and debugging.
 - **Built-in / Standard Dataset Structures**: Pre-configured pipelines for standard cohorts like `ABIDE-mini` and `OpenClose`.
 - **Dataset Manifest (data.yaml)**: Imports custom, full, or private local datasets using portable YAML manifest configurations.
