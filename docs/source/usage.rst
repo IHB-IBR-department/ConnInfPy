@@ -1027,7 +1027,9 @@ distance check, evidence packet, connectograms):
   (``"dominant"``). :func:`conninfpy.plot.plot_connectogram` draws one tail in
   the layout of the Brainnetome atlas connectogram (left hemisphere left, lobes
   from frontal to subcortical; rings for subregions, gyri and each unit's
-  network make-up) with chords coloured by the endpoint networks. It places
+  network make-up) with chords coloured by the endpoint networks. Atlas subregion
+  names appear around the outer ring by default. Use ``labels="gyrus"`` for
+  gyrus and lobe labels alone. It places
   ROIs by default (whole connections per chord); weighted assignment splits a
   connection between large parcels into many fractional chords. ROIs that
   came out ``unassigned`` (no labelled support in the atlas, or a labelled
@@ -1045,8 +1047,7 @@ distance check, evidence packet, connectograms):
      from conninfpy.plot import plot_connectogram
 
      plot_connectogram(out.inference, rois, tail="positive", level="gyrus")
-     plot_connectogram(out.inference, rois, tail="negative", level="subregion",
-                       labels="subregion")
+     plot_connectogram(out.inference, rois, tail="negative", level="subregion")
 
      agg = aggregate_connections(out.inference, rois, tail="positive")
      agg.attrs["coverage"]      # placement and detection counts

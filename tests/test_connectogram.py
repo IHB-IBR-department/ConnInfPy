@@ -140,6 +140,7 @@ class TestBNARegionsAllPlaced(unittest.TestCase):
         ax = plot_connectogram(self.res, self.rois, assign="dominant")
         chords = [c for c in ax.collections if isinstance(c, LineCollection)]
         self.assertEqual(len(chords), 1)
+        self.assertEqual([text.get_text() for text in ax.texts].count("A8m"), 2)
         footer = ax.texts[-1].get_text()
         self.assertIn("4 of 4 ROIs placed (0 outside the atlas, 0 below min_coverage)", footer)
         self.assertIn("carry 1 of 1 detected connections (100%)", footer)

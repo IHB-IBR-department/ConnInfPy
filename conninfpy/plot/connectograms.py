@@ -112,7 +112,7 @@ def plot_connectogram(
     weight: str = "count",
     min_weight: float = 1.0,
     max_links: Optional[int] = None,
-    labels: str = "gyrus",
+    labels: str = "subregion",
     title: Optional[str] = None,
     ax: Optional[Axes] = None,
     param_idx: Optional[int] = None,
@@ -124,6 +124,10 @@ def plot_connectogram(
     (bottom). Rings, from outside in: the 246 subregions (pale = not sampled by
     any ROI), the gyri, and the network make-up of each unit at ``level`` (the
     share of its sampled tissue that comes from ROIs of each network).
+
+    ``labels='subregion'`` draws the atlas subregion names and gyrus labels.
+    ``labels='gyrus'`` draws gyrus labels alongside the lobe labels.
+    ``labels='none'`` draws only the lobe labels.
 
     Connections are aggregated with
     :func:`conninfpy.interpret.annotate.aggregate_connections`, split by each ROI's
