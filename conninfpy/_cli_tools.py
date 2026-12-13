@@ -940,7 +940,7 @@ def _resolve_atlas_for_interpret(
             "and re-run for network-level groupings."
         )
         msg = " ".join(sentences)
-    #warnings.warn(msg, UserWarning, stacklevel=2)
+    warnings.warn(msg, UserWarning, stacklevel=2)
     print(msg, file=sys.stderr)
     return None
 
