@@ -7,7 +7,7 @@ import streamlit as st
 from conninfpy.atlas import AtlasInfo
 from conninfpy.atlas.resources import atlas_resource_available
 from conninfpy.app.components.data_ingestion import render_data_ingestion_view
-from conninfpy.app.components.external_connectogram import render_external_connectogram
+from conninfpy.app.components.visualize_workspace import render_visualize_workspace
 from conninfpy.app.components.design_inference import render_design_inference_view
 from conninfpy.app.components.inference_results import render_inference_results_view
 from conninfpy.app.components.workspace_docs import render_workspace_docs_view
@@ -133,8 +133,9 @@ base_atlas = None
 atlas_choice = "No atlas metadata"
 if st.session_state.entry_mode != "Analyze":
     st.sidebar.caption(
-        "Visualize renders external connectograms directly without loading an analysis workspace or atlas. "
-        "Switch to Analyze for dataset loading, atlas setup, statistical inference, and workspace save/restore."
+        "Visualize draws connectograms from a matrix you supply, or from a finished Analyze result, "
+        "without loading an analysis workspace. Switch to Analyze for dataset loading, atlas setup, "
+        "statistical inference, and workspace save/restore."
     )
 else:
     st.sidebar.markdown("### Advanced")
@@ -372,13 +373,7 @@ with st.container(key="primary_entry_navigation"):
         st.rerun()
 
 if st.session_state.entry_mode == "Visualize":
-    if is_public_mode():
-        st.info(
-            "External connectogram uploads are disabled in public mode. "
-            "Run ConnInfPy locally (`conninfpy app`) to render connectograms from external result files."
-        )
-    else:
-        render_external_connectogram(expanded=True)
+    render_visualize_workspace()
 else:
     active_tab = st.session_state.active_tab
     with st.container(key="workspace_navigation"):

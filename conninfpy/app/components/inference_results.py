@@ -1516,6 +1516,43 @@ def _render_archive_export(base_atlas, effect_mask):
     )
 
 
+def _render_visualize_handoff(base_atlas):
+    """Offer the finished primary run to the Visualize workspace."""
+    from conninfpy.app.utils.visualize_handoff import build_visualize_handoff, handoff_block_reason
+
+    if st.session_state.get("inference_result") is None:
+        return
+    res_wrapper = st.session_state.inference_result
+    reason = handoff_block_reason(res_wrapper)
+    cols = st.columns([0.35, 0.65])
+    if cols[0].button(
+        "Open in Visualize",
+        key="results_open_in_visualize",
+        width="stretch",
+        disabled=reason is not None,
+        help=reason or "Draw the corrected p-values of this run in the Visualize workspace. No statistics are recomputed.",
+    ):
+        res, _param_idx = _select_grid_slice(res_wrapper, "primary")
+        atlas = active_analysis_atlas(base_atlas)
+        try:
+            handoff = build_visualize_handoff(
+                res,
+                atlas=atlas,
+                alpha=float(_run_alpha()),
+                contrast_name=current_contrast_name(),
+                method_name=str((st.session_state.get("run_plan") or {}).get("method") or "analysis"),
+                run_id=id(res_wrapper),
+            )
+        except ValueError as exc:
+            cols[1].info(str(exc))
+            return
+        st.session_state["visualize_handoff"] = handoff
+        st.session_state.entry_mode = "Visualize"
+        st.rerun()
+    if reason:
+        cols[1].caption(reason)
+
+
 def render_inference_results_view(base_atlas):
     """Render the results step (summaries, heatmaps, tables, exports)."""
     col_t, col_h = st.columns([0.8, 0.2])
@@ -1536,6 +1573,8 @@ def render_inference_results_view(base_atlas):
     render_restored_workspace_notice()
 
     _render_archive_export(base_atlas, st.session_state.get("_synthetic_effect_mask"))
+    if not result_is_stale():
+        _render_visualize_handoff(base_atlas)
 
     companion_res_wrapper = st.session_state.get("companion_inference_result")
     primary_method = st.session_state.run_plan.get("method", "Primary").upper()

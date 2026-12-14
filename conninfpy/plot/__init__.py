@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from conninfpy.plot.connectograms import plot_connectogram
     from conninfpy.plot.coupling import plot_coupling_classes
+    from conninfpy.plot.explorer import build_explorer_html, explorer_payload
     from conninfpy.plot.external import (
         format_mapping_preview,
         plot_external_connectogram,
@@ -71,6 +72,8 @@ __all__ = [
     "plot_connectome_graph",
     "plot_connectogram",
     "plot_coupling_classes",
+    "build_explorer_html",
+    "explorer_payload",
     "prepare_external_connectogram",
     "plot_external_connectogram",
     "preview_external_connectogram",
@@ -80,6 +83,7 @@ __all__ = [
 _LAZY_SUBMODULES = frozenset({
     "connectograms",
     "coupling",
+    "explorer",
     "external",
     "matrices",
     "networks",
@@ -89,6 +93,8 @@ _LAZY_SUBMODULES = frozenset({
 _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "plot_connectogram": ("conninfpy.plot.connectograms", "plot_connectogram"),
     "plot_coupling_classes": ("conninfpy.plot.coupling", "plot_coupling_classes"),
+    "build_explorer_html": ("conninfpy.plot.explorer", "build_explorer_html"),
+    "explorer_payload": ("conninfpy.plot.explorer", "explorer_payload"),
     "plot_effect_matrix": ("conninfpy.plot.matrices", "plot_effect_matrix"),
     "plot_null_max_distribution": ("conninfpy.plot.matrices", "plot_null_max_distribution"),
     "plot_p_map": ("conninfpy.plot.matrices", "plot_p_map"),

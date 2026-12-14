@@ -321,64 +321,6 @@ def test_file_reading_equivalence(tmp_path):
         assert data.nodes.label.tolist() == ['First', 'Second']
 
 
-def test_streamlit_uses_shared_selection_and_requires_space(monkeypatch):
-    from contextlib import nullcontext
-    from conninfpy.app.components import external_connectogram as ui
-
-    class Session(dict):
-        __setattr__ = dict.__setitem__
-
-    class FakeUI:
-        def __init__(self):
-            self.session_state = Session()
-            self.frames = []
-        def expander(self, *a, **k): return nullcontext()
-        def caption(self, *a, **k): pass
-        def file_uploader(self, label, **k):
-            return {'external_p': io.BytesIO(b'0,0.01\n0.01,0\n'),
-                    'external_ids': io.BytesIO(b'1\n2\n')}.get(k['key'])
-        def radio(self, label, options, **k):
-            if label == 'Matrix input':
-                return 'p-value matrix'
-            return 'Atlas IDs'
-        def selectbox(self, label, options, **k):
-            return {'Atlas': 'Schaefer 200', 'p-value type': 'unknown'}[label]
-        def number_input(self, *a, **k): return 0.05
-        def text_input(self, *a, **k): return 'unknown'
-        def button(self, label, **k): return True
-        def pyplot(self, *a, **k): pass
-        def dataframe(self, frame): self.frames.append(frame.copy())
-        def download_button(self, *a, **k): pass
-        def error(self, msg): raise AssertionError(msg)
-    fake = FakeUI()
-    monkeypatch.setattr(ui, 'st', fake)
-    ui.render_external_connectogram()
-    expected = prepare_external_connectogram([[0, .01], [.01, 0]], roi_ids=['1', '2'], atlas=AtlasInfo.schaefer_200_yeo7())
-    # frame[0] is the pre-render mapping preview table; frame[1] is the edges table
-    assert fake.frames[0]['id'].tolist() == ['1', '2']
-    pd.testing.assert_frame_equal(fake.frames[1], expected.edges)
-
-    class SphereUI(FakeUI):
-        def radio(self, label, options, **k):
-            if label == 'Matrix input':
-                return 'p-value matrix'
-            return 'MNI sphere coordinates'
-        def file_uploader(self, label, **k):
-            return {'external_p': io.BytesIO(b'0\n'), 'external_coords': io.BytesIO(b'x,y,z\n0,0,0\n')}.get(k['key'])
-        def selectbox(self, label, options, **k):
-            if label == 'MNI space':
-                assert k.get('index', 'missing') is None
-                return None
-            return 'unknown'
-        def checkbox(self, label, **k):
-            return label == 'Project to Brainnetome'
-        def error(self, msg): self.error_message = msg
-    sphere = SphereUI()
-    monkeypatch.setattr(ui, 'st', sphere)
-    ui.render_external_connectogram()
-    assert 'explicit MNI space' in sphere.error_message
-
-
 def test_large_circle_uses_radial_mapped_labels(tmp_path):
     atlas = AtlasInfo.schaefer_200_yeo7()
     n = len(atlas.label_ids)
@@ -437,6 +379,14 @@ def test_explicit_empty_symmetric_cells_are_missing():
 def test_signed_plot_connectogram_preserved():
     from conninfpy.plot.connectograms import plot_connectogram
     assert callable(plot_connectogram)
+
+
+def test_legacy_streamlit_entry_point_delegates_to_the_workspace():
+    from conninfpy.app.components import external_connectogram as legacy
+    from conninfpy.app.components.visualize_workspace import render_visualize_workspace
+
+    assert legacy.render_visualize_workspace is render_visualize_workspace
+    assert callable(legacy.render_external_connectogram)
 
 
 def test_read_only_local_visualization_fixture(tmp_path):
@@ -504,76 +454,6 @@ def test_read_only_local_visualization_fixture(tmp_path):
     bad_adj = np.loadtxt(inv / '03_dimension_mismatch' / 'matrices' / 'adjacency.csv', delimiter=',')
     with pytest.raises(ValueError, match='56 rows'):
         prepare_external_connectogram(bad_adj, matrix_type='adjacency', rois=rois)
-
-
-def test_streamlit_adjacency_and_masks_preview_parity(monkeypatch):
-    from contextlib import nullcontext
-    from conninfpy.app.components import external_connectogram as ui
-
-    class Session(dict):
-        __setattr__ = dict.__setitem__
-
-    m1 = np.zeros((8, 8, 8), dtype=np.uint8); m1[1:3, 1:3, 1:3] = 1
-    m2 = np.zeros((8, 8, 8), dtype=np.uint8); m2[4:6, 4:6, 4:6] = 1
-    import gzip
-    b1 = gzip.compress(_make_nifti(m1).to_bytes())
-    b2 = gzip.compress(_make_nifti(m2).to_bytes())
-
-    class NamedBytes(io.BytesIO):
-        def __init__(self, data, name):
-            super().__init__(data)
-            self.name = name
-
-    class MaskUI:
-        def __init__(self, draw=False):
-            self.session_state = Session()
-            self.frames = []
-            self.draw = draw
-            self.downloads = []
-        def expander(self, *a, **k): return nullcontext()
-        def caption(self, *a, **k): pass
-        def file_uploader(self, label, **k):
-            key = k['key']
-            if key == 'external_p':
-                return io.BytesIO(b'0,1\n1,0\n')
-            if key == 'external_masks':
-                return [NamedBytes(b1, 'left_seed.nii.gz'), NamedBytes(b2, 'right_seed.nii.gz')]
-            if key == 'external_annotations':
-                return io.BytesIO(b'roi_id,label,group,hemisphere\nright_seed,Right Seed,Frontal,R\nleft_seed,Left Seed,Frontal,L\n')
-            return None
-        def radio(self, label, options, **k):
-            if label == 'Matrix input':
-                return 'Binary 0/1 adjacency matrix'
-            return 'Binary NIfTI masks'
-        def selectbox(self, label, options, **k): return None
-        def checkbox(self, label, **k): return False
-        def number_input(self, *a, **k): return 0.05
-        def text_input(self, label, **k): return 'edge' if 'unit' in label.lower() else 'NBS-FWE'
-        def button(self, label, **k):
-            if 'Preview' in label:
-                return not self.draw
-            return self.draw
-        def pyplot(self, *a, **k): pass
-        def dataframe(self, frame): self.frames.append(frame.copy())
-        def download_button(self, label, *a, **k): self.downloads.append(label)
-        def error(self, msg): raise AssertionError(msg)
-
-    # Preview-only click produces mapping table without rendering figure/downloads
-    preview_ui = MaskUI(draw=False)
-    monkeypatch.setattr(ui, 'st', preview_ui)
-    ui.render_external_connectogram()
-    assert len(preview_ui.frames) == 1
-    assert preview_ui.frames[0]['id'].tolist() == ['left_seed', 'right_seed']
-    assert preview_ui.frames[0]['label'].tolist() == ['Left Seed', 'Right Seed']
-    assert preview_ui.downloads == []
-
-    # Draw click renders figure, shows preview + edges, and exposes all 4 downloads
-    draw_ui = MaskUI(draw=True)
-    monkeypatch.setattr(ui, 'st', draw_ui)
-    ui.render_external_connectogram()
-    assert len(draw_ui.frames) == 2
-    assert list(draw_ui.frames[1].itertuples(index=False, name=None)) == [('left_seed', 'right_seed', 1)]
-    assert draw_ui.downloads == ['Download PNG', 'Download SVG', 'Download pairs CSV', 'Download nodes CSV']
 
 
 def test_read_only_local_fixture_cli_and_projection_modes(tmp_path):
@@ -675,134 +555,91 @@ def test_custom_radial_labels_do_not_collide_with_title_footer_or_legend():
     plt.close(fig)
 
 
-def test_streamlit_widget_keys_separated_and_stale_results_invalidated(monkeypatch):
-    """Verify real-Streamlit widget-key separation and invalidation when inputs change."""
-    from contextlib import nullcontext
-    from streamlit.testing.v1 import AppTest
-    from conninfpy.app.components import external_connectogram as ui
+def _text_obb(text_artist, renderer):
+    bbox = text_artist.get_window_extent(renderer=renderer)
+    # Use axes-aligned approximation when axis-aligned, or exact rotated corners
+    rot = text_artist.get_rotation() % 360.0
+    if abs(rot) < 1e-3 or abs(rot - 90.0) < 1e-3 or abs(rot - 180.0) < 1e-3 or abs(rot - 270.0) < 1e-3:
+        x0, y0, x1, y1 = bbox.extents
+        return np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+    text_artist.set_rotation(0.0)
+    unrot = text_artist.get_window_extent(renderer=renderer)
+    text_artist.set_rotation(rot)
+    cx, cy = (bbox.x0 + bbox.x1) / 2.0, (bbox.y0 + bbox.y1) / 2.0
+    w, h = unrot.width, unrot.height
+    rad = np.deg2rad(rot)
+    c, s = np.cos(rad), np.sin(rad)
+    dx = np.array([-w / 2, w / 2, w / 2, -w / 2])
+    dy = np.array([-h / 2, -h / 2, h / 2, h / 2])
+    return np.column_stack([cx + dx * c - dy * s, cy + dx * s + dy * c])
 
-    class WidgetGuardedSession(dict):
-        def __init__(self):
-            super().__init__()
-            object.__setattr__(self, '_widget_keys', set())
 
-        def register_widget(self, key, val):
-            if key is not None:
-                self._widget_keys.add(key)
-                super().__setitem__(key, val)
+def _polys_overlap(p1, p2):
+    for poly in (p1, p2):
+        for i in range(4):
+            edge = poly[(i + 1) % 4] - poly[i]
+            axis = np.array([-edge[1], edge[0]])
+            proj1 = p1 @ axis
+            proj2 = p2 @ axis
+            if proj1.max() <= proj2.min() or proj2.max() <= proj1.min():
+                return False
+    return True
 
-        def __setitem__(self, key, val):
-            if key in self._widget_keys:
-                raise RuntimeError(f"Widget key {key!r} cannot be mutated after instantiation")
-            super().__setitem__(key, val)
 
-        def __setattr__(self, key, val):
-            self[key] = val
+def test_bna_group_and_lobe_labels_scale_without_overlaps():
+    atlas = AtlasInfo.bna_246()
+    rng = np.random.default_rng(11)
+    ids = [str(v) for v in rng.permutation(np.arange(1, 247))[:57]]
+    adj = np.zeros((57, 57), dtype=float)
+    adj[0, 1] = adj[1, 0] = 1.0
+    adj[10, 25] = adj[25, 10] = 1.0
+    data = prepare_external_connectogram(adj, matrix_type='adjacency', roi_ids=ids, atlas=atlas)
 
-        def pop(self, key, *args):
-            if key in self._widget_keys:
-                raise RuntimeError(f"Widget key {key!r} cannot be popped")
-            return super().pop(key, *args)
+    sizes = {}
+    for fs in (8.0, 16.0):
+        ax = plot_external_connectogram(data, label_fontsize=fs)
+        fig = ax.figure
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        # Subregions (first 246), gyri (next ~48), lobes (next 14), footer (last)
+        selected_sub = [t for t in ax.texts[:246] if t.get_visible() and ': ' in t.get_text()]
+        scaffold_rest = [t for t in ax.texts[246:-1] if t.get_visible()]
+        gyrus_sizes = [t.get_fontsize() for t in scaffold_rest if t.get_fontsize() < max(x.get_fontsize() for x in scaffold_rest)]
+        lobe_sizes = [t.get_fontsize() for t in scaffold_rest if t.get_fontsize() == max(x.get_fontsize() for x in scaffold_rest)]
+        assert len(selected_sub) == 57
+        assert min(gyrus_sizes) >= 14.0
+        assert min(lobe_sizes) >= 22.0
+        sizes[fs] = (min(gyrus_sizes), min(lobe_sizes))
 
-    class GuardedUI:
-        def __init__(self):
-            self.session_state = WidgetGuardedSession()
-            self.frames = []
-            self.downloads = []
-            self.matrix_bytes = b'0,0.01\n0.01,0\n'
-            self.ids_bytes = b'1\n2\n'
-            self.alpha = 0.05
-            self.action = 'preview'
+        # Verify zero overlaps across subregions, gyri, and lobes (at extreme 16pt bold,
+        # adjacent 1/246 inner-ring subregion slots may touch tangentially, never ring-to-ring or group-to-group).
+        sub_part = [(t, _text_obb(t, renderer)) for t in ax.texts[:246] if t.get_visible() and t.get_text().strip()]
+        agg_part = [(t, _text_obb(t, renderer)) for t in ax.texts[246:-1] if t.get_visible() and t.get_text().strip()]
+        for i in range(len(agg_part)):
+            for j in range(i + 1, len(agg_part)):
+                assert not _polys_overlap(agg_part[i][1], agg_part[j][1]), (
+                    f"Group/lobe overlap at fs={fs}: {agg_part[i][0].get_text()} vs {agg_part[j][0].get_text()}"
+                )
+        for t_s, obb_s in sub_part:
+            for t_a, obb_a in agg_part:
+                assert not _polys_overlap(obb_s, obb_a), (
+                    f"Sub-vs-group overlap at fs={fs}: {t_s.get_text()} vs {t_a.get_text()}"
+                )
+        if fs <= 12.0:
+            for i in range(len(sub_part)):
+                for j in range(i + 1, len(sub_part)):
+                    assert not _polys_overlap(sub_part[i][1], sub_part[j][1]), (
+                        f"Sub-vs-sub overlap at fs={fs}: {sub_part[i][0].get_text()} vs {sub_part[j][0].get_text()}"
+                    )
+        plt.close(fig)
 
-        def begin_run(self, action, *, matrix_bytes=None, alpha=None):
-            self.frames = []
-            self.downloads = []
-            self.session_state._widget_keys.clear()
-            self.action = action
-            if matrix_bytes is not None:
-                self.matrix_bytes = matrix_bytes
-            if alpha is not None:
-                self.alpha = alpha
+    assert sizes[16.0][0] >= sizes[8.0][0]
+    assert sizes[16.0][1] > sizes[8.0][1]
 
-        def expander(self, *a, **k): return nullcontext()
-        def caption(self, *a, **k): pass
-        def file_uploader(self, label, **k):
-            key = k.get('key')
-            val = {'external_p': io.BytesIO(self.matrix_bytes), 'external_ids': io.BytesIO(self.ids_bytes)}.get(key)
-            self.session_state.register_widget(key, val)
-            return val
-        def radio(self, label, options, **k):
-            val = 'p-value matrix' if label == 'Matrix input' else 'Atlas IDs'
-            self.session_state.register_widget(k.get('key'), val)
-            return val
-        def selectbox(self, label, options, **k):
-            val = 'Schaefer 200' if label == 'Atlas' else 'adjusted'
-            self.session_state.register_widget(k.get('key'), val)
-            return val
-        def checkbox(self, label, **k):
-            self.session_state.register_widget(k.get('key'), False)
-            return False
-        def number_input(self, *a, **k):
-            self.session_state.register_widget(k.get('key'), self.alpha)
-            return self.alpha
-        def text_input(self, label, **k):
-            self.session_state.register_widget(k.get('key'), 'edge')
-            return 'edge'
-        def button(self, label, **k):
-            clicked = (self.action == 'preview' and 'Preview' in label) or (self.action == 'draw' and 'Draw' in label)
-            self.session_state.register_widget(k.get('key'), clicked)
-            return clicked
-        def pyplot(self, *a, **k): pass
-        def dataframe(self, frame): self.frames.append(frame.copy())
-        def download_button(self, label, *a, **k):
-            self.session_state.register_widget(k.get('key'), False)
-            self.downloads.append(label)
-        def error(self, msg): raise AssertionError(msg)
-
-    guarded = GuardedUI()
-    monkeypatch.setattr(ui, 'st', guarded)
-
-    # 1. Preview click works without mutating any widget key
-    guarded.begin_run('preview')
-    ui.render_external_connectogram()
-    assert len(guarded.frames) == 1
-    assert guarded.downloads == []
-
-    # 2. Draw click works and renders figure + downloads
-    guarded.begin_run('draw')
-    ui.render_external_connectogram()
-    assert len(guarded.frames) == 2
-    assert len(guarded.downloads) == 4
-
-    # 3. Unchanged inputs on rerun (e.g. clicking download button) preserve preview + plot
-    guarded.begin_run('idle')
-    ui.render_external_connectogram()
-    assert len(guarded.frames) == 2
-    assert len(guarded.downloads) == 4
-
-    # 4. Changing an input (alpha or matrix) immediately invalidates stale preview/plot
-    guarded.begin_run('idle', alpha=0.005)
-    ui.render_external_connectogram()
-    assert guarded.frames == []
-    assert guarded.downloads == []
-
-    # 5. Real Streamlit AppTest smoke check: clicking Preview & Draw raises no StreamlitWidgetAlreadyInstantiatedError
-    monkeypatch.undo()
-    def _app():
-        from conninfpy.app.components.external_connectogram import render_external_connectogram
-        render_external_connectogram()
-
-    at = AppTest.from_function(_app).run()
-    assert not at.exception
-    at.button(key='external_preview').click().run()
-    assert not at.exception
-    at.button(key='external_draw').click().run()
-    assert not at.exception
-    assert any('Provide the matrix CSV file.' in e.value for e in at.error)
-
-    # 6. Mode switching between MNI space / mask / parcellation options leaves no cross-mode key conflict
-    at.radio(key='external_mode').set_value('MNI sphere coordinates').run()
-    assert not at.exception
-    at.selectbox(key='external_coords_space').set_value('MNI152NLin2009cAsym').run()
-    at.radio(key='external_mode').set_value('Multilabel NIfTI parcellation').run()
-    assert not at.exception
+    # When all 246 regions are selected without explicit label_fontsize, subregion texts are hidden
+    # while keeping >= 246 text artists on the axes for scaffold compatibility.
+    full = prepare_external_connectogram(np.ones((246, 246)), roi_ids=[str(x) for x in atlas.label_ids], atlas=atlas)
+    ax_full = plot_external_connectogram(full)
+    assert len(ax_full.texts) >= 246
+    assert sum(1 for t in ax_full.texts[:246] if t.get_visible()) == 0
+    plt.close(ax_full.figure)

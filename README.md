@@ -1,6 +1,6 @@
 # ConnInfPy — Connectivity Inference in Python
 
-**Already have a connectivity matrix?** [Draw a connectogram in the local app or CLI](docs/source/visualization.rst) from binary edges or p-values. The `visualization/` folder of the [shared package data archive](#optional-external-example-collection) holds the two example CSVs and `START_HERE.html`, an offline standalone guide; open it there and skip the analysis setup.
+**Already have a connectivity matrix?** [Draw a connectogram in the local app or CLI](docs/source/visualization.rst) from binary edges or p-values. The app's **Visualize** workspace takes the matrix and the region list side by side, checks both, and shows one interactive circular connectogram with both hemispheres, hover and pinned selections, zoom and a dark or light theme; a finished **Analyze** run can be opened in the same views without recomputing anything. The `visualization/` folder of the [shared package data archive](#optional-external-example-collection) holds the two example CSVs and `START_HERE.html`, an offline standalone guide; open it there and skip the analysis setup.
 
 ## Install and check
 

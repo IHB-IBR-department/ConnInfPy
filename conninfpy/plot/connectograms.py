@@ -100,7 +100,18 @@ def _side_angle(s: Any, hemisphere: str) -> Any:
     return 90.0 - s if hemisphere == "R" else 90.0 + s
 
 
-def _draw_bna_scaffold(ax: Axes, lay: Any, sampled: Any, labels: str) -> float:
+def _draw_bna_scaffold(
+    ax: Axes,
+    lay: Any,
+    sampled: Any,
+    labels: str,
+    *,
+    sub_fontsize: float = 3.2,
+    gyrus_fontsize: float = 6.0,
+    lobe_fontsize: float = 8.5,
+    r_gyrus: Optional[float] = None,
+    r_lobe: Optional[float] = None,
+) -> float:
     """Draw the common anatomical rings, mirrored hemispheres and labels."""
     from matplotlib.patches import Wedge
 
@@ -155,33 +166,36 @@ def _draw_bna_scaffold(ax: Axes, lay: Any, sampled: Any, labels: str) -> float:
             **kw,
         )
 
-    r_gyrus = 1.015
+    r_gyrus_val = r_gyrus if r_gyrus is not None else (1.16 if labels == "subregion" else 1.015)
     if labels == "subregion":
         for _, r in lay.iterrows():
             nm = r["name"]
             sub_lbl = nm[:-2] if nm.endswith(("_L", "_R")) else nm
-            radial(sub_lbl, (r.s0 + r.s1) / 2, r.hemisphere, 1.015, 3.2)
-        r_gyrus = 1.16
+            radial(sub_lbl, (r.s0 + r.s1) / 2, r.hemisphere, 1.015, sub_fontsize)
     if labels != "none":
         for (g, h), r in gyri.iterrows():
-            radial(g, (r.s0 + r.s1) / 2, h, r_gyrus, 6.0, color="#333333")
-    r_lobe = {"gyrus": 1.17, "subregion": 1.33, "none": 1.08}[labels]
+            radial(g, (r.s0 + r.s1) / 2, h, r_gyrus_val, gyrus_fontsize, color="#333333")
+    r_lobe_val = (
+        r_lobe
+        if r_lobe is not None
+        else {"gyrus": 1.17, "subregion": 1.33, "none": 1.08}[labels]
+    )
     lobes = lay.groupby(["lobe", "hemisphere"], sort=False).agg(
         s0=("s0", "min"), s1=("s1", "max")
     )
     for (lobe, h), r in lobes.iterrows():
         a = np.deg2rad(_side_angle((r.s0 + r.s1) / 2, h))
         ax.text(
-            r_lobe * np.cos(a),
-            r_lobe * np.sin(a),
+            r_lobe_val * np.cos(a),
+            r_lobe_val * np.sin(a),
             f"{_LOBES[lobe][0]}-{h}",
-            fontsize=8.5,
+            fontsize=lobe_fontsize,
             ha="center",
             va="center",
             color="#333333",
             fontweight="bold",
         )
-    lim = r_lobe + 0.1
+    lim = r_lobe_val + 0.1
     ax.set_xlim(-lim, lim)
     ax.set_ylim(-lim - 0.06, lim)
 

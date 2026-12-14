@@ -16,19 +16,62 @@ have the app, start with step 1.
 
 1. Run ``conninfpy app`` and select **Visualize**. External uploads are
    available locally. Keep private data on your own machine.
-2. Select **Binary 0/1 adjacency matrix** and upload **adjacency.csv**.
-3. Under **ROI input**, select **ROI table CSV** and upload **rois.csv**.
-4. Click **Preview ROI mapping**. Check the first few region names against
-   the order of your matrix. The example starts with IDs 106, 11 and 12 and
-   selects **85 pairs among 57 regions**.
-5. Click **Draw external connectogram**. Download PNG for a slide, SVG for
-   editing, or the node and edge tables to inspect the plotted connections.
+2. In **1 · Matrix** upload **adjacency.csv**. The workspace reads it as binary
+   adjacency without asking anything else; the **p threshold** appears only for
+   p-value matrices. Optional **Inference details** (p-value type, inference
+   unit, correction note) stay collapsed and default to *unknown*.
+3. In **2 · Regions** choose **ROI table CSV** and upload **rois.csv**. The
+   number of rows and the first IDs are shown so you can compare them with the
+   matrix order.
+4. The result appears as soon as the inputs are valid; there is no preview or
+   draw button. The line above it shows the counts, the mapping mode and the
+   threshold that produced the pairs. Changing any input replaces the result.
+5. One large **Interactive connectogram** fills the width below the summary: a
+   single circle with both hemispheres on it, coloured sectors for the input
+   regions, radial parcel labels, inner gyrus rings and labels, outer lobe
+   labels, and the selected pairs as curves inside. With Brainnetome metadata
+   the full 246-parcel scaffold is drawn and parcels outside the input are
+   shown as empty grey sectors; input regions without a selected pair keep
+   their colour with a dashed outline.
+6. Hover a sector **or** a label to highlight that region, its pairs and its
+   neighbours while everything else dims; the line above the circle names the
+   region, its ID, hemisphere and pair count. Click or tap to pin the
+   selection; **Clear** or **Escape** releases it. Arrow keys move between
+   parcels and **Enter** pins. Search by name or ID, filter by hemisphere,
+   lobe or network, change the label size, switch to **Connected only** or
+   **All labels**, zoom with **Zoom +** or **Zoom −**, then drag to pan.
+   **Fit circle** restores the whole graph. Scrolling moves the page. **Fullscreen** also expands inside the app when an embedded
+   frame blocks native fullscreen; **Enlarge** opens a wide dialog.
+7. **Theme** switches the same circle between the dark screen default and a
+   light background for printing; printing always uses the light palette,
+   hides the controls and fits the whole circle on the page.
+8. **Downloads and publication export** holds **Interactive HTML** (one
+   offline file with the same circle; it needs no network and no other file),
+   **Nodes CSV** and **Pairs CSV**. Tick **Prepare the publication figure
+   (PNG / SVG)** to draw the static matplotlib circle on request and download
+   the white-background **PNG** and **SVG**.
 
-To try the same example with p-values, switch to **p-value matrix**, upload
-**pvalues.csv**, keep **rois.csv**, set **p threshold (strictly less than)** to
-**0.05**, choose **adjusted** under **p-value type**, enter **edge** in
-**Inference unit** and **Threshold-free NBS FWE** in **Correction / method note**.
-Click **Preview ROI mapping** again. The same 85 pairs should appear.
+To try the same example with p-values, upload **pvalues.csv** instead. Values in
+[0, 1] that are not all 0 or 1 are only *consistent* with p-values, so the
+workspace asks you to confirm the interpretation before drawing. The confirmation belongs to the file you confirmed: replacing the matrix with
+another ambiguous file asks again. Confirm
+**p-values**, set **p threshold (strictly less than)** to **0.05**, and open
+**Inference details** to choose **adjusted**, enter **edge** in **Inference
+unit** and **Threshold-free NBS FWE** in **Correction / method note**. The same
+85 pairs among 57 regions appear. A matrix with negative values or values above
+1 (correlations, effects, weights) is reported as unsupported and is never read
+as probabilities.
+
+From an analysis
+----------------
+
+In **Analyze**, the results page offers **Open in Visualize** for a finished
+one-sided edge-level run. The workspace then draws the corrected p-values of
+that run at the run's α, with the method, correction, inference unit and tail
+shown as provenance. Nothing is recomputed and no threshold is applied that the
+run did not use. Runs whose p-values belong to components or blocks, parameter
+grids, omnibus F tests and two-sided families are not offered, because an
+edge-level picture would misstate them.
 
 Command line
 ------------
@@ -77,19 +120,38 @@ Keep the matrix and choose **one** of these alternatives in **ROI input**.
   column**, and turn off **Project to Brainnetome** to keep the original
   regions. Supply ``x,y,z`` in millimetres. For a common radius, omit the
   ``radius_mm`` column and enter the radius in the app.
-* **Binary NIfTI masks** — select the 57 files in **masks/** in matrix
-  order, from ``roi_00_`` to ``roi_56_``. Check the preview after upload.
-  The filename stem supplies the default label.
-* **Multilabel NIfTI parcellation** — upload **parcellation.nii.gz** and
-  **rois.csv**. Each positive integer voxel label must match its ROI ID.
-  Zero represents background.
+* **Binary NIfTI masks** — three ways to provide them. **Upload files** keeps
+  your selection order. **Select folder** picks the whole **masks/** folder in
+  the browser (Streamlit 1.60 or newer; older builds do not show this choice).
+  **Folder on this machine** takes a folder path and reads it on the machine
+  running the app. Both folder ways sort the files by name, so the workspace
+  shows the first and last file and asks you to confirm that this is the matrix
+  order before drawing. A file listed twice, or the same file name in two
+  subfolders, is reported instead of being resolved by guessing. The filename
+  stem supplies the default label.
+* **Multilabel NIfTI parcellation** — the same three ways. Upload
+  **parcellation.nii.gz** and **rois.csv** individually, pick a folder that
+  holds the image and its label table, or give a folder path. When a folder
+  holds several images or several tables you choose which one to use. With
+  **Select folder** you can also attach a companion label table or ROI IDs as
+  single files; the companion overrides a table found in the folder. Each
+  positive integer voxel label must match its ROI ID. Zero represents
+  background.
 
-For Brainnetome labels or projection, review the atlas terms before using
-``conninfpy download-atlases --atlas bna --accept-licenses``. For projection,
-confirm that the input geometry is in the requested MNI152NLin6Asym space.
-Check coverage and ambiguous or unassigned regions in the preview. Two
-regions can project to the same atlas parcel. Keep the node and edge tables
-to trace connections back to the original regions.
+Choose **Original regions** to keep your own labels, or **Brainnetome 246** to
+project the geometry onto the atlas. Projection needs the MNI space of the
+input; nothing is assumed, and without a selection nothing is projected. For
+Brainnetome labels or projection, review the atlas terms before using
+``conninfpy download-atlases --atlas bna --accept-licenses``. Masks and parcels
+require an explicit MNI152NLin6Asym declaration. For spheres, the MNI152
+and MNI152NLin2009cAsym options use the supplied coordinates directly
+without registration. Treat those annotations as approximate. The atlas
+grid is consistent with the FSL MNI152 grid, but its header does not
+identify the exact template version. The line above
+the views always shows how many regions were placed, the mean labelled coverage
+and how many are ambiguous or unassigned; **Mapping details** lists them. Two
+regions can project to the same atlas parcel and stay separate regions. Keep
+the node and edge tables to trace connections back to the original regions.
 
 About the example
 -----------------
