@@ -13,6 +13,7 @@ DESIGN_TAB = "2. Design & Inference"
 RESULTS_TAB = "3. Inference Results"
 ANNOTATION_TAB = "4. Brainnetome Annotation"
 DOCS_TAB = "6. Workspace Documentation"
+ANALYZE_TABS = [DATA_TAB, DESIGN_TAB, RESULTS_TAB]
 
 
 @st.cache_data(show_spinner=False)
@@ -37,6 +38,7 @@ def render_workspace_banner():
 
 def go_to_step(label, tab, *, key, primary=True):
     if st.button(label, key=key, type="primary" if primary else "secondary"):
+        st.session_state.entry_mode = "Analyze"
         st.session_state.next_tab = tab
         st.rerun()
 
@@ -57,10 +59,10 @@ def require_analysis_step(*, annotation=False, key):
         if st.session_state.get("annotation") is not None:
             detected = st.session_state.annotation["detected"]
             st.info("There are no detected connections at the selected threshold." if detected.empty else "The detected connections have no usable annotation evidence. Review atlas coverage.")
-            go_to_step("Review annotation", ANNOTATION_TAB, key=f"{key}_annotation")
+            go_to_step("Review annotation", RESULTS_TAB, key=f"{key}_annotation")
         else:
             st.info("Annotate the detected connections before preparing a report.")
-            go_to_step("Annotate connections", ANNOTATION_TAB, key=f"{key}_annotation")
+            go_to_step("Annotate connections", RESULTS_TAB, key=f"{key}_annotation")
         return False
     return True
 
@@ -210,6 +212,7 @@ def render_analysis_context():
 
 
 def render_progress(tabs):
+    """Render the guided 3-step Analyze progress bar (`1. Data`, `2. Question & run`, `3. Results`)."""
     state = st.session_state
     task = state.get("inference_task")
     task_status = getattr(task, "status", "") if task is not None else ""
@@ -221,19 +224,28 @@ def render_progress(tabs):
     complete = state.get("inference_result") is not None
     edges = state.get("edges_df")
     annotation = state.get("annotation")
-    statuses = [
-        "Loaded" if loaded else ("Results-only (no data)" if complete else "No data"),
-        "Running" if running else (
-            "Cancelled (no result)"
-            if cancelled and not complete
-            else "Completed" if complete else "Ready" if loaded else "Needs data"
+    results_status = (
+        (f"{len(edges)} detected connections" if edges is not None and not edges.empty else "No detections")
+        + (" · Annotated" if annotation is not None else "")
+        if complete
+        else "Needs analysis"
+    )
+    step_meta = [
+        ("Data", "Loaded" if loaded else ("Results-only (no data)" if complete else "No data"), loaded),
+        (
+            "Question & run",
+            "Running" if running else (
+                "Cancelled (no result)"
+                if cancelled and not complete
+                else "Completed" if complete else "Ready" if loaded else "Needs data"
+            ),
+            complete,
         ),
-        (f"{len(edges)} detected connections" if edges is not None and not edges.empty else "No detections") if complete else "Needs analysis",
-        ("Completed · no detections" if annotation is not None and annotation["detected"].empty else "Completed") if annotation is not None else "Ready" if complete else "Needs results",
+        ("Results", results_status, complete),
     ]
-    finished = [loaded, complete, complete, annotation is not None]
+    n_steps = min(len(tabs), len(step_meta))
     styles = []
-    for index, (tab, done) in enumerate(zip(tabs, finished, strict=True), start=1):
+    for index, (tab, (_title, _status, done)) in enumerate(zip(tabs[:n_steps], step_meta[:n_steps], strict=True), start=1):
         selector = f".st-key-workspace_navigation .st-key-nav_step_{index} button"
         if done:
             styles.append(f"{selector} {{ background: #edf8f0; border-color: #8dc5a0; color: #166534; }}")
@@ -243,10 +255,11 @@ def render_progress(tabs):
             styles.append(f"{selector} {{ border-color: #376fa6; box-shadow: inset 0 0 0 1px #376fa6; font-weight: 650; }}")
     # Style-only HTML uses Streamlit's event container, adding no visible row.
     st.html("<style>" + "\n".join(styles) + "</style>")
-    for index, (col, title, tab, status) in enumerate(zip(st.columns(4), ["Data", "Design", "Results", "Annotation"], tabs, statuses, strict=True), start=1):
+    for index, (col, (title, status, done), tab) in enumerate(zip(st.columns(n_steps), step_meta[:n_steps], tabs[:n_steps], strict=True), start=1):
         with col:
-            label = f"{'✓ ' if finished[index - 1] else ''}{index}. {title}"
+            label = f"{'✓ ' if done else ''}{index}. {title}"
             if st.button(label, key=f"nav_step_{index}", width="stretch", help=status):
+                state.entry_mode = "Analyze"
                 state.next_tab = tab
                 st.rerun()
 
@@ -274,5 +287,5 @@ def render_restored_workspace_notice():
         st.caption(
             "This workspace was restored without subject-level connectivity matrices. "
             "Inference results, companion comparisons, Brainnetome annotation, annotation evidence, "
-            "and archive exports remain available; load data in Tab 1 (or save with subject data) to re-run inference."
+            "and archive exports remain available; load data in Step 1 (or save with subject data) to re-run inference."
         )

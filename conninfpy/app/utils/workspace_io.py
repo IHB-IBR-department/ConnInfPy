@@ -76,7 +76,10 @@ _ALLOWLISTED_WIDGET_SCOPES = frozenset({
 # Tabs that no longer exist are redirected to their closest surviving surface
 # instead of reviving a removed view.
 LEGACY_TAB_REDIRECTS = {
-    "5. Narrative Report": "4. Brainnetome Annotation",
+    "1. Data Ingestion": "1. Data Ingestion & Preprocessing",
+    "4. Brainnetome Annotation": "3. Inference Results",
+    "5. Narrative Report": "3. Inference Results",
+    "5. Help & Documentation": "6. Workspace Documentation",
 }
 
 # Fields of the retired LLM narrative report (NETSTAT-39). They are never
@@ -103,6 +106,7 @@ _EXCLUDED_WIDGET_KEYS = frozenset({
     "workspace_restore_file",
     "active_tab",
     "next_tab",
+    "entry_mode",
     "nav_docs_btn",
     "run_inference_btn",
     "cancel_inference_btn",
@@ -117,6 +121,7 @@ _EXCLUDED_WIDGET_PREFIXES = (
     "_",
     "FormSubmitter:",
     "nav_step_",
+    "nav_entry_",
     "__persisted__",
     "__widget_",
 )
@@ -1986,6 +1991,7 @@ def restore_workspace_archive(
 
     if target_active_tab:
         target_state["active_tab"] = target_active_tab
+        target_state["entry_mode"] = "Analyze"
 
     return inspection
 

@@ -55,13 +55,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
-import numpy as np
-import pandas as pd
-import yaml
+if TYPE_CHECKING:  # only needed for the type checker (keep CLI startup lightweight)
+    import numpy as np
+    import pandas as pd
 
-from conninfpy._shared.alignment import IdAlignmentError, paired_id_permutation
-
-if TYPE_CHECKING:  # the result class is only needed for the type checker (lazy CLI imports)
     from conninfpy.results import InferenceResult
 
 DESIGNS = ("glm", "two-sample", "paired", "one-sample")
@@ -81,6 +78,8 @@ class ConfigError(ValueError):
 
 def load_config(path: "str | os.PathLike[str]") -> Dict[str, Any]:
     """Read and minimally validate an analysis file."""
+    import yaml
+
     with open(path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     if not isinstance(cfg, dict):
@@ -117,6 +116,8 @@ def _as_list(value: Any) -> List[str]:
 
 def _numeric(frame: pd.DataFrame) -> np.ndarray:
     """Numeric columns as-is; text columns one-hot encoded (first level dropped)."""
+    import pandas as pd
+
     return pd.get_dummies(frame, drop_first=True, dtype=float).to_numpy(float)
 
 
@@ -127,6 +128,9 @@ def _reference_coded_indicator(column: pd.Series, reference: Any, name: str) -> 
     is coded 0 and the other level 1, matching the application's group
     coding instead of the first-sorted-category default.
     """
+    import numpy as np
+    import pandas as pd
+
     values = column.reset_index(drop=True)
     levels = list(pd.Categorical(values).categories) if not pd.api.types.is_numeric_dtype(values) \
         else sorted(pd.unique(values.dropna()).tolist())
@@ -189,6 +193,8 @@ def _apply_fisher_policy(Y: np.ndarray, fisher_cfg: Dict[str, Any]) -> Tuple[np.
 
 def _connectivity(dataset: Any, options: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, Optional[str]]:
     """Construct connectivity when needed and retain observation diagnostics."""
+    import numpy as np
+
     if dataset.data_kind == "timeseries":
         from conninfpy.connectivity import connectivity_from_dataset
         opts = dict(options or {})
@@ -211,6 +217,11 @@ def build_analysis(dataset: Any, cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], D
     Rows with a missing value in any column the design uses are dropped and
     counted in the returned summary.
     """
+    import numpy as np
+    import pandas as pd
+
+    from conninfpy._shared.alignment import IdAlignmentError, paired_id_permutation
+
     design = cfg["design"]
     kind = design["type"]
     conn_cfg = dict(cfg.get("connectivity") or {})
@@ -220,6 +231,10 @@ def build_analysis(dataset: Any, cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], D
         if design.get("group") and "group_column" not in options:
             options["group_column"] = design["group"]
         Y, scale = _connectivity(dataset, options)
+        if dataset.provenance.get("manifest_missing_policy") == "drop_subjects":
+            from conninfpy.loaders.manifest import drop_subjects_with_missing
+            drop_subjects_with_missing(dataset)
+            Y = np.asarray(dataset.data, dtype=np.float64)
     else:
         # Matrix data: remaining connectivity options (beyond the Fisher
         # replay block, handled below) are still matrix-data errors.
@@ -456,6 +471,15 @@ def build_analysis(dataset: Any, cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], D
                 if col == design.get("interest") and interest_reference is not None:
                     reference = interest_reference
                 categorical_coding[col] = {"levels": levels_found, "reference": reference}
+            elif col == design.get("interest") and interest_reference is not None:
+                levels_found = sorted(
+                    pd.unique(series).tolist(),
+                    key=lambda v: str(v),
+                )
+                categorical_coding[col] = {
+                    "levels": levels_found,
+                    "reference": interest_reference,
+                }
     summary = {
         "design": kind,
         "n_subjects_in_data": int(Y.shape[0]),
@@ -502,18 +526,20 @@ def _atlas(
     lut_spec: Any = None,
 ) -> Any:
     from conninfpy.atlas.metadata import AtlasInfo
+    from conninfpy.atlas.resources import resolve_builtin_atlas_name
 
     if spec is None:
         atlas = getattr(dataset, "atlas", None)
-    elif spec in _BUILTIN_ATLASES:
-        atlas = getattr(AtlasInfo, spec)()
     else:
-        atlas_path = (base / str(spec)).resolve()
-        if _is_nifti_path(str(atlas_path)):
+        spec_path = (base / str(spec)).resolve()
+        canonical = None if spec_path.exists() else resolve_builtin_atlas_name(str(spec))
+        if canonical is not None:
+            atlas = getattr(AtlasInfo, canonical)()
+        elif _is_nifti_path(str(spec_path)):
             lut_path = str((base / str(lut_spec)).resolve()) if lut_spec else None
-            atlas = AtlasInfo.from_nifti(str(atlas_path), lut=lut_path)
+            atlas = AtlasInfo.from_nifti(str(spec_path), lut=lut_path)
         else:
-            atlas = AtlasInfo.from_csv(str(atlas_path))
+            atlas = AtlasInfo.from_csv(str(spec_path))
     if atlas is not None and len(atlas) != n_regions:
         raise ConfigError(f"atlas has {len(atlas)} regions but the data has {n_regions}.")
     return atlas
@@ -527,7 +553,11 @@ def _resolve_cli_net_labels(
     n_regions: int,
 ) -> tuple[Optional[np.ndarray], Optional[Dict[str, int]]]:
     """Resolve ``inference.net_labels`` ('atlas', CSV column, or array) for block methods."""
+    import numpy as np
+    import pandas as pd
+
     from conninfpy.analysis import _encode_net_labels
+    from conninfpy.atlas.resources import resolve_builtin_atlas_name
 
     method_name = str(inference.get("method", "tfnbs")).lower()
     if method_name not in ("cnbs", "ni_tfnbs", "fbc_tfnbs"):
@@ -548,8 +578,11 @@ def _resolve_cli_net_labels(
     if isinstance(nl_spec, str):
         atlas_spec = cfg.get("atlas")
         csv_path = None
-        if atlas_spec and atlas_spec not in _BUILTIN_ATLASES and not _is_nifti_path(str(atlas_spec)):
-            csv_path = (base / str(atlas_spec)).resolve()
+        if atlas_spec:
+            cand_spec = (base / str(atlas_spec)).resolve()
+            is_builtin = (not cand_spec.exists()) and (resolve_builtin_atlas_name(str(atlas_spec)) is not None)
+            if not is_builtin and not _is_nifti_path(str(atlas_spec)):
+                csv_path = cand_spec
         elif atlas is not None and getattr(atlas, "source", None) and str(atlas.source).lower().endswith(".csv"):
             cand = Path(str(atlas.source))
             if cand.is_file():
@@ -585,6 +618,8 @@ def _cnbs_bonferroni_warning(
     alpha: float,
 ) -> Optional[str]:
     """Return a warning message if cNBS Bonferroni min_p exceeds alpha."""
+    import numpy as np
+
     method_name = str(inference.get("method", "tfnbs")).lower()
     if method_name != "cnbs" or net_labels is None:
         return None
@@ -609,6 +644,8 @@ def _cnbs_bonferroni_warning(
 # ---------------------------------------------------------------------------
 
 def _jsonable(obj: Any) -> Any:
+    import numpy as np
+
     if isinstance(obj, np.generic):
         return obj.item()
     if isinstance(obj, np.ndarray):
@@ -639,6 +676,8 @@ def _motion_qc_row_groups(dataset: Any, cfg: Dict[str, Any]) -> Dict[str, np.nda
     design = cfg["design"]
     kind = design["type"]
     pheno = dataset.pheno.reset_index(drop=True)
+    import numpy as np
+
     if kind == "glm":
         used = (_as_list(design.get("interest")) + _as_list(design.get("confounds"))
                 + _as_list(design.get("sites")))
@@ -698,6 +737,9 @@ def _motion_qc_spec(
         raise ConfigError(
             f"unknown diagnostics.motion_qc key(s): {sorted(unknown)}; allowed: {sorted(allowed)}"
         )
+    import numpy as np
+    import pandas as pd
+
     pheno = getattr(dataset, "pheno", None)
     if pheno is None:
         raise ConfigError("motion_qc needs a phenotype table to read FD from.")
@@ -802,6 +844,9 @@ def run(
     motion_qc: bool = False,
 ) -> Dict[str, Path]:
     """Run one analysis file; return the paths written, keyed by name."""
+    import numpy as np
+    import pandas as pd
+
     from conninfpy import __version__
     from conninfpy.analysis import analyze
     from conninfpy.loaders import load
@@ -819,6 +864,9 @@ def run(
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     dataset = load(base / cfg["data"])
+    if dry_run:
+        from conninfpy.loaders.validation import validate_loaded_dataset
+        validation = validate_loaded_dataset(dataset, check_inference_ready=False)
     kwargs, summary = build_analysis(dataset, cfg)
     inference = dict(cfg.get("inference") or {})
     # CSV/report output includes both signs: declare one two-sided family
@@ -850,6 +898,10 @@ def run(
         summary["n_regions"],
         lut_spec=cfg.get("atlas_lut"),
     )
+    from conninfpy._shared.preflight import preflight_facts
+    preflight = preflight_facts(dataset, {**cfg, "inference": inference}, summary, atlas_obj)
+    if preflight["errors"]:
+        raise ConfigError("Preflight failed: " + "; ".join(preflight["errors"]))
     resolved_alpha = float(cfg.get("alpha", 0.05))
     resolved_nl, _ = _resolve_cli_net_labels(
         inference, atlas_obj, cfg, base, int(summary["n_regions"])
@@ -864,21 +916,33 @@ def run(
         from conninfpy._cli_tools import _design_matrix_for_qc, _format_model_summary
         from conninfpy.harmonize.diagnostics import design_diagnostics
 
-        n_dropped = int(summary["n_subjects_in_data"] - summary["n_subjects_used"])
         X_qc, col_names_qc, balance_qc = _design_matrix_for_qc(dataset, cfg, kwargs)
+        preflight['warnings'].extend(validation.warnings)
+        preflight['warnings'].extend(w for w in (summary.get('loader_warnings') or []) if not w.startswith('Removed '))
+        preflight['warnings'].extend(balance_qc.get('warnings', []))
+        preflight['errors'].extend(validation.errors)
+        if cnbs_warn is not None:
+            preflight['warnings'].append(cnbs_warn)
+        if 'n_valid_tr' in dataset.pheno:
+            tr = pd.to_numeric(dataset.pheno['n_valid_tr'], errors='coerce').dropna()
+            if len(tr) and tr.min() < 50:
+                preflight['warnings'].append(f'Minimum n_valid_tr is {int(tr.min())} (< 50 valid frames).')
         model_summary = _format_model_summary(
             cfg, kwargs, harmonize_strategy=balance_qc.get("harmonize_strategy")
         )
         dd_line = "not applicable"
         if X_qc is not None:
             dd = design_diagnostics(X_qc, names=col_names_qc)
+            preflight['warnings'].extend(dd['flags'])
             dd_line = (
                 f"rank={dd['matrix_rank']}/{X_qc.shape[1]}, "
-                f"cond={dd['condition_number']:.2f}, "
+                f"cond={dd['condition_number']:.2f}, cond_std={dd['condition_number_standardized']:.2f}, "
                 f"vif_max={dd['vif_max']:.2f}"
             )
             if dd["rank_deficient"]:
                 dd_line += " [RANK DEFICIENT]"
+                preflight['errors'].append('Design matrix is rank-deficient.')
+        preflight['status'] = 'FAIL' if preflight['errors'] else 'WARN' if preflight['warnings'] else 'PASS'
         tested_tail = inference.get("tested_tail")
         if tested_tail is not None:
             tail_policy = f"one-sided-{tested_tail}"
@@ -892,6 +956,7 @@ def run(
             or ("present" if atlas_obj is not None else "none")
         )
         print(f"conninfpy {__version__} — dry-run (no permutations run, no files written)")
+        print(f"  preflight:     {preflight['status']}")
         print(f"  design:        {summary['design']}")
         if model_summary is not None:
             print(f"  model:         {model_summary}")
@@ -902,7 +967,13 @@ def run(
             )
             print(f"  contrast:      {summary['contrast_direction']}")
         else:
-            print(f"  subjects:      {summary['n_subjects_used']} used ({n_dropped} dropped)")
+            print(f"  subjects:      {summary['n_subjects_used']}/{preflight['source_observations']} used")
+        if preflight["contrast"]:
+            reference = f" (reference={preflight['reference']})" if preflight['reference'] is not None else ""
+            print(f"  effect:        {preflight['contrast']}{reference}")
+        print(f"  source:        {preflight['source_observations']} observations; "
+              f"{preflight['removed_missing_connectivity']} removed for missing connectivity; "
+              f"{preflight['design_dropped']} excluded by design")
         print(f"  regions:       {summary['n_regions']}")
         print(f"  atlas:         {atlas_label}")
         print(f"  method:        {inference.get('method', 'tfnbs')}")
@@ -910,11 +981,14 @@ def run(
         print(f"  n_processes:   {inference.get('n_processes', 'auto')} (use_mp={inference.get('use_mp', True)})")
         print(f"  harmonize:     {kwargs.get('harmonize', 'auto')}")
         print(f"  tail_policy:   {tail_policy}")
+        print(f"  inference:     alpha={preflight['alpha']}; unit={preflight['inference_unit']}")
+        for warning in preflight['warnings']:
+            print(f"  WARNING:       {warning}")
         print(f"  seed:          {inference.get('rng', 'none')}")
         print(f"  design_diag:   {dd_line}")
         print(f"  output_dir:    {out}")
-        if cnbs_warn is not None:
-            print(f"  WARNING:       {cnbs_warn}")
+        for error in preflight['errors']:
+            print(f"  ERROR:         {error}")
         return {}
 
     if not force and out.exists():
@@ -1171,6 +1245,8 @@ def info(*, as_json: bool = False) -> None:
         return
     from importlib import metadata, util
 
+    import numpy as np
+
     from conninfpy import __version__
     from conninfpy.stats._workers import describe_worker_policy
 
@@ -1278,6 +1354,32 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         description="Permutation-based inference on brain connectivity networks.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    p_plot = sub.add_parser("plot", help="plot external p-values or binary adjacency matrices")
+    plot_sub = p_plot.add_subparsers(dest="plot_command", required=True)
+    p_conn = plot_sub.add_parser("connectogram", help="draw unsigned connections from a p or binary adjacency matrix")
+    mat_group = p_conn.add_mutually_exclusive_group(required=True)
+    mat_group.add_argument("--p-matrix", help="headerless square p-value CSV")
+    mat_group.add_argument("--adjacency-matrix", help="headerless square binary 0/1 symmetric adjacency CSV")
+    identity = p_conn.add_mutually_exclusive_group(required=True)
+    identity.add_argument("--roi-ids", help="one native atlas or voxel label ID per line")
+    identity.add_argument("--coordinates", help="CSV with x,y,z, optional radius_mm and inline annotation columns")
+    identity.add_argument("--rois", help="CSV with roi_id, roi_name/label and optional mask_path or metadata in matrix order")
+    identity.add_argument("--masks", nargs="+", help="individual binary .nii/.nii.gz masks in matrix order")
+    p_conn.add_argument("--annotations", help="optional CSV keyed by roi_id with label/roi_name, group, hemisphere, etc.")
+    p_conn.add_argument("--atlas", help="built-in atlas (bna_246/bna, schaefer_100_yeo7/schaefer100, schaefer_200_yeo7/schaefer200, schaefer_400_yeo7/schaefer400) or CSV path with ID and name columns")
+    p_conn.add_argument("--project-to", choices=("bna", "none"), help="project ROI geometry onto Brainnetome or keep original ROIs")
+    p_conn.add_argument("--parcellation", help="3D integer label NIfTI, labels match roi_id")
+    p_conn.add_argument("--space", help="explicit MNI coordinate space")
+    p_conn.add_argument("--radius-mm", type=float, help="sphere radius in mm")
+    p_conn.add_argument("--alpha", type=float, default=None, help="strict p < alpha threshold (p-matrix mode; default 0.05)")
+    p_conn.add_argument("--p-type", choices=("raw", "adjusted", "unknown"), default=None)
+    p_conn.add_argument("--inference-unit", default="unknown")
+    p_conn.add_argument("--correction", default="unknown", help="optional multiple-comparison / inference correction label")
+    p_conn.add_argument("--dpi", type=int, default=300, help="raster figure DPI (default: 300)")
+    p_conn.add_argument("--preview-only", action="store_true", help="print ROI mapping preview without rendering a figure")
+    p_conn.add_argument("--out", help="figure path (.png or .svg); required unless --preview-only is set")
+    p_conn.add_argument("--edges", help="edge CSV path (default: figure stem + _edges.csv)")
+    p_conn.add_argument("--nodes", help="node CSV path (default: figure stem + _nodes.csv)")
     p_run = sub.add_parser("run", help="run an analysis file (YAML)")
     p_run.add_argument("config", help="analysis file, e.g. examples/abide/configs/abide_mini_age.yaml")
     p_run.add_argument("--out", help="output directory (default: 'output' in the file)")
@@ -1293,7 +1395,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_run.add_argument("--method", help="override inference.method")
     p_run.add_argument("--seed", type=int, help="override inference.rng")
     p_run.add_argument("--alpha", type=float, help="override alpha significance level")
-    p_run.add_argument("--atlas", help="override top-level atlas")
+    p_run.add_argument("--atlas", help="override top-level atlas (canonical name/alias such as bna_246/bna or schaefer_200_yeo7/schaefer200, or CSV/NIfTI path)")
     p_run.add_argument(
         "--force",
         action="store_true",
@@ -1338,6 +1440,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_init.add_argument("--manifest", required=True, help="dataset manifest YAML")
     p_init.add_argument("--out", help="output analysis.yaml path (prints to stdout if omitted)")
     p_init.add_argument("--design", choices=DESIGNS, help="design type to prefill")
+    p_init.add_argument("--levels-json", help='explicit two levels in order as JSON, e.g. ["HC","ASD"]')
     p_init.add_argument("--force", action="store_true", help="overwrite --out if it exists")
 
     p_init_m = sub.add_parser("init-manifest", help="generate a dataset manifest YAML from a data directory or file")
@@ -1352,7 +1455,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default="auto",
         help="data kind (default: auto)",
     )
-    p_init_m.add_argument("--atlas", help="optional atlas name (e.g. bna_246) or CSV path")
+    p_init_m.add_argument("--atlas", help="optional built-in atlas name/alias (e.g. bna_246, bna, schaefer_200_yeo7, schaefer200) or CSV path")
     p_init_m.add_argument("--id-col", help="override subject ID column name in --pheno")
     p_init_m.add_argument("--name", help="dataset name (defaults to directory/file stem)")
     p_init_m.add_argument("--force", action="store_true", help="overwrite --out if it exists")
@@ -1363,7 +1466,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="export node/network summaries, Brainnetome annotations, and figures from run outputs",
     )
     p_interp.add_argument("target", help="conninfpy run output directory or bundle*.pkl file")
-    p_interp.add_argument("--atlas", help="override atlas (builtin name, CSV path, or 3D NIfTI .nii/.nii.gz path)")
+    p_interp.add_argument("--atlas", help="override atlas (built-in name/alias such as bna_246/bna or schaefer_200_yeo7/schaefer200, CSV path, or 3D NIfTI .nii/.nii.gz path)")
     p_interp.add_argument("--atlas-lut", help="optional LUT file (CSV/TSV/FreeSurfer txt) for NIfTI --atlas")
     p_interp.add_argument(
         "--cerebellum",
@@ -1433,6 +1536,57 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="cell index for (E, H) grid results (0..K-1)",
     )
 
+    p_cmp = sub.add_parser(
+        "compare",
+        help="analyze a matrix directory + phenotype table in one command and save a replayable bundle",
+    )
+    p_cmp.add_argument("--data", required=True, help="directory of per-observation square connectivity matrices (.npy/.tsv/.csv)")
+    p_cmp.add_argument("--pheno", required=True, help="phenotype table (.csv/.tsv/.xlsx/.xls)")
+    p_cmp.add_argument("--out", help="explicit output directory (required unless --dry-run)")
+    p_cmp.add_argument("--group", help="binary categorical group column for independent two-group contrast")
+    p_cmp.add_argument("--paired", action="store_true", help="paired within-subject comparison across two conditions")
+    p_cmp.add_argument("--condition", help="condition column in --pheno (required with --paired)")
+    p_cmp.add_argument("--contrast", help="directional contrast TARGET-REF (positive = TARGET > REF; required for --group/--paired)")
+    p_cmp.add_argument("--interest", help="continuous numeric predictor column for GLM")
+    p_cmp.add_argument("--confounds", nargs="+", help="covariate column name(s) (space- or comma-separated)")
+    p_cmp.add_argument("--sites", help="site/batch column for explicit multi-site handling")
+    p_cmp.add_argument(
+        "--harmonize",
+        choices=("site_dummies_glm", "combat_site_dummies_glm", "combat_only", "strata_only"),
+        default=None,
+        help="explicit site policy when --sites is set (default: site_dummies_glm for --group/--interest, strata_only for --paired; no silent ComBat)",
+    )
+    p_cmp.add_argument("--id-col", help="phenotype column matching matrix file IDs")
+    p_cmp.add_argument("--file-col", help="phenotype column with exact matrix filename, relative path, or stem (1-to-1 key for paired long data)")
+    p_cmp.add_argument("--subject-col", help="participant ID column (required with --paired)")
+    p_cmp.add_argument("--pattern", help="glob pattern for matrix files in --data (default: auto-detect unique *.npy/*.tsv/*.csv)")
+    p_cmp.add_argument("--sep", default=",", help="delimiter for text matrices (default: ','; auto '\t' for .tsv)")
+    p_cmp.add_argument("--header", action="store_true", help="treat first row of text matrix files as header")
+    p_cmp.add_argument(
+        "--kind",
+        choices=("auto", "correlation", "fisher_z"),
+        default="auto",
+        help="matrix scale (default: auto)",
+    )
+    p_cmp.add_argument("--atlas", help="built-in atlas name/alias (e.g. schaefer_100_yeo7/schaefer100, schaefer_200_yeo7/schaefer200, bna_246/bna) or atlas CSV path")
+    p_cmp.add_argument(
+        "--method",
+        default="tfnbs",
+        choices=("tfnbs", "nbs", "cnbs", "ni_tfnbs", "fbc_tfnbs", "tstat", "bonferroni", "bh_fdr", "bh_fdr_perm"),
+        help="inference method (default: tfnbs)",
+    )
+    p_cmp.add_argument("--n-permutations", type=int, default=1000, help="number of permutations (default: 1000)")
+    p_cmp.add_argument("--alpha", type=float, default=0.05, help="family-wise / FDR threshold (default: 0.05)")
+    p_cmp.add_argument("--seed", type=int, help="random seed for reproducible inference")
+    p_cmp.add_argument("--tested-tail", choices=("positive", "negative"), help="optional pre-specified one-sided tail")
+    p_cmp.add_argument("--n-jobs", type=int, help="worker processes")
+    p_cmp.add_argument("--no-mp", action="store_true", help="disable multiprocessing")
+    p_cmp.add_argument("--drop-unmatched", action="store_true", help="explicitly exclude unmatched files/rows instead of failing")
+    p_cmp.add_argument("--drop-missing", action="store_true", help="explicitly exclude rows with missing design values (--group/--interest)")
+    p_cmp.add_argument("--dry-run", action="store_true", help="validate sample, exclusions, design, site policy, atlas, and seed without writing files or running permutations")
+    p_cmp.add_argument("--force", action="store_true", help="overwrite an existing non-empty --out directory")
+    p_cmp.add_argument("--plot", action="store_true", help="render separate per-tail connectograms via NETSTAT-96")
+
     p_infl = sub.add_parser(
         "influence",
         help="descriptive per-subject leave-one-out influence on explicitly chosen edges",
@@ -1452,7 +1606,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         add_help=False,
     )
 
+    sub.add_parser("download-examples", help="verify/install an explicitly supplied examples archive", add_help=False)
+
     raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if raw_argv[:1] == ["download-examples"]:
+        from conninfpy._examples_download import main as download_examples_main
+        return download_examples_main(raw_argv[1:])
     if raw_argv[:1] == ["download-atlases"]:
         from conninfpy.atlas.download import main as download_atlases_main
 
@@ -1477,6 +1636,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         return launch_app(args.streamlit_args)
     try:
+        if args.command == "compare":
+            from conninfpy._compare import compare_from_args
+
+            compare_from_args(args)
+            return 0
+        if args.command == "plot":
+            from conninfpy._cli_tools import plot_external_file
+            plot_external_file(args)
+            return 0
         if args.command in ("qc", "check"):
             from conninfpy._cli_tools import run_qc
 
@@ -1494,6 +1662,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 args.manifest,
                 out_path=args.out,
                 design_type=args.design,
+                levels=json.loads(args.levels_json) if args.levels_json is not None else None,
                 force=args.force,
             )
             return 0

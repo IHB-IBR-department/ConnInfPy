@@ -24,7 +24,7 @@ import sys as _sys
 if __package__ in (None, ""):
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 
-from examples._shared.paths import ROOT, config_path
+from examples._shared.paths import ROOT, config_path, results_path
 import argparse
 import sys
 from pathlib import Path
@@ -169,7 +169,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path(__file__).parent / "results" / "topologies",
+        default=results_path("simulations", Path(__file__).parent / "results") / "topologies",
     )
     args = parser.parse_args(argv)
 

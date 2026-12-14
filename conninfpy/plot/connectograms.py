@@ -100,6 +100,94 @@ def _side_angle(s: Any, hemisphere: str) -> Any:
     return 90.0 - s if hemisphere == "R" else 90.0 + s
 
 
+def _draw_bna_scaffold(ax: Axes, lay: Any, sampled: Any, labels: str) -> float:
+    """Draw the common anatomical rings, mirrored hemispheres and labels."""
+    from matplotlib.patches import Wedge
+
+    for rid, r in lay.iterrows():
+        a0, a1 = sorted(
+            (_side_angle(r.s0, r.hemisphere), _side_angle(r.s1, r.hemisphere))
+        )
+        on = sampled[int(rid) - 1]
+        ax.add_patch(
+            Wedge(
+                (0, 0),
+                1.0,
+                a0,
+                a1,
+                width=0.045,
+                lw=0.3,
+                facecolor=_LOBES[r.lobe][1] if on else "white",
+                edgecolor="white" if on else "#C8C8C8",
+            )
+        )
+    gyri = lay.groupby(["gyrus", "hemisphere"], sort=False).agg(
+        s0=("s0", "min"), s1=("s1", "max"), lobe=("lobe", "first")
+    )
+    for k, ((g, h), r) in enumerate(gyri.sort_values("s0").iterrows()):
+        a0, a1 = sorted((_side_angle(r.s0, h), _side_angle(r.s1, h)))
+        ax.add_patch(
+            Wedge(
+                (0, 0),
+                0.945,
+                a0,
+                a1,
+                width=0.035,
+                lw=0.4,
+                edgecolor="white",
+                facecolor="#4D4D4D" if k % 2 else "#8A8A8A",
+            )
+        )
+
+    # labels
+    def radial(text, s, h, r, size, **kw):
+        a = _side_angle(s, h)
+        on_right = (h == "R") or (h == "M" and a > 270.0)
+        ax.text(
+            r * np.cos(np.deg2rad(a)),
+            r * np.sin(np.deg2rad(a)),
+            text,
+            fontsize=size,
+            rotation=a if on_right else a - 180,
+            rotation_mode="anchor",
+            ha="left" if on_right else "right",
+            va="center",
+            **kw,
+        )
+
+    r_gyrus = 1.015
+    if labels == "subregion":
+        for _, r in lay.iterrows():
+            nm = r["name"]
+            sub_lbl = nm[:-2] if nm.endswith(("_L", "_R")) else nm
+            radial(sub_lbl, (r.s0 + r.s1) / 2, r.hemisphere, 1.015, 3.2)
+        r_gyrus = 1.16
+    if labels != "none":
+        for (g, h), r in gyri.iterrows():
+            radial(g, (r.s0 + r.s1) / 2, h, r_gyrus, 6.0, color="#333333")
+    r_lobe = {"gyrus": 1.17, "subregion": 1.33, "none": 1.08}[labels]
+    lobes = lay.groupby(["lobe", "hemisphere"], sort=False).agg(
+        s0=("s0", "min"), s1=("s1", "max")
+    )
+    for (lobe, h), r in lobes.iterrows():
+        a = np.deg2rad(_side_angle((r.s0 + r.s1) / 2, h))
+        ax.text(
+            r_lobe * np.cos(a),
+            r_lobe * np.sin(a),
+            f"{_LOBES[lobe][0]}-{h}",
+            fontsize=8.5,
+            ha="center",
+            va="center",
+            color="#333333",
+            fontweight="bold",
+        )
+    lim = r_lobe + 0.1
+    ax.set_xlim(-lim, lim)
+    ax.set_ylim(-lim - 0.06, lim)
+
+    return lim
+
+
 def plot_connectogram(
     result: Any,
     rois: Any,
@@ -194,44 +282,11 @@ def plot_connectogram(
     ax.set_aspect("equal")
     ax.axis("off")
 
-    # rings: subregions (sampled by placed ROIs or not) and gyri
+    # Shared anatomical scaffold; the existing signed plots keep their network ring.
     lw = np.nan_to_num(rois.labelled_weights(), nan=0.0)
     lw[np.asarray(rois.table["level"] == "unassigned")] = 0.0
     sampled = lw.sum(axis=0) >= 0.1
-    for rid, r in lay.iterrows():
-        a0, a1 = sorted(
-            (_side_angle(r.s0, r.hemisphere), _side_angle(r.s1, r.hemisphere))
-        )
-        on = sampled[int(rid) - 1]
-        ax.add_patch(
-            Wedge(
-                (0, 0),
-                1.0,
-                a0,
-                a1,
-                width=0.045,
-                lw=0.3,
-                facecolor=_LOBES[r.lobe][1] if on else "white",
-                edgecolor="white" if on else "#C8C8C8",
-            )
-        )
-    gyri = lay.groupby(["gyrus", "hemisphere"], sort=False).agg(
-        s0=("s0", "min"), s1=("s1", "max"), lobe=("lobe", "first")
-    )
-    for k, ((g, h), r) in enumerate(gyri.sort_values("s0").iterrows()):
-        a0, a1 = sorted((_side_angle(r.s0, h), _side_angle(r.s1, h)))
-        ax.add_patch(
-            Wedge(
-                (0, 0),
-                0.945,
-                a0,
-                a1,
-                width=0.035,
-                lw=0.4,
-                edgecolor="white",
-                facecolor="#4D4D4D" if k % 2 else "#8A8A8A",
-            )
-        )
+    lim = _draw_bna_scaffold(ax, lay, sampled, labels)
 
     # network ring at the units of `level`; chords attach to each network's share
     key = lay["name"] if level == "subregion" else lay[level] + "_" + lay["hemisphere"]
@@ -321,52 +376,6 @@ def plot_connectogram(
                 segs, colors=cols, linewidths=lws, capstyle="butt", joinstyle="round"
             )
         )
-
-    # labels
-    def radial(text, s, h, r, size, **kw):
-        a = _side_angle(s, h)
-        on_right = (h == "R") or (h == "M" and a > 270.0)
-        ax.text(
-            r * np.cos(np.deg2rad(a)),
-            r * np.sin(np.deg2rad(a)),
-            text,
-            fontsize=size,
-            rotation=a if on_right else a - 180,
-            rotation_mode="anchor",
-            ha="left" if on_right else "right",
-            va="center",
-            **kw,
-        )
-
-    r_gyrus = 1.015
-    if labels == "subregion":
-        for _, r in lay.iterrows():
-            nm = r["name"]
-            sub_lbl = nm[:-2] if nm.endswith(("_L", "_R")) else nm
-            radial(sub_lbl, (r.s0 + r.s1) / 2, r.hemisphere, 1.015, 3.2)
-        r_gyrus = 1.16
-    if labels != "none":
-        for (g, h), r in gyri.iterrows():
-            radial(g, (r.s0 + r.s1) / 2, h, r_gyrus, 6.0, color="#333333")
-    r_lobe = {"gyrus": 1.17, "subregion": 1.33, "none": 1.08}[labels]
-    lobes = lay.groupby(["lobe", "hemisphere"], sort=False).agg(
-        s0=("s0", "min"), s1=("s1", "max")
-    )
-    for (lobe, h), r in lobes.iterrows():
-        a = np.deg2rad(_side_angle((r.s0 + r.s1) / 2, h))
-        ax.text(
-            r_lobe * np.cos(a),
-            r_lobe * np.sin(a),
-            f"{_LOBES[lobe][0]}-{h}",
-            fontsize=8.5,
-            ha="center",
-            va="center",
-            color="#333333",
-            fontweight="bold",
-        )
-    lim = r_lobe + 0.1
-    ax.set_xlim(-lim, lim)
-    ax.set_ylim(-lim - 0.06, lim)
 
     # title and legends
     design = getattr(result, "design", None) or {}

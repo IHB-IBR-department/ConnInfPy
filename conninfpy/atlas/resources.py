@@ -64,6 +64,13 @@ def _atlas_manifest_entries() -> Dict[str, Dict[str, str]]:
             "license": meta.get("license", "Brainnetome non-commercial research use, attribution, and share-alike (NOTICE_BRAINNETOME.txt)"),
         }
 
+    demo = json.loads(bundled_path("demo_resources.json").read_text(encoding="utf-8"))
+    cc200 = demo["cc200_roi_atlas.nii.gz"]
+    entries["cc200_roi_atlas.nii.gz"] = {
+        "sha256": cc200["sha256"], "suite": "CC200 local reference snapshot",
+        "source_url": cc200["source_url"], "license": cc200["terms"],
+    }
+
     suit_manifest = json.loads(bundled_path("cerebellar_atlases_provenance.json").read_text(encoding="utf-8"))
     suit_url = suit_manifest.get("atlas_set", {}).get("repository", "https://github.com/DiedrichsenLab/cerebellar_atlases")
     for fname, meta in suit_manifest.get("atlas_set", {}).get("files", {}).items():
@@ -119,13 +126,48 @@ def atlas_resource_path(
         except (FileNotFoundError, KeyError, OSError):
             pass
 
+    prepare = "conninfpy download-atlases --atlas demo" if filename == "cc200_roi_atlas.nii.gz" else "conninfpy download-atlases"
     raise FileNotFoundError(
         f"Missing {meta['suite']} atlas file {filename!r} (looked in {cache_root}). "
         f"Third-party atlas files are not bundled in the MIT package. "
-        f"Run `conninfpy download-atlases` to populate the local cache, or set "
+        f"Run `{prepare}` to populate the local cache, or set "
         f"CONNINFPY_ATLAS_DIR to a directory containing the verified files. "
         f"Upstream source: {meta['source_url']} | Terms: {meta['license']}."
     )
+
+
+CANONICAL_BUILTIN_ATLASES = (
+    "schaefer_100_yeo7",
+    "schaefer_200_yeo7",
+    "schaefer_400_yeo7",
+    "bna_246",
+)
+
+BUILTIN_ATLAS_ALIASES: Dict[str, str] = {
+    "bna": "bna_246",
+    "bna246": "bna_246",
+    "bna_246": "bna_246",
+    "schaefer100": "schaefer_100_yeo7",
+    "schaefer_100": "schaefer_100_yeo7",
+    "schaefer100_yeo7": "schaefer_100_yeo7",
+    "schaefer_100_yeo7": "schaefer_100_yeo7",
+    "schaefer200": "schaefer_200_yeo7",
+    "schaefer_200": "schaefer_200_yeo7",
+    "schaefer200_yeo7": "schaefer_200_yeo7",
+    "schaefer_200_yeo7": "schaefer_200_yeo7",
+    "schaefer400": "schaefer_400_yeo7",
+    "schaefer_400": "schaefer_400_yeo7",
+    "schaefer400_yeo7": "schaefer_400_yeo7",
+    "schaefer_400_yeo7": "schaefer_400_yeo7",
+}
+
+
+def resolve_builtin_atlas_name(spec: Optional[str]) -> Optional[str]:
+    """Resolve a built-in atlas alias to its canonical AtlasInfo method name."""
+    if not isinstance(spec, str):
+        return None
+    key = spec.strip().lower().replace("-", "_")
+    return BUILTIN_ATLAS_ALIASES.get(key)
 
 
 def atlas_resource_available(

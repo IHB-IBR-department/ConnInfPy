@@ -82,8 +82,7 @@ def get_loader(name: str) -> type:
     raise ValueError(
         f"Unknown loader: {name!r}. Registered loaders: {sorted(_LOADERS)}. "
         "Name a class as 'package.module:ClassName', or register it with "
-        "conninfpy.loaders.register_loader(). The lab-specific Open-Close, "
-        "Stress and Zerssen loaders live in apps/utils/lab_loaders.py."
+        "conninfpy.loaders.register_loader()."
     )
 
 
@@ -209,6 +208,7 @@ class ManifestLoader(BaseDataLoader):
         # Missing connectivity: by default left in place, so validation and the
         # inference entry points report it; "drop_subjects" removes them.
         missing = self.manifest.params.get("missing", "raise")
+        dataset.provenance["manifest_missing_policy"] = missing
         if missing == "drop_subjects":
             dataset = drop_subjects_with_missing(dataset)
         elif missing != "raise":
@@ -311,7 +311,8 @@ def drop_subjects_with_missing(dataset: LoadedDataset) -> LoadedDataset:
 
     Connectivity data only. With a ``condition_column`` (repeated measures),
     every observation of an affected subject is removed so pairs stay
-    complete. The removed subjects are listed in ``dataset.warnings``.
+    complete. Counts and removed subject IDs are retained in provenance;
+    warnings give counts without printing identifiers.
     """
     from conninfpy._prepare import nonfinite_report
 
@@ -321,6 +322,8 @@ def drop_subjects_with_missing(dataset: LoadedDataset) -> LoadedDataset:
     if data.ndim != 3 or data.shape[1] != data.shape[2]:
         return dataset
     report = nonfinite_report(data)
+    from conninfpy._shared.preflight import capture_before_cleanup
+    capture_before_cleanup(dataset, report)
     if not report["n_values"]:
         return dataset
     drop = np.zeros(data.shape[0], dtype=bool)
@@ -329,8 +332,10 @@ def drop_subjects_with_missing(dataset: LoadedDataset) -> LoadedDataset:
         bad_ids = {dataset.subject_ids[i] for i in report["subjects"]}
         drop = np.array([sid in bad_ids for sid in dataset.subject_ids])
     keep = ~drop
+    dataset.provenance["preflight_before_cleanup"]["removed_observations"] = int(drop.sum())
     ids = (list(np.asarray(dataset.subject_ids)[drop]) if dataset.subject_ids is not None
            else list(np.flatnonzero(drop)))
+    dataset.provenance["preflight_before_cleanup"]["removed_subject_ids"] = ids
     dataset.data = data[keep]
     dataset.pheno = dataset.pheno.loc[keep].reset_index(drop=True)
     if dataset.subject_ids is not None:
@@ -338,7 +343,7 @@ def drop_subjects_with_missing(dataset: LoadedDataset) -> LoadedDataset:
     regions = ", ".join(f"ROI {r} in {c}" for r, c in sorted(report["rois"].items())) or "scattered edges"
     dataset.warnings.append(
         f"Removed {int(drop.sum())} observation(s) with missing connectivity "
-        f"({regions}): {ids}."
+        f"({regions})."
     )
     return dataset
 

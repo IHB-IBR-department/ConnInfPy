@@ -274,7 +274,8 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
         ):
             demos.append("OpenClose")
         if (
-            (PROJECT_ROOT / "datasets/demo/NBS_schizophrenia/nbs_schizophrenia.npy").is_file()
+            not is_public_mode()
+            and (PROJECT_ROOT / "datasets/demo/NBS_schizophrenia/nbs_schizophrenia.npy").is_file()
             and (PROJECT_ROOT / "datasets/demo/NBS_schizophrenia/pheno.csv").is_file()
             and (PROJECT_ROOT / "datasets/demo/NBS_schizophrenia/aal74_atlas.csv").is_file()
         ):
@@ -573,6 +574,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                         st.session_state["_synthetic_confound_mask"] = confound_weights_val
                         st.session_state["_empirical_corr"] = empirical_corr
                         st.session_state["dataset_load_notes"] = []
+                        st.session_state["dataset_preflight_before_cleanup"] = None
                         st.session_state.loaded_reference_atlas = base_atlas
                         st.session_state.loaded_atlas_signature = st.session_state.active_atlas_signature
                         remember_dataset(
@@ -1380,7 +1382,9 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                             loaded.provenance = _redact_demo_paths(loaded.provenance)
                             if loaded.atlas is not None and loaded.atlas.source:
                                 loaded.atlas.source = _redact_demo_paths(loaded.atlas.source)
-                        if drop_missing_subjects:
+                        manifest_params = getattr(getattr(loader_instance, "manifest", None), "params", {})
+                        should_drop_missing = drop_missing_subjects or manifest_params.get("missing") == "drop_subjects"
+                        if should_drop_missing and loaded.data_kind != "timeseries" and "preflight_before_cleanup" not in loaded.provenance:
                             loaded = drop_subjects_with_missing(loaded)
                         load_notes = list(loaded.warnings)
 
@@ -1412,6 +1416,8 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                                 if "connectivity_standardize" in manifest_params:
                                     opts["standardize"] = manifest_params["connectivity_standardize"]
                                 connectivity_from_dataset(loaded, kind=kind, **opts)
+                                if should_drop_missing:
+                                    loaded = drop_subjects_with_missing(loaded)
                                 if corr_type == "Spearman correlation":
                                     from conninfpy.preprocessing import SOURCE_APP_RANKS, fact, set_preprocessing_facts
                                     set_preprocessing_facts(loaded, connectivity_method=fact("spearman", SOURCE_APP_RANKS))
@@ -1450,6 +1456,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                                 st.session_state.connectivity_data_kind = loaded.data_kind
                                 st.session_state.pheno_df = loaded.pheno
                                 st.session_state["dataset_load_notes"] = load_notes
+                                st.session_state["dataset_preflight_before_cleanup"] = loaded.provenance.get("preflight_before_cleanup")
                                 st.session_state["dataset_preprocessing"] = loaded.provenance.get("preprocessing")
                                 st.session_state["last_fisher_clip_note"] = next(
                                     (n for n in load_notes if n.startswith("Fisher r-to-z:")), None)

@@ -17,8 +17,10 @@ from scipy import stats
 from conninfpy.harmonize import combat_harmonize
 from conninfpy.stats.glm import build_design_matrix, compute_glm_stat
 
+from examples._shared.paths import results_path
+
 HERE = Path(__file__).resolve().parents[1]
-RESULTS_DIR = HERE / "results"
+RESULTS_DIR = results_path("abide", HERE / "results")
 PLOTS_DIR = RESULTS_DIR / "plots"
 PLOTS_DIR.mkdir(exist_ok=True, parents=True)
 

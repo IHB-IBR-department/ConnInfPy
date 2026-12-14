@@ -10,9 +10,11 @@ from pathlib import Path
 from conninfpy import AtlasInfo, analyze
 from examples.abide.age._inference_cli import describe_contract, write_metadata
 
+from examples._shared.paths import results_path
+
 HERE = Path(__file__).resolve().parents[1]
-DATA_FILE = HERE / "results" / "abide_prepared.npz"
-OUT_DIR = HERE / "results" / "diagnosis"
+DATA_FILE = results_path("abide", HERE / "results") / "abide_prepared.npz"
+OUT_DIR = results_path("abide", HERE / "results") / "diagnosis"
 
 def run_variants():
     data = np.load(DATA_FILE, allow_pickle=True)

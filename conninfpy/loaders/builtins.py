@@ -7,7 +7,7 @@ import hashlib
 import re
 import numpy as np
 import pandas as pd
-from typing import Any, Dict, List, Literal, Optional, Union, cast
+from typing import Any, Dict, List, Literal, Optional, Sequence, Union, cast
 from pathlib import Path
 
 from conninfpy.atlas.metadata import AtlasInfo
@@ -16,6 +16,16 @@ from conninfpy.loaders.base import LoadedDataset
 from conninfpy.loaders.base import DatasetPreview
 
 logger = logging.getLogger(__name__)
+
+
+def _require_nilearn(feature: str) -> None:
+    try:
+        import nilearn  # noqa: F401
+    except ImportError as exc:
+        raise ImportError(
+            f"{feature} requires nilearn; install optional neuroimaging/app "
+            "dependencies with `pip install \"conninfpy[app]\"` or `pip install nilearn`."
+        ) from exc
 
 def _load_numpy(path, *, trust_pickle=False):
     try:
@@ -72,15 +82,46 @@ _BIDS_NA_VALUES = ["n/a", "N/A", "na", "NA", "NaN", "null", "NULL", ""]
 _SUBJECT_ID_CANDIDATES = ("subject_id", "participant_id", "subject", "sub_id", "id")
 
 
-def _read_pheno_table(path: str | os.PathLike[str]) -> pd.DataFrame:
-    """Read a phenotype table (.csv, .tsv, .xlsx/.xls) with BIDS n/a handling."""
+def _read_pheno_table(
+    path: str | os.PathLike[str],
+    *,
+    string_cols: Optional[Sequence[str]] = None,
+) -> pd.DataFrame:
+    """Read a phenotype table (.csv, .tsv, .xlsx/.xls) with BIDS n/a handling.
+
+    ID columns (recognized subject ID candidates plus any explicit ``string_cols``)
+    are read with ``dtype=str`` so leading zeros such as ``"001"`` are never
+    coerced to integers or collapsed with ``"1"``.
+    """
     p = Path(path)
     suffix = p.suffix.lower()
+    explicit = {str(c) for c in (string_cols or ()) if c}
     if suffix in (".xlsx", ".xls"):
-        return pd.read_excel(p, na_values=_BIDS_NA_VALUES, keep_default_na=True)
+        header_cols = list(pd.read_excel(p, nrows=0).columns)
+    elif suffix == ".tsv":
+        header_cols = list(pd.read_csv(p, sep="\t", nrows=0).columns)
+    else:
+        header_cols = list(pd.read_csv(p, nrows=0).columns)
+    dtype_map = {
+        c: str
+        for c in header_cols
+        if str(c).lower() in _SUBJECT_ID_CANDIDATES or str(c) in explicit
+    }
+    if suffix in (".xlsx", ".xls"):
+        return pd.read_excel(
+            p, dtype=dtype_map or None, na_values=_BIDS_NA_VALUES, keep_default_na=True
+        )
     if suffix == ".tsv":
-        return pd.read_csv(p, sep="\t", na_values=_BIDS_NA_VALUES, keep_default_na=True)
-    return pd.read_csv(p, na_values=_BIDS_NA_VALUES, keep_default_na=True)
+        return pd.read_csv(
+            p,
+            sep="\t",
+            dtype=dtype_map or None,
+            na_values=_BIDS_NA_VALUES,
+            keep_default_na=True,
+        )
+    return pd.read_csv(
+        p, dtype=dtype_map or None, na_values=_BIDS_NA_VALUES, keep_default_na=True
+    )
 
 
 def _match_subject_id_column(df: pd.DataFrame) -> str | None:
@@ -516,6 +557,7 @@ class NiftiDirectoryLoader(BaseDataLoader):
 
     def load(self) -> LoadedDataset:
         """Load the dataset into a :class:`LoadedDataset`."""
+        _require_nilearn("NiftiDirectoryLoader")
         from nilearn.maskers import NiftiLabelsMasker, NiftiMasker
 
         if self.subjects:
@@ -825,6 +867,7 @@ class AbideSchaeferLoader(BaseDataLoader):
 
 def build_fmriprep_confounds(img_path: str, strategy: int, n_compcor: int | None = 10, use_GSR: bool = False) -> tuple[pd.DataFrame, np.ndarray]:
     """Build an fMRIPrep confound regressor matrix for one image."""
+    _require_nilearn("build_fmriprep_confounds")
     from nilearn.interfaces.fmriprep import load_confounds
 
     assert strategy in [1, 2, 3, 4, 5, 6], "Strategy must be 1-6"
@@ -976,6 +1019,7 @@ class FmriprepDerivativesLoader(BaseDataLoader):
 
     def load(self) -> LoadedDataset:
         """Load the dataset into a :class:`LoadedDataset`."""
+        _require_nilearn("FmriprepDerivativesLoader")
         from nilearn.maskers import NiftiLabelsMasker, NiftiMasker
 
         dirs_to_scan = {}
@@ -1393,7 +1437,13 @@ class ConnectivityMatrixLoader(BaseDataLoader):
         pattern: str = "*.npy",
         sep: str = ",",
         header: str | bool | None = None,
-        subject_regex: str = r"sub-([^_/.]+)",
+        subject_regex: str | None = r"sub-([^_/.]+)",
+        id_col: str | None = None,
+        file_col: str | None = None,
+        subject_col: str | None = None,
+        strict_ids: bool = False,
+        drop_unmatched: bool = False,
+        condition_col: str | None = None,
     ):
         self.data_path = data_path
         self.data_paths = data_paths
@@ -1405,6 +1455,12 @@ class ConnectivityMatrixLoader(BaseDataLoader):
         self.sep = sep
         self.header = header
         self.subject_regex = subject_regex
+        self.id_col = id_col
+        self.file_col = file_col
+        self.subject_col = subject_col
+        self.strict_ids = bool(strict_ids)
+        self.drop_unmatched = bool(drop_unmatched)
+        self.condition_col = condition_col
 
     def _get_dir_files(self) -> list[str]:
         if not self.dir_path or not os.path.exists(self.dir_path):
@@ -1413,9 +1469,15 @@ class ConnectivityMatrixLoader(BaseDataLoader):
         if not files:
             files = glob.glob(os.path.join(self.dir_path, "**", self.pattern), recursive=True)
         pheno_abs = os.path.abspath(self.pheno_path) if self.pheno_path else None
+        atlas_abs = os.path.abspath(self.atlas) if (self.atlas and os.path.exists(self.atlas)) else None
         out: list[str] = []
         for f in sorted(files):
-            if pheno_abs and os.path.abspath(f) == pheno_abs:
+            if not os.path.isfile(f):
+                continue
+            f_abs = os.path.abspath(f)
+            if pheno_abs and f_abs == pheno_abs:
+                continue
+            if atlas_abs and f_abs == atlas_abs:
                 continue
             if os.path.basename(f).lower() in ("participants.tsv", "participants.csv"):
                 continue
@@ -1503,12 +1565,263 @@ class ConnectivityMatrixLoader(BaseDataLoader):
             prev.atlas_guess = os.path.basename(self.atlas) if self.atlas else None
             return prev
 
+    def _load_dir_strict(self, files: list[str]) -> LoadedDataset:
+        if not (self.pheno_path and os.path.exists(self.pheno_path)):
+            raise FileNotFoundError(
+                f"Phenotype table not found: {self.pheno_path!r}"
+            )
+        ext_pheno = _read_pheno_table(
+            self.pheno_path,
+            string_cols=[c for c in (self.file_col, self.id_col, self.subject_col) if c],
+        ).reset_index(drop=True)
+        root_dir = Path(cast(str, self.dir_path)).resolve()
+
+        def _validate_nonempty_unique(col: str, kind: str) -> list[str]:
+            if col not in ext_pheno.columns:
+                avail = ", ".join(str(c) for c in ext_pheno.columns) or "(none)"
+                raise ValueError(
+                    f"Phenotype column {col!r} ({kind}) not found in {os.path.basename(self.pheno_path)}; "
+                    f"available columns: {avail}."
+                )
+            series = ext_pheno[col]
+            if series.isna().any():
+                n_na = int(series.isna().sum())
+                raise ValueError(
+                    f"Phenotype column {col!r} contains {n_na} missing value(s)."
+                )
+            vals = [str(v).strip() for v in series.tolist()]
+            if any(not v for v in vals):
+                raise ValueError(f"Phenotype column {col!r} contains empty value(s).")
+            seen: dict[str, int] = {}
+            dups: list[str] = []
+            for v in vals:
+                seen[v] = seen.get(v, 0) + 1
+                if seen[v] == 2:
+                    dups.append(v)
+            if dups:
+                raise ValueError(
+                    f"Phenotype column {col!r} has duplicate {kind} key(s): "
+                    f"{', '.join(dups[:5])}; one-to-one matching refuses Cartesian joins."
+                )
+            return vals
+
+        matched_pairs: list[tuple[int, int, str]] = []
+        pheno_keys: list[str]
+        if self.file_col:
+            pheno_keys = _validate_nonempty_unique(self.file_col, "file")
+            rel_map: dict[str, int] = {}
+            base_counts: dict[str, int] = {}
+            base_map: dict[str, int] = {}
+            stem_counts: dict[str, int] = {}
+            stem_map: dict[str, int] = {}
+            for idx, f in enumerate(files):
+                fp = Path(f).resolve()
+                try:
+                    rel = fp.relative_to(root_dir).as_posix()
+                except ValueError:
+                    rel = fp.name
+                base = fp.name
+                stem = fp.stem
+                rel_map[rel] = idx
+                base_counts[base] = base_counts.get(base, 0) + 1
+                base_map[base] = idx
+                stem_counts[stem] = stem_counts.get(stem, 0) + 1
+                stem_map[stem] = idx
+
+            file_to_pheno: dict[int, int] = {}
+            for row_idx, key in enumerate(pheno_keys):
+                norm_key = key.replace("\\", "/")
+                f_idx: int | None = None
+                if norm_key in rel_map:
+                    f_idx = rel_map[norm_key]
+                elif key in base_counts:
+                    if base_counts[key] > 1:
+                        raise ValueError(
+                            f"Ambiguous filename {key!r} in {self.file_col!r}: matches "
+                            f"{base_counts[key]} files in {self.dir_path}; use relative path."
+                        )
+                    f_idx = base_map[key]
+                elif key in stem_counts:
+                    if stem_counts[key] > 1:
+                        raise ValueError(
+                            f"Ambiguous file stem {key!r} in {self.file_col!r}: matches "
+                            f"{stem_counts[key]} files in {self.dir_path}; include extension or relative path."
+                        )
+                    f_idx = stem_map[key]
+                if f_idx is not None:
+                    if f_idx in file_to_pheno:
+                        other = pheno_keys[file_to_pheno[f_idx]]
+                        raise ValueError(
+                            f"Phenotype rows {other!r} and {key!r} both resolve to matrix file "
+                            f"{os.path.basename(files[f_idx])!r}."
+                        )
+                    file_to_pheno[f_idx] = row_idx
+            for f_idx in sorted(file_to_pheno):
+                matched_pairs.append((f_idx, file_to_pheno[f_idx], Path(files[f_idx]).stem))
+        else:
+            key_col = self.id_col or _match_subject_id_column(ext_pheno)
+            if key_col is None:
+                avail = ", ".join(str(c) for c in ext_pheno.columns) or "(none)"
+                raise ValueError(
+                    f"Phenotype table {os.path.basename(self.pheno_path)} has no recognized "
+                    f"ID column ({', '.join(_SUBJECT_ID_CANDIDATES)}); columns found: {avail}. "
+                    "Pass --id-col or --file-col."
+                )
+            pheno_keys = _validate_nonempty_unique(key_col, "observation/subject ID")
+            if self.subject_regex:
+                file_keys = [self._extract_subject_id(f) for f in files]
+            else:
+                file_keys = [Path(f).stem for f in files]
+
+            f_seen: dict[str, list[str]] = {}
+            for f, fk in zip(files, file_keys, strict=True):
+                f_seen.setdefault(fk, []).append(os.path.basename(f))
+            dup_f = {k: v for k, v in f_seen.items() if len(v) > 1}
+            if dup_f:
+                sample_k, sample_files = next(iter(dup_f.items()))
+                raise ValueError(
+                    f"Multiple matrix files resolve to the same ID {sample_k!r} "
+                    f"({', '.join(sample_files[:4])}). Use --file-col or an observation-unique --id-col."
+                )
+
+            pheno_exact = {k: idx for idx, k in enumerate(pheno_keys)}
+            allow_sub_strip = bool(self.subject_regex) and (
+                self.id_col is None or self.id_col == self.subject_col
+            )
+            stripped_pheno: dict[str, list[int]] = {}
+            if allow_sub_strip:
+                for idx, k in enumerate(pheno_keys):
+                    stripped_pheno.setdefault(_strip_sub_prefix(k), []).append(idx)
+
+            used_pheno: dict[int, str] = {}
+            for f_idx, fk in enumerate(file_keys):
+                p_idx: int | None = None
+                if fk in pheno_exact:
+                    p_idx = pheno_exact[fk]
+                elif allow_sub_strip:
+                    candidates = stripped_pheno.get(_strip_sub_prefix(fk), [])
+                    if len(candidates) == 1:
+                        p_idx = candidates[0]
+                    elif len(candidates) > 1:
+                        raise ValueError(
+                            f"Matrix file ID {fk!r} ambiguously matches multiple phenotype IDs "
+                            f"under sub- prefix stripping."
+                        )
+                if p_idx is not None:
+                    if p_idx in used_pheno:
+                        raise ValueError(
+                            f"Phenotype ID {pheno_keys[p_idx]!r} matches multiple matrix files: "
+                            f"{used_pheno[p_idx]!r} and {fk!r}."
+                        )
+                    used_pheno[p_idx] = fk
+                    matched_pairs.append((f_idx, p_idx, fk))
+
+        matched_f = {f_idx for f_idx, _, _ in matched_pairs}
+        matched_p = {p_idx for _, p_idx, _ in matched_pairs}
+        unmatched_files = [os.path.basename(files[i]) for i in range(len(files)) if i not in matched_f]
+        unmatched_pheno = [pheno_keys[j] for j in range(len(ext_pheno)) if j not in matched_p]
+
+        if (unmatched_files or unmatched_pheno) and not self.drop_unmatched:
+            parts = []
+            if unmatched_files:
+                parts.append(
+                    f"{len(unmatched_files)} matrix file(s) have no matching phenotype row "
+                    f"(e.g. {', '.join(unmatched_files[:5])})"
+                )
+            if unmatched_pheno:
+                parts.append(
+                    f"{len(unmatched_pheno)} phenotype row(s) have no matching matrix file "
+                    f"(e.g. {', '.join(unmatched_pheno[:5])})"
+                )
+            raise ValueError(
+                "Strict ID matching failed: " + "; ".join(parts) + ". "
+                "Fix IDs/keys or pass --drop-unmatched to explicitly exclude unmatched observations."
+            )
+        if not matched_pairs:
+            raise ValueError(
+                "No matched observations between matrix directory and phenotype table."
+            )
+
+        matrices: list[np.ndarray] = []
+        expected_shape: tuple[int, int] | None = None
+        for f_idx, _, _ in matched_pairs:
+            mat = self._read_matrix_file(files[f_idx])
+            if expected_shape is None:
+                expected_shape = (int(mat.shape[0]), int(mat.shape[1]))
+            elif mat.shape != expected_shape:
+                raise ValueError(
+                    f"Matrix shape mismatch in {os.path.basename(files[f_idx])}: "
+                    f"expected {expected_shape}, got {mat.shape}."
+                )
+            matrices.append(mat)
+        data = np.stack(matrices, axis=0)
+        pheno = ext_pheno.iloc[[p_idx for _, p_idx, _ in matched_pairs]].reset_index(drop=True)
+
+        if self.subject_col:
+            if self.subject_col not in pheno.columns:
+                avail = ", ".join(str(c) for c in pheno.columns) or "(none)"
+                raise ValueError(
+                    f"Subject column {self.subject_col!r} not found in phenotype table; "
+                    f"available columns: {avail}."
+                )
+            if pheno[self.subject_col].isna().any():
+                raise ValueError(
+                    f"Subject column {self.subject_col!r} contains missing value(s)."
+                )
+            subject_ids = [str(v).strip() for v in pheno[self.subject_col].tolist()]
+            if any(not s for s in subject_ids):
+                raise ValueError(
+                    f"Subject column {self.subject_col!r} contains empty value(s)."
+                )
+        else:
+            subject_ids = [fk for _, _, fk in matched_pairs]
+
+        notes: list[str] = []
+        if unmatched_files:
+            notes.append(
+                f"Excluded {len(unmatched_files)} unmatched matrix file(s) via --drop-unmatched "
+                f"(e.g. {', '.join(unmatched_files[:5])})."
+            )
+        if unmatched_pheno:
+            notes.append(
+                f"Excluded {len(unmatched_pheno)} unmatched phenotype row(s) via --drop-unmatched "
+                f"(e.g. {', '.join(unmatched_pheno[:5])})."
+            )
+
+        atlas = _load_atlas_if_present(self.atlas)
+        return LoadedDataset(
+            data=data,
+            pheno=pheno,
+            data_kind=self.data_kind,
+            subject_ids=subject_ids,
+            condition_column=self.condition_col,
+            atlas=atlas,
+            roi_labels=list(atlas.labels) if atlas is not None else None,
+            provenance={
+                "dir_path": self.dir_path,
+                "pheno_path": self.pheno_path,
+                "pattern": self.pattern,
+                "matching": {
+                    "n_files_scanned": len(files),
+                    "n_pheno_rows": len(ext_pheno),
+                    "n_matched": len(matched_pairs),
+                    "n_dropped_unmatched_files": len(unmatched_files),
+                    "n_dropped_unmatched_pheno": len(unmatched_pheno),
+                    "unmatched_files_sample": unmatched_files[:10],
+                    "unmatched_pheno_sample": unmatched_pheno[:10],
+                },
+            },
+            warnings=notes,
+        )
+
     def load(self) -> LoadedDataset:
         """Load the dataset into a :class:`LoadedDataset`."""
         if self.dir_path:
             files = self._get_dir_files()
             if not files:
                 raise FileNotFoundError(f"No files matched pattern: {self.pattern} in {self.dir_path}")
+            if self.strict_ids or self.file_col or self.id_col or self.subject_col:
+                return self._load_dir_strict(files)
             matrices = [self._read_matrix_file(f) for f in files]
             data = np.stack(matrices, axis=0)
             subject_ids = [self._extract_subject_id(f) for f in files]

@@ -34,6 +34,8 @@ from pathlib import Path
 
 import numpy as np
 
+from examples._shared.paths import results_path
+
 HERE = Path(__file__).resolve().parent
 
 from conninfpy import analyze  # noqa: E402
@@ -41,7 +43,7 @@ from conninfpy.atlas.brainnetome import BrainnetomeReference  # noqa: E402
 from conninfpy.interpret import annotate_rois, interpret_result  # noqa: E402
 from conninfpy.interpret.report import reproduction_note, roi_markdown  # noqa: E402
 
-RESULTS = HERE / "results"
+RESULTS = results_path("abide", HERE / "results")
 ABIDE_FILE = RESULTS / "abide_prepared.npz"
 SCHAEFER_100 = Path.home() / "nilearn_data/schaefer_2018/Schaefer2018_100Parcels_7Networks_order_FSLMNI152_2mm.nii.gz"
 # analysis -> (results folder of its runner, stored paper map)

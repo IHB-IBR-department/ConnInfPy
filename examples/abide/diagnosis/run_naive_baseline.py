@@ -25,9 +25,11 @@ from conninfpy import AtlasInfo, analyze
 from examples.abide._shared.data import add_prepared_cli, archive_result, build_atlas, describe_selection, load_selected
 from examples.abide.age._inference_cli import add_inference_cli, add_run_cli, describe_contract, resolve_n_perm, tfnbs_kwargs, write_metadata
 
+from examples._shared.paths import results_path
+
 HERE = Path(__file__).resolve().parents[1]
-DATA_FILE = HERE / "results" / "abide_prepared.npz"
-OUT_DIR = HERE / "results" / "diagnosis" / "naive"
+DATA_FILE = results_path("abide", HERE / "results") / "abide_prepared.npz"
+OUT_DIR = results_path("abide", HERE / "results") / "diagnosis" / "naive"
 
 
 def _build_atlas(data: dict) -> AtlasInfo:

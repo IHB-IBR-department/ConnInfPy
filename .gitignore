@@ -44,6 +44,7 @@ Desktop.ini
 # Local agent state
 .claude/
 /AGENTS.md
+/CLAUDE.md
 
 # Local dev TODOs (not for publication)
 TODO.md
@@ -88,3 +89,6 @@ datasets/stress_timeseries.yaml
 datasets/zerssen_nifti.yaml
 datasets/zerssen_prepared.yaml
 datasets/ABIDE_TS_Schaefer100/
+
+# Optional local external data root; bundled tracked demos remain in datasets/demo/.
+/conninfpy_data/

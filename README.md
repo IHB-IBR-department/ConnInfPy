@@ -1,5 +1,47 @@
 # ConnInfPy — Connectivity Inference in Python
 
+**Already have a connectivity matrix?** [Draw a connectogram in the local app or CLI](docs/source/visualization.rst) from binary edges or p-values. The `visualization/` folder of the [shared package data archive](#optional-external-example-collection) holds the two example CSVs and `START_HERE.html`, an offline standalone guide; open it there and skip the analysis setup.
+
+## Install and check
+
+Current version: **2.0.0rc1**. Install the locally built wheel (no PyPI release
+is available yet) and check it. Run these commands from the folder containing
+the wheel:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate                      # Windows: .venv\Scripts\activate
+python -m pip install "conninfpy[app] @ file://$(pwd)/conninfpy-2.0.0rc1-py3-none-any.whl"
+conninfpy info
+```
+
+The quoted `name[extra] @ file://...` requirement keeps `[app]` out of shell
+globbing; appending `[app]` to a plain wheel filename does not select the extra.
+For a core-only install, use `python -m pip install ./conninfpy-2.0.0rc1-py3-none-any.whl`.
+The wheel carries the package, the `conninfpy` command and bundled atlas metadata
+(Schaefer ROI tables). The optional **single** data archive is
+`conninfpy-demo-v2.zip`, containing `visualization/START_HERE.html`; there is no
+second archive and no nested ZIP. From the same folder, with the archive
+next to the wheel:
+
+```bash
+conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --verify-only
+conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --dest ./work
+cd work/visualization
+conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --preview-only
+conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --out example.png
+```
+
+Use `--dataset visualization` only for selective local verification or extraction
+of that component; other archive components belong to advanced workflows and are
+not needed for this first run. This connectogram example needs no participant data,
+atlas download or statistical run. Bundled package resources stay in the wheel;
+repository demo datasets, their manifests, example configs and tutorials come
+from a source checkout, not the wheel. Optional downloads and advanced
+branches (`conninfpy download-atlases --atlas demo`, `[notebooks]`, `[dev]`,
+`[full]`) are described below; some third-party atlas files require manual
+acquisition.
+
 [![tests](https://img.shields.io/github/actions/workflow/status/IHB-IBR-department/ConnInfPy/tests.yml?label=tests)](https://github.com/IHB-IBR-department/ConnInfPy/actions/workflows/tests.yml)
 [![docs](https://img.shields.io/github/actions/workflow/status/IHB-IBR-department/ConnInfPy/documentation.yml?label=docs)](https://ihb-ibr-department.github.io/ConnInfPy/)
 ![license](https://img.shields.io/github/license/IHB-IBR-department/ConnInfPy)
@@ -71,7 +113,7 @@ uv venv --python 3.13
 uv pip install -e .
 
 # Or install a built wheel directly / run the CLI + Streamlit app isolated
-uv pip install conninfpy-2.0-py3-none-any.whl
+uv pip install conninfpy-2.0.0rc1-py3-none-any.whl
 uv tool install "conninfpy[app]"
 uvx conninfpy info
 ```
@@ -90,8 +132,10 @@ PyPI installation, once published, uses `uv pip install conninfpy` or
 `python -m pip install conninfpy`. Optional extras include `[app]` (Streamlit
 interface), `[notebooks]` (Jupyter tutorials), `[dev]` (tests and docs).
 
-`python -m build` creates `dist/conninfpy-2.0-py3-none-any.whl` and
-`dist/conninfpy-2.0.tar.gz`. Install either with `python -m pip install <path>`.
+`python -m build` creates `dist/conninfpy-2.0.0rc1-py3-none-any.whl` and
+`dist/conninfpy-2.0.0rc1.tar.gz`. Install either with `python -m pip install <path>`;
+to add the Streamlit app to a wheel, use the quoted `name[app] @ file://...`
+requirement shown above.
 Both include the MIT-licensed package, Schaefer ROI tables, the Streamlit app
 (`conninfpy.app`), and the `conninfpy` command. Optional third-party Brainnetome
 BNA-246 and SUIT cerebellar atlases are downloaded on demand into the local cache
@@ -116,7 +160,7 @@ permutations, correction and significance level; fallback runtimes are unbenchma
 
 ```bash
 python -m pip install -e . --no-deps
-python -m pip install numpy scipy statsmodels pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2"
+python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2"
 ```
 
 `nibabel` is required for atlas label images and anatomical annotation.
@@ -239,6 +283,42 @@ tolerated.
   subjects.
 
 ### Command line
+
+Prepare the atlas resources used by the IHB, ABIDE CC200 and Schaefer-200
+demos with `conninfpy download-atlases --atlas demo --accept-licenses`. This
+selects Brainnetome (including BrainMap profiles), the CC200 label image and
+the bundled Schaefer-200 metadata table; SUIT is optional and is not included
+in this selection. The table is not a Schaefer spatial label image. Brainnetome
+and CC200 files may require manual acquisition; the command reports the missing
+file, source and destination and exits nonzero until preparation is complete.
+Resume without network access using `conninfpy download-atlases --atlas demo
+--from-dir /path/to/files --accept-licenses`. The CC200 image must match the
+recorded local reference checksum; that checksum is not provider-published.
+Per the project owner's confirmation, both the CC200 atlas and ABIDE data use
+CC BY-NC-SA (version unspecified). They are distinct resources.
+The CC parcellation source code is separately under [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html),
+also per owner confirmation; it is not distributed with ConnInfPy, whose code
+has its own licence.
+See the [ABIDE PCP site](https://preprocessed-connectomes-project.org/abide/)
+and [ABIDE source](https://fcon_1000.projects.nitrc.org/indi/abide/abide_I.html)
+for source provenance. If you have verified an official direct HTTPS URL for
+the exact CC200 image, ConnInfPy can fetch it as part of demo preparation:
+
+```bash
+conninfpy download-atlases --atlas demo --cc200-url 'https://official-source.example/path/cc200_roi_atlas.nii.gz' --accept-licenses
+```
+
+Replace the illustrative URL with your verified source. No official direct URL
+for this exact file is established here. The file must match the local reference
+hash. `fetch_abide_pcp` retrieves subject derivatives and does not supply this atlas.
+`--cc200-url` cannot be
+combined with offline `--from-dir` or `--verify-only`.
+
+The cache's `atlas_provenance_demo.json` records sources, citations, terms and
+hashes; each selected suite has its own record.
+Each preparation also saves a human-readable `atlas_terms_<selection>.txt` beside its provenance record.
+Verify later with `conninfpy download-atlases --atlas demo --verify-only`.
+The default `--atlas all` retains its existing BNA + SUIT scope.
 
 Run the full workflow on your own folder without writing Python:
 
@@ -578,3 +658,26 @@ pending.
 The MIT licence in [LICENSE](LICENSE) covers the ConnInfPy code and documentation only; bundled atlases and demo datasets carry their own licences and attribution terms listed in [NOTICE](NOTICE).
 
 For further discussions or to report bugs, please contact [knyazeva@ihb.spb.ru](mailto:knyazeva@ihb.spb.ru) or open an issue at https://github.com/IHB-IBR-department/ConnInfPy/issues.
+
+### Optional external example collection
+
+The single data archive `conninfpy-demo-v2.zip` contains
+`visualization/START_HERE.html` and a two-CSV connectogram example. Verify it
+before writing anything, then extract only that component locally:
+
+```sh
+conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --verify-only
+conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --dest ./work
+```
+
+`--dataset visualization` selects only that component for local verification or
+extraction; repeating `--dataset` or omitting it selects other archive components,
+which belong to advanced workflows and are not part of the first run. Requesting a
+component that is absent is reported as an error. The default destination is
+`$CONNINFPY_DATA/datasets`, or `~/.cache/conninfpy/data/datasets` when unset; use
+`--dest` to choose another. Existing files are verified and never overwritten. For
+an explicitly provided HTTPS source, use `--url URL --sha256 HASH
+--accept-download`; no default URL is configured. The archive's checksums detect
+corruption, while a trusted separately supplied archive SHA-256 is needed to
+authenticate its identity. Review the component terms before redistribution. The
+tracked offline and Cloud demos and existing atlas caches remain separate.

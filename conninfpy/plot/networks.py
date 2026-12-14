@@ -230,7 +230,8 @@ def plot_connectome_graph(
         from nilearn import plotting
     except ImportError as exc:
         raise ImportError(
-            "plot_connectome_graph requires nilearn; install via `pip install nilearn`."
+            "plot_connectome_graph requires nilearn; install via "
+            "`pip install \"conninfpy[app]\"` or `pip install nilearn`."
         ) from exc
 
     if getattr(atlas, "coords", None) is None:

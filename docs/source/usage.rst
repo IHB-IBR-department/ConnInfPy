@@ -673,6 +673,78 @@ Apply an enhancement operator to a statistic map you computed yourself
    scores = enhance.apply_tfnbs(t, e=0.4, h=3.0, n=None)  # {'positive', 'negative'} (shared defaults; int n for legacy grid)
 
 
+Command line — ``conninfpy compare``
+------------------------------------
+
+For a directory of per-observation square connectivity matrices (``.npy``,
+``.tsv``, or ``.csv``) paired with a phenotype table (``.csv``, ``.tsv``,
+or ``.xlsx``), ``conninfpy compare`` validates alignment, builds
+``manifest.yaml`` and ``analysis.yaml`` inside ``--out``, runs the analysis,
+and emits the same standard outputs as ``conninfpy run``:
+
+.. code-block:: bash
+
+   # 1. Independent two-group comparison (numeric binary or text group labels)
+   conninfpy compare \
+     --data matrices/ --pheno pheno.csv \
+     --id-col FILE_ID --group DX_GROUP --contrast 1-2 \
+     --confounds AGE_AT_SCAN func_mean_fd --sites SITE_ID \
+     --atlas schaefer_100_yeo7 --method tfnbs --seed 42 \
+     --out results/abide_dx
+
+   # 2. Paired within-subject comparison from long-format table (1-to-1 file key)
+   conninfpy compare \
+     --data matrices/ --pheno paired_pheno.csv \
+     --paired --subject-col participant_id --condition condition \
+     --contrast post-pre --file-col matrix_file \
+     --atlas schaefer_200_yeo7 --method tfnbs --seed 42 \
+     --out results/paired_post_pre
+
+   # 3. Continuous GLM predictor + covariates + explicit site policy
+   conninfpy compare \
+     --data matrices/ --pheno pheno.csv \
+     --id-col participant_id --interest age \
+     --confounds sex motion --sites site --harmonize site_dummies_glm \
+     --method tfnbs --seed 42 \
+     --out results/age_glm
+
+Key contracts for ``conninfpy compare``:
+
+- **Subtraction order & reference coding**: ``--contrast TARGET-REF`` maps
+  ``positive`` to ``TARGET > REF`` and ``negative`` to ``TARGET < REF``.
+  ``REF`` is recorded as the reference level (``levels: [REF, TARGET]`` for
+  ``two-sample`` / ``paired``, or ``interest_reference: REF`` for adjusted
+  ``glm``), and numeric binary group labels (e.g. ``1``/``2`` or ``0``/``1``)
+  are always coded categorically, never continuously.
+- **Strict matching & explicit exclusions**: ID, file, and participant keys are
+  read as strings so leading zeros (e.g. ``"001"`` vs ``"1"``) are preserved.
+  Unmatched files/rows and missing design values fail by default; pass
+  ``--drop-unmatched`` or ``--drop-missing`` (cross-sectional only) to opt in
+  with reported counts and post-exclusion revalidation. Paired mode requires an
+  explicit 1-to-1 observation key (``--file-col`` or an observation-unique
+  ``--id-col`` distinct from ``--subject-col``), unique ``(subject, condition)``
+  rows, and complete pairs.
+- **Explicit site policy**: ``--sites`` never enables ComBat silently. With
+  ``--group`` or ``--interest``, ``--sites`` defaults to ``--harmonize
+  site_dummies_glm`` (fixed-effect site dummies + site-stratified
+  permutations); ``combat_only`` and ``combat_site_dummies_glm`` must be
+  requested explicitly with ``--confounds``. With ``--paired``, additive
+  subject-constant site offsets cancel in ``TARGET - REF``, so only
+  ``--harmonize strata_only`` is valid. Confounded or rank-deficient designs
+  are rejected.
+- **Dry-run, plotting, and replay**: ``--dry-run`` prints the sample,
+  exclusions, model/contrast, site policy, method, atlas, and seed without
+  writing files or running permutations. ``--plot`` renders each tested tail
+  separately (``connectogram_positive.png``, ``connectogram_negative.png``)
+  via the shared :mod:`conninfpy.plot.external` path without merging across
+  tails or inventing adjusted p-values. Any completed run can be reproduced from
+  any working directory into a fresh output directory with:
+
+.. code-block:: bash
+
+   conninfpy run results/abide_dx/analysis.yaml --out results/abide_dx_replay
+
+
 Command line — ``conninfpy run``
 --------------------------------
 
@@ -713,7 +785,8 @@ For GLM and two-sample designs, rows with a missing value in any column the
 design uses are dropped and counted in ``provenance.json``. Paired designs
 reject missing design values. ``python -m conninfpy`` is equivalent.
 Built-in atlas names are ``schaefer_100_yeo7``, ``schaefer_200_yeo7``,
-``schaefer_400_yeo7`` and ``bna_246``; ``bna_246`` labels networks with the
+``schaefer_400_yeo7`` and ``bna_246`` (with short aliases ``schaefer100``,
+``schaefer200``, ``schaefer400`` and ``bna``/``bna246``); ``bna_246`` labels networks with the
 Brainnetome Yeo-7 division (see :ref:`usage-interpret`).
 
 Replaying application runs

@@ -583,16 +583,37 @@ def _build_prelaunch_design_qc_summary(
         subj_missing = int(nonfinite.any(axis=1).sum())
         edge_missing = int(nonfinite.any(axis=0).sum())
         pct_missing = float(100.0 * nonfinite.mean()) if nonfinite.size else 0.0
+        constant_rois: list[int] = []
+        for roi_i in range(n_roi):
+            incident = np.delete(active_Y[:, roi_i, :], roi_i, axis=1)
+            finite_counts = np.isfinite(incident).sum(axis=0)
+            has_variation = False
+            for edge_k in range(incident.shape[1]):
+                if finite_counts[edge_k] >= 2:
+                    vals_k = incident[:, edge_k]
+                    vals_k = vals_k[np.isfinite(vals_k)]
+                    if float(np.std(vals_k)) > 1e-12:
+                        has_variation = True
+                        break
+            if not has_variation:
+                constant_rois.append(int(roi_i))
         summary["connectivity_qc"] = {
             "n_subjects": int(n_sub),
             "n_rois": int(n_roi),
             "subjects_with_nan": subj_missing,
             "edges_with_nan": edge_missing,
             "pct_missing_entries": pct_missing,
+            "constant_rois": constant_rois,
         }
         if subj_missing > 0:
             summary["warnings"].append(
                 f"Connectivity contains NaN in {subj_missing}/{n_sub} subject(s) ({edge_missing} edge(s)); configure missing='available_case' or inspect data if unintended."
+            )
+        if constant_rois:
+            idx_preview = ", ".join(map(str, constant_rois[:8]))
+            suffix = "…" if len(constant_rois) > 8 else ""
+            summary["warnings"].append(
+                f"Constant ROI detected: {len(constant_rois)}/{n_roi} ROI(s) have zero-variance off-diagonal connectivity across active observations (indices: {idx_preview}{suffix})."
             )
 
     qc_candidates = []
@@ -676,6 +697,18 @@ def _render_prelaunch_design_qc_summary(summary):
     """Render pre-launch sample sizes, site cross-tabs, QC metrics, and rank/VIF warnings."""
     with st.container(border=True):
         st.markdown("**Pre-Launch Sample, Site & QC Check:**")
+        facts = summary.get("shared_preflight")
+        if facts is not None:
+            st.caption(f"Preflight: {facts['status']} | source observations: {facts['source_observations']} | "
+                       f"missing connectivity removed: {facts['removed_missing_connectivity']} | "
+                       f"design exclusions: {facts['design_dropped']}")
+            st.caption(f"Effect: {facts['contrast'] or 'not specified'} | FD: {facts['fd_column'] or 'not available'} | "
+                       f"atlas: {facts['atlas_source'] or 'none'} ({facts['n_regions']} regions) | "
+                       f"alpha: {facts['alpha']} | inference unit: {facts['inference_unit']}")
+            for warning in facts['warnings']:
+                st.warning(warning)
+            for error in facts['errors']:
+                st.error(error)
         if summary["sample_counts"]:
             cols = st.columns(min(len(summary["sample_counts"]), 4))
             for idx, (label, val) in enumerate(summary["sample_counts"].items()):
@@ -698,10 +731,12 @@ def _render_prelaunch_design_qc_summary(summary):
                 st.caption(note)
         cqc = summary.get("connectivity_qc")
         if cqc is not None:
+            const_count = len(cqc.get("constant_rois") or [])
             st.caption(
                 f"Connectivity QC ({cqc['n_subjects']} × {cqc['n_rois']}×{cqc['n_rois']}): "
                 f"{cqc['subjects_with_nan']} subject(s) with NaN, "
-                f"{cqc['edges_with_nan']} edge(s) with NaN ({cqc['pct_missing_entries']:.2f}% missing entries)."
+                f"{cqc['edges_with_nan']} edge(s) with NaN ({cqc['pct_missing_entries']:.2f}% missing entries), "
+                f"{const_count} constant ROI(s)."
             )
         if summary["qc_rows"]:
             st.caption("Available Phenotype / Signal QC:")
@@ -2391,120 +2426,120 @@ def render_design_inference_view(base_atlas, tabs_list):
                         st.session_state.pop("design:edge_mask_source", None)
                         st.rerun()
 
-            st.markdown("##### 🧩 Missing Connectivity Values")
-            st.caption(
-                "Missing values in required design fields (subject, condition, group, site, "
-                "selected covariates) are a different matter: those rows are excluded "
-                "before the run with a warning, as the review panel shows. This control "
-                "only concerns missing (NaN) connectivity values in the matrices."
-            )
-            if test_type in ("paired", "two-sample"):
-                missing_choice = st.radio(
-                    "Missing connectivity policy",
-                    [
-                        "Complete-case (stop on any NaN)",
-                        "Available-case (test each edge on its available subjects)",
-                    ],
-                    index=0,
-                    horizontal=True,
-                    key=persistent_key(
-                        'design:missing_connectivity_policy', scope='design',
-                        options=[
+            with st.expander("Advanced: Missing Connectivity Values", expanded=False):
+                st.caption(
+                    "Missing values in required design fields (subject, condition, group, site, "
+                    "selected covariates) are a different matter: those rows are excluded "
+                    "before the run with a warning, as the review panel shows. This control "
+                    "only concerns missing (NaN) connectivity values in the matrices."
+                )
+                if test_type in ("paired", "two-sample"):
+                    missing_choice = st.radio(
+                        "Missing connectivity policy",
+                        [
                             "Complete-case (stop on any NaN)",
                             "Available-case (test each edge on its available subjects)",
                         ],
-                    ),
-                    help=(
-                        "Complete-case is the engine default (missing='raise'): a single "
-                        "missing connectivity value stops the run. Available-case fits "
-                        "each edge on the subjects that have a finite value there, so the "
-                        "tested n varies per edge; it does not tolerate missing design "
-                        "fields and adds no new statistical correction."
-                    ),
-                )
-                missing_policy = (
-                    "available_case" if missing_choice.startswith("Available") else "raise"
-                )
-                if missing_policy == "available_case":
-                    min_coverage = float(st.number_input(
-                        "Minimum edge coverage (share of subjects with a finite value)",
-                        min_value=0.5,
-                        max_value=1.0,
-                        value=0.8,
-                        step=0.05,
-                        key=persistent_key('design:minimum_edge_coverage', scope='design'),
-                        help=(
-                            "Engine default 0.8. Edges below this coverage are not tested "
-                            "at all (their p-values are NaN and they are reported as "
-                            "untested); the coverage rule is a reporting decision, not an "
-                            "additional statistical correction."
+                        index=0,
+                        horizontal=True,
+                        key=persistent_key(
+                            'design:missing_connectivity_policy', scope='design',
+                            options=[
+                                "Complete-case (stop on any NaN)",
+                                "Available-case (test each edge on its available subjects)",
+                            ],
                         ),
-                    ))
-            else:
-                st.caption(
-                    "GLM design: missing connectivity stops the run (engine default "
-                    "`missing='raise'`). No policy switch is offered for this path."
-                )
+                        help=(
+                            "Complete-case is the engine default (missing='raise'): a single "
+                            "missing connectivity value stops the run. Available-case fits "
+                            "each edge on the subjects that have a finite value there, so the "
+                            "tested n varies per edge; it does not tolerate missing design "
+                            "fields and adds no new statistical correction."
+                        ),
+                    )
+                    missing_policy = (
+                        "available_case" if missing_choice.startswith("Available") else "raise"
+                    )
+                    if missing_policy == "available_case":
+                        min_coverage = float(st.number_input(
+                            "Minimum edge coverage (share of subjects with a finite value)",
+                            min_value=0.5,
+                            max_value=1.0,
+                            value=0.8,
+                            step=0.05,
+                            key=persistent_key('design:minimum_edge_coverage', scope='design'),
+                            help=(
+                                "Engine default 0.8. Edges below this coverage are not tested "
+                                "at all (their p-values are NaN and they are reported as "
+                                "untested); the coverage rule is a reporting decision, not an "
+                                "additional statistical correction."
+                            ),
+                        ))
+                else:
+                    st.caption(
+                        "GLM design: missing connectivity stops the run (engine default "
+                        "`missing='raise'`). No policy switch is offered for this path."
+                    )
 
-            # Option to add sensitivity companion
-            st.markdown("##### 🔄 Sensitivity Baseline Comparison")
-            run_sensitivity = st.checkbox("Include Sensitivity Companion Analysis", value=False, help="Run both the chosen method and a companion baseline method sequentially to compare results in Tab 3.", key=persistent_key('design:include_sensitivity_companion_analysis', scope='design'))
+            with st.expander("Advanced: Sensitivity Baseline Comparison", expanded=False):
+                run_sensitivity = st.checkbox("Include Sensitivity Companion Analysis", value=False, help="Run both the chosen method and a companion baseline method sequentially to compare results in Tab 3.", key=persistent_key('design:include_sensitivity_companion_analysis', scope='design'))
             
-            comp_method = None
-            if run_sensitivity:
-                all_methods = {
-                    "tfnbs": "TFNBS (Threshold-Free NBS)",
-                    "ni_tfnbs": "NI-TFNBS (Network-Informed TFNBS)",
-                    "fbc_tfnbs": "FBC-TFNBS (Louvain Prior TFNBS)",
-                    "cnbs": "CNBS (Constrained NBS)",
-                    "nbs": "NBS (Classic Network-Based Statistic)",
-                    "tstat": "TSTAT (Max-t statistic max-permutation)",
-                    "bh_fdr": "FDR (Benjamini-Hochberg False Discovery Rate)"
-                }
-                comp_options = [k for k in all_methods.keys() if k != operator_choice]
-                companion_map = {
-                    "tfnbs": "tstat",
-                    "ni_tfnbs": "tstat",
-                    "fbc_tfnbs": "tfnbs",
-                    "cnbs": "tfnbs",
-                    "nbs": "tfnbs",
-                    "tstat": "tfnbs",
-                    "bh_fdr": "tfnbs"
-                }
-                default_comp = companion_map.get(operator_choice, comp_options[0])
-                default_idx = comp_options.index(default_comp) if default_comp in comp_options else 0
+                comp_method = None
+                if run_sensitivity:
+                    all_methods = {
+                        "tfnbs": "TFNBS (Threshold-Free NBS)",
+                        "ni_tfnbs": "NI-TFNBS (Network-Informed TFNBS)",
+                        "fbc_tfnbs": "FBC-TFNBS (Louvain Prior TFNBS)",
+                        "cnbs": "CNBS (Constrained NBS)",
+                        "nbs": "NBS (Classic Network-Based Statistic)",
+                        "tstat": "TSTAT (Max-t statistic max-permutation)",
+                        "bh_fdr": "FDR (Benjamini-Hochberg False Discovery Rate)"
+                    }
+                    comp_options = [k for k in all_methods.keys() if k != operator_choice]
+                    companion_map = {
+                        "tfnbs": "tstat",
+                        "ni_tfnbs": "tstat",
+                        "fbc_tfnbs": "tfnbs",
+                        "cnbs": "tfnbs",
+                        "nbs": "tfnbs",
+                        "tstat": "tfnbs",
+                        "bh_fdr": "tfnbs"
+                    }
+                    default_comp = companion_map.get(operator_choice, comp_options[0])
+                    default_idx = comp_options.index(default_comp) if default_comp in comp_options else 0
                 
-                comp_method = st.selectbox(
-                    "Select Companion Baseline Method:",
-                    comp_options,
-                    index=default_idx,
-                    format_func=lambda x: all_methods[x],
-                    help="The baseline method to run sequentially alongside your primary method for comparison.",
-                    key=persistent_key('design:select_companion_baseline_method', scope='design', options=comp_options),
-                )
+                    comp_method = st.selectbox(
+                        "Select Companion Baseline Method:",
+                        comp_options,
+                        index=default_idx,
+                        format_func=lambda x: all_methods[x],
+                        help="The baseline method to run sequentially alongside your primary method for comparison.",
+                        key=persistent_key('design:select_companion_baseline_method', scope='design', options=comp_options),
+                    )
 
-                with st.expander("Companion Method Parameters", expanded=False):
-                    if comp_method in ("tfnbs", "ni_tfnbs", "fbc_tfnbs"):
-                        comp_e = st.number_input("Companion Extent exponent (E)", 0.1, 2.0, float(DEFAULT_EXTENT_EXPONENT), 0.05, key=persistent_key("comp_e", scope='design'))
-                        comp_h = st.number_input("Companion Height exponent (H)", 1.0, 5.0, float(DEFAULT_HEIGHT_EXPONENT), 0.1, key=persistent_key("comp_h", scope='design'))
-                        comp_integration = st.selectbox("Companion integration", integration_options, index=integration_options.index(default_integration), key=persistent_key("comp_integration", scope='design', options=integration_options))
-                        comp_n = st.number_input("Companion Integration steps (n)", 1, 10000, default_n_grid, 1, key=persistent_key("comp_n", scope='design')) if comp_integration == "right-grid" else DEFAULT_N_THRESHOLDS_PERMUTATION
-                        comp_start = st.number_input("Companion start threshold (t)", 0.0, 100.0, float(DEFAULT_START_THRESHOLD), 0.05, key=persistent_key("comp_start", scope='design'))
-                        comp_kwargs["e"] = comp_e
-                        comp_kwargs["h"] = comp_h
-                        comp_kwargs["n"] = comp_n
-                        comp_kwargs["start_thres"] = comp_start
-                        if comp_method == "fbc_tfnbs":
-                            comp_m_min = st.number_input("Companion Minimum block size (m_min)", 1, 100, int(DEFAULT_MIN_CLUSTER_SIZE), 1, key=persistent_key("comp_m_min", scope='design'))
-                            comp_kwargs["min_cluster_size"] = comp_m_min
-                        elif comp_method == "ni_tfnbs":
-                            comp_ni_norm = st.selectbox("Companion Normalization", ["sqrt", "none"], index=0, key=persistent_key("comp_ni_norm", scope='design'))
-                            comp_kwargs["normalization"] = comp_ni_norm
-                    elif comp_method == "nbs":
-                        comp_tau = st.number_input("Companion Cluster-forming threshold (tau)", 0.0, 10.0, float(DEFAULT_NBS_THRESHOLD), 0.1, key=persistent_key("comp_tau", scope='design'))
-                        comp_kwargs["threshold"] = comp_tau
-                        comp_nbs_stat = st.selectbox("Companion NBS statistic", nbs_stat_options, index=nbs_stat_options.index(DEFAULT_NBS_STAT), key=persistent_key("comp_nbs_stat", scope='design', options=nbs_stat_options))
-                        comp_kwargs["nbs_stat"] = comp_nbs_stat
+                    with st.container(border=True):
+                        st.markdown("**Companion Method Parameters**")
+                        if comp_method in ("tfnbs", "ni_tfnbs", "fbc_tfnbs"):
+                            comp_e = st.number_input("Companion Extent exponent (E)", 0.1, 2.0, float(DEFAULT_EXTENT_EXPONENT), 0.05, key=persistent_key("comp_e", scope='design'))
+                            comp_h = st.number_input("Companion Height exponent (H)", 1.0, 5.0, float(DEFAULT_HEIGHT_EXPONENT), 0.1, key=persistent_key("comp_h", scope='design'))
+                            comp_integration = st.selectbox("Companion integration", integration_options, index=integration_options.index(default_integration), key=persistent_key("comp_integration", scope='design', options=integration_options))
+                            comp_n = st.number_input("Companion Integration steps (n)", 1, 10000, default_n_grid, 1, key=persistent_key("comp_n", scope='design')) if comp_integration == "right-grid" else DEFAULT_N_THRESHOLDS_PERMUTATION
+                            comp_start = st.number_input("Companion start threshold (t)", 0.0, 100.0, float(DEFAULT_START_THRESHOLD), 0.05, key=persistent_key("comp_start", scope='design'))
+                            comp_kwargs["e"] = comp_e
+                            comp_kwargs["h"] = comp_h
+                            comp_kwargs["n"] = comp_n
+                            comp_kwargs["start_thres"] = comp_start
+                            if comp_method == "fbc_tfnbs":
+                                comp_m_min = st.number_input("Companion Minimum block size (m_min)", 1, 100, int(DEFAULT_MIN_CLUSTER_SIZE), 1, key=persistent_key("comp_m_min", scope='design'))
+                                comp_kwargs["min_cluster_size"] = comp_m_min
+                            elif comp_method == "ni_tfnbs":
+                                comp_ni_norm = st.selectbox("Companion Normalization", ["sqrt", "none"], index=0, key=persistent_key("comp_ni_norm", scope='design'))
+                                comp_kwargs["normalization"] = comp_ni_norm
+                        elif comp_method == "nbs":
+                            comp_tau = st.number_input("Companion Cluster-forming threshold (tau)", 0.0, 10.0, float(DEFAULT_NBS_THRESHOLD), 0.1, key=persistent_key("comp_tau", scope='design'))
+                            comp_kwargs["threshold"] = comp_tau
+                            comp_nbs_stat = st.selectbox("Companion NBS statistic", nbs_stat_options, index=nbs_stat_options.index(DEFAULT_NBS_STAT), key=persistent_key("comp_nbs_stat", scope='design', options=nbs_stat_options))
+                            comp_kwargs["nbs_stat"] = comp_nbs_stat
                 
             st.write("")
             
@@ -2668,6 +2703,30 @@ def render_design_inference_view(base_atlas, tabs_list):
                     harmonization_choice=harmonization_choice,
                     roi_indices=st.session_state.get("roi_indices"),
                 )
+                from types import SimpleNamespace
+                from conninfpy._shared.preflight import preflight_facts
+                selected_levels = ([baseline_val, target_val] if test_type == "paired"
+                                   else [ref_group, target_group] if question_choice == "Group Difference" else [])
+                model_design = {"type": test_type, "condition": condition_col, "levels": selected_levels,
+                                "interest": group_col if test_type == "glm" and question_choice == "Group Difference" else interest_var,
+                                "interest_reference": ref_group if test_type == "glm" and question_choice == "Group Difference" else None,
+                                "confounds": confound_vars, "sites": site_col}
+                samples = prelaunch_summary["sample_counts"]
+                used = (samples.get("Paired Subjects") if test_type == "paired" else
+                        samples.get("Total in Contrast", samples.get("Subjects", prelaunch_summary["n_complete_rows"])))
+                id_col = subject_col or next((c for c in pheno_df.columns if c.lower() in ("subject_id", "participant_id", "sub_id", "id")), None)
+                ids = pheno_df[id_col].tolist() if id_col and id_col in pheno_df else None
+                snapshot = st.session_state.get("dataset_preflight_before_cleanup")
+                dataset_facts = SimpleNamespace(pheno=pheno_df, subject_ids=ids, condition_column=condition_col,
+                                                provenance={"preflight_before_cleanup": snapshot})
+                fact_summary = {"n_subjects_in_data": len(pheno_df), "n_subjects_used": used,
+                                "n_pairs_used": used if test_type == "paired" else None,
+                                "n_dropped": (len(pheno_df) - 2 * used) if test_type == "paired" and used is not None else len(pheno_df) - (used or 0),
+                                "n_regions": st.session_state.connectivity_data.shape[-1]}
+                shared_check = preflight_facts(dataset_facts, {"design": model_design,
+                    "inference": {"method": operator_choice}, "alpha": alpha}, fact_summary,
+                    active_analysis_atlas(base_atlas))
+                prelaunch_summary["shared_preflight"] = shared_check
                 _render_prelaunch_design_qc_summary(prelaunch_summary)
 
                 from conninfpy.interpret.motion_qc import (
@@ -2997,7 +3056,7 @@ def render_design_inference_view(base_atlas, tabs_list):
                 if site_col is not None and recipe_choice == "No site handling":
                     st.warning("⚠️ **Uncorrected Sites:** Scanner site variable exists, but no site handling was chosen. Results may contain site confounds.")
                     
-                run_enabled = not has_blocking_errors
+                run_enabled = not has_blocking_errors and not shared_check["errors"]
                 btn_label = "🚀 Run Multi-Method Inference (Primary + Companion)" if run_sensitivity else "🚀 Run Connectivity Inference"
 
                 # NETSTAT-27: finalize everything the worker will actually
@@ -3101,6 +3160,74 @@ def render_design_inference_view(base_atlas, tabs_list):
                     final_comp_kwargs=final_comp_kwargs,
                 )
                 _invalidate_superseded_task(task, job_signature)
+
+                from conninfpy.app.utils.cli_export import build_analyze_export_plan, build_draft_run_plan
+                from conninfpy.app.utils.cli_export_ui import render_cli_export_panel
+
+                _draft_net_labels = None
+                _draft_net_source = "atlas_networks"
+                if operator_choice in ("ni_tfnbs", "fbc_tfnbs", "cnbs"):
+                    if use_sc_prior and sc_net_labels is not None:
+                        _draft_net_labels = sc_net_labels.tolist()
+                        _draft_net_source = "sc_prior"
+                    elif launch_atlas is not None and atlas_has_networks(launch_atlas):
+                        _draft_net_labels = launch_atlas.network_index().tolist()
+                        _draft_net_source = "atlas_networks"
+
+                _draft_plan = build_draft_run_plan(
+                    question_choice=question_choice,
+                    design_family=test_type,
+                    method=operator_choice,
+                    alpha=alpha,
+                    n_permutations=n_perms,
+                    seed=seed_val,
+                    data_kind=st.session_state.get("connectivity_data_kind"),
+                    group_col=group_col,
+                    reference_group=ref_group,
+                    target_group=target_group,
+                    interest_var=interest_var,
+                    subject_col=subject_col,
+                    condition_col=condition_col,
+                    baseline_condition=baseline_val,
+                    target_condition=target_val,
+                    confound_vars=confound_vars,
+                    site_col=site_col,
+                    site_recipe=effective_recipe_choice,
+                    harmonize=harmonization_choice,
+                    tested_tail=tested_tail,
+                    var_equal=var_equal,
+                    use_mp=use_mp,
+                    n_processes=n_processes,
+                    acceleration=acceleration_choice,
+                    missing_policy=missing_policy,
+                    min_coverage=min_coverage,
+                    operator_kwargs=final_op_kwargs,
+                    edge_mask_facts=edge_mask_plan,
+                    primary_cell=primary_cell_decl,
+                    roi_indices=st.session_state.get("roi_indices"),
+                    net_labels=_draft_net_labels,
+                    net_labels_source=_draft_net_source,
+                    condition_confound_cols=paired_confound_cols,
+                    preprocessing=st.session_state.get("dataset_preprocessing"),
+                    fisher_history=st.session_state.get("dataset_fisher_history"),
+                    design_facts={
+                        "missing_design_rows_dropped": int(shared_check.get("design_dropped") or 0),
+                    },
+                )
+                _step2_export_plan = build_analyze_export_plan(
+                    _draft_plan,
+                    st.session_state.get("dataset_info") or {},
+                    edge_family_mask=edge_mask_array,
+                    preflight=shared_check,
+                    connectivity_qc=prelaunch_summary.get("connectivity_qc"),
+                    public_mode=is_public_mode(),
+                )
+                render_cli_export_panel(
+                    _step2_export_plan,
+                    key_prefix="step2_preview",
+                    title="CLI & YAML Export Preview",
+                    expanded=False,
+                )
 
                 # Check status and draw corresponding elements
                 if task.status == "idle":

@@ -247,9 +247,12 @@ def run_qc(
         summary["n_regions"],
         lut_spec=cfg.get("atlas_lut"),
     )
+    from conninfpy._shared.preflight import preflight_facts
+    preflight = preflight_facts(dataset, cfg, summary, atlas)
 
-    warnings_list: List[str] = list(val_report.warnings) + list(summary.get("loader_warnings") or [])
-    errors_list: List[str] = list(val_report.errors)
+    loader_warnings = [w for w in (summary.get("loader_warnings") or []) if not w.startswith("Removed ")]
+    warnings_list: List[str] = list(val_report.warnings) + loader_warnings + preflight["warnings"]
+    errors_list: List[str] = list(val_report.errors) + preflight["errors"]
 
     qc_inference = dict(cfg.get("inference") or {})
     qc_alpha = float(cfg.get("alpha", 0.05))
@@ -265,16 +268,8 @@ def run_qc(
 
     if summary["design"] == "paired":
         n_dropped = int(summary["n_dropped"])
-        if n_dropped > 0:
-            warnings_list.append(
-                f"{n_dropped} of {summary['n_scans_in_data']} scan(s) dropped due to missing design values or incomplete pairs."
-            )
     else:
         n_dropped = int(summary["n_subjects_in_data"] - summary["n_subjects_used"])
-        if n_dropped > 0:
-            warnings_list.append(
-                f"{n_dropped} of {summary['n_subjects_in_data']} observation(s) dropped due to missing design values or level filtering."
-            )
 
     pheno = dataset.pheno
     design_cfg = cfg["design"]
@@ -356,6 +351,7 @@ def run_qc(
                 motion_report = _motion_qc_single_diagnostics(spec, kwargs["Y"], input_kind, atlas)
 
     ok = len(errors_list) == 0
+    preflight["status"] = "FAIL" if not ok else "WARN" if warnings_list else "PASS"
     report: Dict[str, Any] = {
         "ok": ok,
         "config": str(cfg_path),
@@ -374,6 +370,7 @@ def run_qc(
         "motion_qc": motion_report,
         "warnings": warnings_list,
         "errors": errors_list,
+        "preflight": preflight,
     }
     if summary["design"] == "paired":
         report["n_scans_in_data"] = int(summary["n_scans_in_data"])
@@ -387,7 +384,7 @@ def run_qc(
     if as_json:
         print(json.dumps(report, indent=2, default=_jsonable))
     else:
-        status_txt = "PASS" if ok else "FAIL"
+        status_txt = "FAIL" if not ok else "WARN" if warnings_list else "PASS"
         if summary["design"] == "paired":
             print(
                 f"conninfpy qc [{status_txt}] — {summary['design']} | "
@@ -398,10 +395,16 @@ def run_qc(
         else:
             print(
                 f"conninfpy qc [{status_txt}] — {summary['design']} | "
-                f"{summary['n_subjects_used']}/{summary['n_subjects_in_data']} subjects × {summary['n_regions']} regions"
+                f"{summary['n_subjects_used']}/{preflight['source_observations']} subjects × {summary['n_regions']} regions"
             )
         if model_summary is not None:
             print(f"  model: {model_summary}")
+        if preflight["contrast"]:
+            reference = f" (reference={preflight['reference']})" if preflight['reference'] is not None else ""
+            print(f"  effect: {preflight['contrast']}{reference}")
+        print(f"  exclusions: missing connectivity={preflight['removed_missing_connectivity']}; design={preflight['design_dropped']}")
+        print(f"  atlas: {preflight['atlas_source'] or 'none'}; regions={preflight['n_regions']}")
+        print(f"  inference: alpha={preflight['alpha']}; unit={preflight['inference_unit']}")
         if missing_by_column:
             miss_str = ", ".join(f"{col}={cnt}" for col, cnt in missing_by_column.items())
             print(f"  missing_by_column: {miss_str}")
@@ -410,7 +413,7 @@ def run_qc(
         if design_diag is not None:
             print(
                 f"  design: rank={design_diag['matrix_rank']}/{design_diag['n_cols']}, "
-                f"df={design_diag['residual_df']}, cond_std={design_diag['condition_number_standardized']:.2f}, "
+                f"df={design_diag['residual_df']}, cond_raw={design_diag['condition_number']:.2f}, cond_std={design_diag['condition_number_standardized']:.2f}, "
                 f"max_vif={design_diag['vif_max']:.2f} ({design_diag['vif_max_col']})"
             )
         if tr_summary is not None:
@@ -425,11 +428,25 @@ def run_qc(
     return (0 if ok else 1), report
 
 
+def _init_levels(observed: Sequence[Any], selected: Optional[Sequence[Any]]) -> List[Any]:
+    """Keep level types and never silently choose two from a larger set."""
+    if selected is None:
+        if len(observed) != 2:
+            raise ValueError("Expected exactly two observed levels; specify --levels-json to select a contrast.")
+        return sorted(observed, key=lambda x: (type(x).__name__, repr(x)))
+    if not isinstance(selected, (list, tuple)) or len(selected) != 2 or selected[0] == selected[1]:
+        raise ValueError("Explicit levels must be a JSON array of two distinct values.")
+    if any(not any(type(v) is type(x) and v == x for x in observed) for v in selected):
+        raise ValueError("Both explicit levels must match distinct observed values and types.")
+    return list(selected)
+
+
 def init_config(
     manifest_path: "str | os.PathLike[str]",
     *,
     out_path: "str | os.PathLike[str] | None" = None,
     design_type: Optional[str] = None,
+    levels: Optional[Sequence[Any]] = None,
     force: bool = False,
 ) -> str:
     """Generate a commented ``analysis.yaml`` template from a dataset manifest."""
@@ -483,7 +500,7 @@ def init_config(
         lines.append(f"#   - {col} ({dtype_kind}, unique={n_uniq}, missing={n_miss}{extra})")
 
     lines.append("")
-    lines.append(f"data: {data_ref}")
+    lines.append(f"data: {json.dumps(data_ref, ensure_ascii=False)}")
     lines.append("# atlas: bna_246        # or schaefer_100_yeo7, path/to/atlas.csv, path/to/atlas.nii.gz")
     lines.append("# atlas_lut: null       # optional LUT file (CSV/TSV/FreeSurfer txt) for NIfTI atlas")
     if dataset.data_kind == "timeseries":
@@ -509,6 +526,8 @@ def init_config(
     lines.append("")
     lines.append("design:")
     lines.append(f"  type: {design_type}")
+    if levels is not None and design_type not in ("two-sample", "paired"):
+        raise ValueError("Explicit levels require a two-sample or paired design and two distinct values.")
     lines.append("  # Note: for two-sample with confounds, use type: glm + interest_reference")
     if design_type == "glm":
         interest_guess = next((c for c in numeric_cols if c.lower() in ("age", "score", "symptom")), numeric_cols[0] if numeric_cols else "PREDICTOR_COL")
@@ -517,18 +536,24 @@ def init_config(
             lines.append(f"  sites: {site_guess}")
         lines.append("  # confounds: [sex, fd]")
     elif design_type == "two-sample":
-        grp = next((c for c in binary_cols if c.lower() in ("group", "diagnosis", "dx", "dx_group")), binary_cols[0] if binary_cols else "GROUP_COL")
-        lvls = pheno[grp].dropna().unique().tolist()[:2] if grp in pheno.columns else ["control", "patient"]
-        lines.append(f"  group: {grp}")
-        lines.append(f"  levels: [{lvls[0]}, {lvls[1]}]")
+        grp = next((c for c in pheno.columns if c.lower() in ("group", "diagnosis", "dx", "dx_group")), binary_cols[0] if binary_cols else "GROUP_COL")
+        observed = pheno[grp].dropna().unique().tolist() if grp in pheno.columns else ["control", "patient"]
+        lvls = _init_levels(observed, levels)
+        lines.append(f"  group: {json.dumps(grp, ensure_ascii=False)}")
+        lines.append(f"  levels: {json.dumps(lvls, ensure_ascii=False)}  # reference first; positive = second minus first")
+        if levels is None:
+            lines.append("  # Suggested order is deterministic, not a scientific choice: confirm or reverse it.")
         if site_guess:
             lines.append(f"  sites: {site_guess}")
     elif design_type == "paired":
         c_col = cond_col or next((c for c in binary_cols if "cond" in c.lower() or "state" in c.lower()), "CONDITION_COL")
-        lvls = pheno[c_col].dropna().unique().tolist()[:2] if c_col in pheno.columns else ["cond_a", "cond_b"]
-        lines.append(f"  condition: {c_col}")
-        lines.append(f"  levels: [{lvls[0]}, {lvls[1]}]")
-        lines.append(f"  subject: {subj_guess}")
+        observed = pheno[c_col].dropna().unique().tolist() if c_col in pheno.columns else ["cond_a", "cond_b"]
+        lvls = _init_levels(observed, levels)
+        lines.append(f"  condition: {json.dumps(c_col, ensure_ascii=False)}")
+        lines.append(f"  levels: {json.dumps(lvls, ensure_ascii=False)}  # baseline first; positive = second minus first")
+        if levels is None:
+            lines.append("  # Suggested order is deterministic, not a scientific choice: confirm or reverse it.")
+        lines.append(f"  subject: {json.dumps(subj_guess, ensure_ascii=False)}")
         if fd_col:
             lines.append(f"  # confounds: [{fd_col}]")
 
@@ -660,12 +685,24 @@ def init_manifest(
 
     atlas_ref: Optional[str] = None
     if atlas is not None:
-        if atlas in ("bna_246", "bna246.csv"):
-            atlas_ref = "BUILTIN:bna246.csv"
-        elif Path(atlas).exists():
+        from conninfpy.atlas.resources import resolve_builtin_atlas_name
+
+        if Path(atlas).exists():
             atlas_ref = _rel_manifest_path(Path(atlas).resolve(), base_dir)
+        elif atlas == "bna246.csv":
+            atlas_ref = "BUILTIN:bna246.csv"
         else:
-            atlas_ref = atlas
+            canonical = resolve_builtin_atlas_name(atlas)
+            if canonical == "bna_246":
+                atlas_ref = "BUILTIN:bna246.csv"
+            elif canonical == "schaefer_100_yeo7":
+                atlas_ref = "BUILTIN:schaefer100"
+            elif canonical == "schaefer_200_yeo7":
+                atlas_ref = "BUILTIN:schaefer200"
+            elif canonical == "schaefer_400_yeo7":
+                atlas_ref = "BUILTIN:schaefer400"
+            else:
+                atlas_ref = atlas
 
     paths: Dict[str, Any] = {}
     params: Dict[str, Any] = {}
@@ -860,7 +897,8 @@ def _resolve_atlas_for_interpret(
     bundle_roi_ids: Optional[Sequence[Any]] = None,
 ) -> Any:
     from conninfpy.atlas.metadata import AtlasInfo
-    from conninfpy.cli import _BUILTIN_ATLASES, _is_nifti_path
+    from conninfpy.atlas.resources import resolve_builtin_atlas_name
+    from conninfpy.cli import _is_nifti_path
 
     def _load_file_atlas(path: Path, lut: Optional[Path]) -> Any:
         if _is_nifti_path(str(path)):
@@ -869,11 +907,13 @@ def _resolve_atlas_for_interpret(
 
     atlas = None
     if atlas_spec is not None:
-        if atlas_spec in _BUILTIN_ATLASES:
-            atlas = getattr(AtlasInfo, atlas_spec)()
+        spec_path = Path(atlas_spec)
+        canonical = None if spec_path.exists() else resolve_builtin_atlas_name(atlas_spec)
+        if canonical is not None:
+            atlas = getattr(AtlasInfo, canonical)()
         else:
             lut_path = Path(atlas_lut) if atlas_lut is not None else None
-            atlas = _load_file_atlas(Path(atlas_spec), lut_path)
+            atlas = _load_file_atlas(spec_path, lut_path)
         if len(atlas) != n_regions:
             raise ValueError(f"atlas has {len(atlas)} regions but the data has {n_regions}.")
         _validate_atlas_roi_ids(atlas, bundle_roi_ids)
@@ -887,22 +927,23 @@ def _resolve_atlas_for_interpret(
             cfg_atlas = cfg.get("atlas")
             cfg_lut = atlas_lut or cfg.get("atlas_lut")
             if isinstance(cfg_atlas, str):
-                if cfg_atlas in _BUILTIN_ATLASES:
-                    atlas = getattr(AtlasInfo, cfg_atlas)()
-                else:
-                    base_candidates = []
-                    if prov.get("analysis_file"):
-                        base_candidates.append(Path(prov["analysis_file"]).parent)
-                    base_candidates.append(Path(provenance_path).parent)
-                    for base_dir in base_candidates:
-                        cand = base_dir / cfg_atlas
-                        if cand.is_file():
-                            lut_path = None
-                            if cfg_lut is not None:
-                                lut_cand = Path(cfg_lut)
-                                lut_path = lut_cand if lut_cand.is_absolute() else (base_dir / lut_cand)
-                            atlas = _load_file_atlas(cand, lut_path)
-                            break
+                base_candidates = []
+                if prov.get("analysis_file"):
+                    base_candidates.append(Path(prov["analysis_file"]).parent)
+                base_candidates.append(Path(provenance_path).parent)
+                for base_dir in base_candidates:
+                    cand = base_dir / cfg_atlas
+                    if cand.is_file():
+                        lut_path = None
+                        if cfg_lut is not None:
+                            lut_cand = Path(cfg_lut)
+                            lut_path = lut_cand if lut_cand.is_absolute() else (base_dir / lut_cand)
+                        atlas = _load_file_atlas(cand, lut_path)
+                        break
+                if atlas is None:
+                    canonical = resolve_builtin_atlas_name(cfg_atlas)
+                    if canonical is not None:
+                        atlas = getattr(AtlasInfo, canonical)()
                 if atlas is not None:
                     if len(atlas) != n_regions:
                         raise ValueError(f"atlas has {len(atlas)} regions but the data has {n_regions}.")
@@ -1032,6 +1073,9 @@ def interpret_outputs(
     target_path = Path(target).resolve()
     if not target_path.exists():
         raise FileNotFoundError(f"Target does not exist: {target_path}")
+    if target_path.is_file() and target_path.suffix.lower() == ".csv":
+        raise ValueError("interpret requires a run output directory or a safe ResultBundle archive; CSV is not a result bundle. "
+                         "For an external p-value matrix and ROI IDs, use conninfpy plot connectogram --help.")
 
     if target_path.is_file():
         bundle_paths = [target_path]
@@ -1952,3 +1996,99 @@ def run_influence(
                 )
         print(f"  wrote influence outputs to {dest}")
     return payload
+
+
+def plot_external_file(args):
+    """Load external matrix inputs, show ROI mapping preview, and write figure/tables."""
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    from conninfpy.plot import (
+        format_mapping_preview,
+        plot_external_connectogram,
+        prepare_external_connectogram,
+    )
+    from conninfpy.plot.external import read_external_files
+
+    adj_file = getattr(args, "adjacency_matrix", None)
+    p_file = getattr(args, "p_matrix", None)
+    matrix_type = "adjacency" if adj_file else "pvalue"
+    matrix_file = adj_file or p_file
+    if matrix_type == "adjacency":
+        if getattr(args, "alpha", None) is not None:
+            raise ValueError("--alpha cannot be used with --adjacency-matrix")
+        if getattr(args, "p_type", None) not in (None, "unknown"):
+            raise ValueError("--p-type cannot be set to raw or adjusted with --adjacency-matrix")
+        eff_alpha = None
+        eff_p_type = "not_applicable"
+    else:
+        eff_alpha = 0.05 if getattr(args, "alpha", None) is None else args.alpha
+        eff_p_type = getattr(args, "p_type", None) or "unknown"
+
+    ann_file = getattr(args, "annotations", None)
+    loaded = read_external_files(
+        matrix_file,
+        ids_file=args.roi_ids,
+        coordinates_file=args.coordinates,
+        atlas_spec=args.atlas,
+        annotations_file=ann_file,
+    )
+    if ann_file is not None:
+        matrix, ids, coords, atlas, annotations = loaded
+    else:
+        matrix, ids, coords, atlas = loaded
+        annotations = None
+
+    rois = pd.read_csv(args.rois, dtype={"roi_id": str}) if args.rois else None
+    rois_base_dir = Path(args.rois).resolve().parent if args.rois else None
+    data = prepare_external_connectogram(
+        matrix,
+        matrix_type=matrix_type,
+        roi_ids=ids,
+        atlas=atlas,
+        coordinates=coords,
+        space=args.space,
+        radius_mm=args.radius_mm,
+        alpha=eff_alpha,
+        p_type=eff_p_type,
+        inference_unit=args.inference_unit,
+        correction=getattr(args, "correction", "unknown"),
+        rois=rois,
+        annotations=annotations,
+        masks=getattr(args, "masks", None),
+        project_to=args.project_to,
+        parcellation=args.parcellation,
+        rois_base_dir=rois_base_dir,
+    )
+
+    preview_only = bool(getattr(args, "preview_only", False))
+    print(format_mapping_preview(data, max_rows=None if preview_only else 20))
+    if preview_only:
+        if getattr(args, "edges", None):
+            ep = Path(args.edges)
+            ep.parent.mkdir(parents=True, exist_ok=True)
+            data.edges.to_csv(ep, index=False)
+        if getattr(args, "nodes", None):
+            np_path = Path(args.nodes)
+            np_path.parent.mkdir(parents=True, exist_ok=True)
+            data.nodes.to_csv(np_path, index=False)
+        return
+
+    if not args.out:
+        raise ValueError("--out is required unless --preview-only is specified")
+    out = Path(args.out)
+    if out.suffix.lower() not in (".png", ".svg"):
+        raise ValueError("figure output must end in .png or .svg")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    ax = plot_external_connectogram(data)
+    save_kwargs = {"bbox_inches": "tight"}
+    if out.suffix.lower() == ".png":
+        save_kwargs["dpi"] = int(getattr(args, "dpi", 300))
+    ax.figure.savefig(out, **save_kwargs)
+    plt.close(ax.figure)
+    edges_path = Path(args.edges) if args.edges else out.with_name(out.stem + "_edges.csv")
+    nodes_path = Path(args.nodes) if args.nodes else out.with_name(out.stem + "_nodes.csv")
+    edges_path.parent.mkdir(parents=True, exist_ok=True)
+    nodes_path.parent.mkdir(parents=True, exist_ok=True)
+    data.edges.to_csv(edges_path, index=False)
+    data.nodes.to_csv(nodes_path, index=False)
+    print(f"Selected {len(data.edges)} pairs; wrote {out} and edge/node tables.")

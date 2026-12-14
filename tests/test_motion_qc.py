@@ -165,6 +165,7 @@ def test_fd_auto_detection_over_explicit_column_and_ids():
 
     only_mean = pd.DataFrame({"subject_id": [f"s{i}" for i in range(n)], "func_mean_fd": fd2})
     assert detect_fd_column(only_mean) == "func_mean_fd"
+    assert detect_fd_column(pd.DataFrame({"mean_fd": fd2})) == "mean_fd"
     assert resolve_fd(None, pheno=pd.DataFrame({"subject_id": [f"s{i}" for i in range(n)]}), n=n)["status"] == "unavailable"
 
 
@@ -710,7 +711,7 @@ def test_design_tab_offers_the_opt_in_and_the_fd_column():
     )
     assert fd_select is not None
     assert list(fd_select.proto.options) == [
-        "auto-detect (Motion_FD / func_mean_fd)", "Motion_FD"
+        "auto-detect (Motion_FD / func_mean_fd / mean_fd)", "Motion_FD"
     ]
     assert any("Power vs Jenkinson" in c.value for c in app.caption)
 

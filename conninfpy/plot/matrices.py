@@ -16,8 +16,6 @@ except ImportError as exc:  # pragma: no cover (env-specific)
     ) from exc
 
 
-from conninfpy.results import InferenceResult, OmnibusInferenceResult
-
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from conninfpy.atlas.metadata import AtlasInfo
 
@@ -166,6 +164,8 @@ def _effect_and_pmin_from_result(
     Returns ``(effect, p_min, label)`` where ``label`` is the colorbar
     label (``"t"``, ``"β"``, or ``"F"`` for the omnibus path).
     """
+    from conninfpy.results import InferenceResult, OmnibusInferenceResult
+
     if isinstance(result, OmnibusInferenceResult):
         if result.stat_omnibus is None:
             raise ValueError(

@@ -17,10 +17,10 @@ from typing import Dict, Optional
 import numpy as np
 
 from conninfpy import AtlasInfo
-from examples._shared.paths import ROOT
+from examples._shared.paths import ROOT, results_path
 
 STUDY = ROOT / "examples" / "abide"
-DATA_FILE = STUDY / "results" / "abide_prepared.npz"
+DATA_FILE = results_path("abide", STUDY / "results") / "abide_prepared.npz"
 LEGACY_ATLAS_SOURCE = "ABIDE I — Schaefer-100 / Yeo-7 (from abide_prepared.npz)"
 CC200_ATLAS_SOURCE = "ABIDE I — CC200 / BNA-246+SUIT"
 

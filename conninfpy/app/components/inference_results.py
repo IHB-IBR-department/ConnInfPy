@@ -14,6 +14,7 @@ from conninfpy.app.utils.helpers import (
     atlas_has_networks,
     current_contrast_name,
     effect_direction_labels,
+    is_public_mode,
     result_is_stale,
     safe_filename_part,
     render_help,
@@ -1496,6 +1497,24 @@ def _render_archive_export(base_atlas, effect_mask):
         type="primary",
     )
 
+    from conninfpy.app.utils.cli_export import build_analyze_export_plan
+    from conninfpy.app.utils.cli_export_ui import render_cli_export_panel
+
+    _res_export_plan = build_analyze_export_plan(
+        run_plan,
+        dataset_info,
+        result=result,
+        project_root=PROJECT_ROOT,
+        edge_family_mask=edge_family_mask,
+        public_mode=is_public_mode(),
+    )
+    render_cli_export_panel(
+        _res_export_plan,
+        key_prefix="step3_results",
+        title="CLI & YAML Export",
+        expanded=False,
+    )
+
 
 def render_inference_results_view(base_atlas):
     """Render the results step (summaries, heatmaps, tables, exports)."""
@@ -1604,3 +1623,9 @@ def render_inference_results_view(base_atlas):
             direction_labels,
             "primary",
         )
+
+    st.divider()
+    with st.container(border=True):
+        from conninfpy.app.components.bna_annotation import render_bna_annotation_view
+
+        render_bna_annotation_view(base_atlas, embedded=True)

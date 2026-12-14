@@ -28,10 +28,14 @@ import argparse
 import gzip
 import hashlib
 import io
+from importlib.resources import files
 import json
 import re
+import shlex
 import shutil
 import sys
+import tempfile
+from urllib.parse import urlparse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -61,6 +65,47 @@ Third-Party Atlas Licences & Attribution Terms
      Nettekoven et al. (2024).
 """.strip()
 
+_SCHAEFER_MIT_NOTICE = """Copyright (c) 2016 Computational Brain Imaging Group (CBIG)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE."""
+
+
+def _license_notice(atlas: str) -> str:
+    bna, _, suit = LICENSE_NOTICE.partition("\n2. ")
+    if atlas == "bna":
+        return bna
+    if atlas == "suit":
+        return "Third-Party Atlas Licences & Attribution Terms\n\n2. " + suit
+    if atlas == "demo":
+        return (bna + "\n\n3. CC200 label image:\n"
+                "   - Source: https://preprocessed-connectomes-project.org/abide/\n"
+                "   - CC BY-NC-SA, version unspecified (project owner confirmation).\n"
+                "   - ABIDE data separately: CC BY-NC-SA, version unspecified (owner confirmation).\n"
+                "   - CC parcellation source code: GNU GPL v3 (owner confirmation),\n"
+                "     https://www.gnu.org/licenses/gpl-3.0.html; not distributed here.\n"
+                "   - The expected checksum is a local reference, not a provider checksum.\n\n"
+                "4. Bundled Schaefer-200 metadata table:\n"
+                "   - MIT; see ConnInfPy NOTICE for attribution and full terms.\n"
+                "   - Cite: Schaefer et al. (2018), doi:10.1093/cercor/bhx179.\n"
+                "   - The table is not a spatial atlas image.")
+    return LICENSE_NOTICE
+
 # Hierarchy cross-check constants (Fan et al. 2016, Table 1; Yeo 2011 networks).
 _STRUCTURE = {"Amyg": "amygdala", "Hipp": "hippocampus", "BG": "basal_ganglia", "Tha": "thalamus"}
 _YEO7 = {1: "Visual", 2: "Somatomotor", 3: "Dorsal Attention", 4: "Ventral Attention",
@@ -81,6 +126,11 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _bundled_table_sha256(path: Path) -> str:
+    """Hash the text table in its canonical LF form across checkout settings."""
+    return _sha256_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
 
 
 def _deterministic_gzip(raw: bytes) -> bytes:
@@ -105,6 +155,106 @@ def _write_atomic(dest: Path, data: bytes) -> None:
 
 def _bna_manifest() -> dict:
     return json.loads(bundled_path("brainnetome_external.json").read_text(encoding="utf-8"))
+
+
+def _demo_manifest() -> dict:
+    return json.loads(bundled_path("demo_resources.json").read_text(encoding="utf-8"))
+
+
+def _write_provenance(dest_dir: Path, atlas: str) -> None:
+    """Record provenance for the selected resources, including bundled tables."""
+    entries: Dict[str, Any] = {}
+    if atlas in ("all", "bna", "demo"):
+        bna = _bna_manifest()
+        for name, meta in bna["atlas_files"].items():
+            entries[name] = {
+                "kind": meta.get("download_method"), "version": bna.get("reference_set"),
+                "source_url": meta.get("url") or meta.get("source_page") or bna.get("source_url"),
+                "sha256": meta["sha256"], "terms": meta.get("license"),
+                "citation": "Fan et al. (2016), doi:10.1093/cercor/bhw157; BrainMap profiles: Laird et al. (2005), doi:10.1385/NI:3:1:065; Laird et al. (2011), doi:10.1186/1756-0500-4-349",
+                "checksum_origin": "Local reference hashes, not provider-published checksums",
+            }
+    if atlas in ("all", "suit"):
+        suit = json.loads(bundled_path("cerebellar_atlases_provenance.json").read_text(encoding="utf-8"))["atlas_set"]
+        for name, meta in suit["files"].items():
+            entries[name] = {"kind": "external", "version": suit.get("tag"),
+                             "source_url": meta["upstream_url"], "sha256": meta["packaged_sha256"],
+                             "terms": suit.get("license_declared_upstream"), "citation": suit.get("citation"),
+                             "terms_url": suit.get("release_url", "https://github.com/DiedrichsenLab/cerebellar_atlases"),
+                             "upstream_sha256": meta.get("upstream_sha256"),
+                             "checksum_origin": "Packaged checksum after deterministic transformation; upstream checksum is listed separately."}
+    if atlas == "demo":
+        demo = _demo_manifest()
+        for name in ("cc200_roi_atlas.nii.gz", "schaefer200_yeo7.csv"):
+            entries[name] = demo[name]
+    payload = {"schema_version": 1, "selection": atlas, "resources": entries}
+    _write_atomic(dest_dir / f"atlas_provenance_{atlas}.json", (json.dumps(payload, indent=2) + "\n").encode())
+    lines = [f"Atlas terms and attribution — {atlas}", "", _license_notice(atlas), "",
+             "The entries below describe selected resources and expected checksums; they do not prove installation.",
+             "Verify source terms and redistribution permissions for each resource before sharing.", ""]
+    for name, metadata in entries.items():
+        lines.append(name)
+        for key in ("kind", "version", "source_url", "preprocessed_source_url", "terms", "terms_url",
+                    "parcellation_source_code_terms", "citation", "sha256", "upstream_sha256", "checksum_origin"):
+            value = metadata.get(key)
+            if value is not None:
+                lines.append(f"  {key}: {value}")
+        lines.append("")
+    if atlas in ("all", "bna", "demo"):
+        notice = files("conninfpy.atlas_data").joinpath("NOTICE_BRAINNETOME.txt").read_text(encoding="utf-8")
+        lines.extend(["Brainnetome notice distributed with ConnInfPy:", notice, ""])
+    if atlas == "demo":
+        lines.extend(["Schaefer table — original CBIG MIT notice:", _SCHAEFER_MIT_NOTICE, ""])
+    _write_atomic(dest_dir / f"atlas_terms_{atlas}.txt", ("\n".join(lines) + "\n").encode("utf-8"))
+
+
+class _HTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
+                         headers: Any, newurl: str) -> Any:
+        parsed = urlparse(newurl)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError("CC200 source redirected to a non-HTTPS URL")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _fetch_cc200(url: str, temp_dir: Path) -> Path:
+    """Fetch an explicitly supplied HTTPS source into a temporary file."""
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError("CC200 source must be an HTTPS URL")
+    request = urllib.request.Request(url, headers={"User-Agent": "conninfpy/2.0"})
+    target = temp_dir / "cc200-download"
+    opener = urllib.request.build_opener(_HTTPSRedirectHandler())
+    with opener.open(request, timeout=60) as response:
+        final_url = urlparse(response.geturl())
+        if final_url.scheme != "https" or not final_url.netloc:
+            raise ValueError("CC200 source redirected to a non-HTTPS URL")
+        with target.open("wb") as stream:
+            shutil.copyfileobj(response, stream)
+    return target
+
+
+def _prepare_cc200(dest_dir: Path, *, from_dir: Optional[Path], force: bool,
+                   url: Optional[str] = None) -> Dict[str, str]:
+    name = "cc200_roi_atlas.nii.gz"
+    meta = _demo_manifest()[name]
+    target = dest_dir / name
+    if target.is_file() and not force and _sha256_file(target) == meta["sha256"]:
+        return {name: "cached"}
+    candidate = from_dir / name if from_dir else None
+    if candidate is not None and candidate.is_file():
+        if _sha256_file(candidate) != meta["sha256"]:
+            raise ValueError(f"{candidate}: SHA-256 mismatch (expected {meta['sha256']})")
+        _write_atomic(target, candidate.read_bytes())
+        return {name: "copied"}
+    if url is not None:
+        with tempfile.TemporaryDirectory(prefix="conninfpy-cc200-") as temp_dir:
+            fetched = _fetch_cc200(url, Path(temp_dir))
+            if _sha256_file(fetched) != meta["sha256"]:
+                raise ValueError(f"Downloaded CC200 file failed SHA-256 check (expected {meta['sha256']})")
+            _write_atomic(target, fetched.read_bytes())
+        return {name: "downloaded (user-supplied URL)"}
+    return {name: f"manual ({meta['source_url']})"}
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +483,8 @@ def _download_suit(dest_dir: Path, *, from_dir: Optional[Path] = None, force: bo
                 _write_atomic(target, raw)
                 status[fname] = "copied"
                 continue
+            status[fname] = f"manual ({meta['upstream_url']})"
+            continue
 
         raw = _download_bytes(meta["upstream_url"])
         if _sha256_bytes(raw) != meta["upstream_sha256"]:
@@ -369,6 +521,10 @@ def _download_bna(dest_dir: Path, *, from_dir: Optional[Path] = None, force: boo
                 status[fname] = "copied"
                 continue
 
+            if meta.get("download_method") == "direct":
+                status[fname] = f"manual ({meta['url']})"
+                continue
+
         if meta.get("download_method") == "direct":
             raw = _download_bytes(meta["url"])
             if _sha256_bytes(raw) != expected:
@@ -396,16 +552,18 @@ def _download_bna(dest_dir: Path, *, from_dir: Optional[Path] = None, force: boo
     return status
 
 
-def verify_cache(dest_dir: Path) -> int:
-    """Print verification status of all Brainnetome and SUIT cache files."""
-    bna_manifest = _bna_manifest()["atlas_files"]
-    suit_manifest = json.loads(bundled_path("cerebellar_atlases_provenance.json").read_text(encoding="utf-8"))["atlas_set"]["files"]
-
+def verify_cache(dest_dir: Path, atlas: str = "all") -> int:
+    """Verify only the selected atlas suite; the default checks both."""
+    if atlas not in ("all", "bna", "suit", "demo"):
+        raise ValueError(f"Unknown atlas suite: {atlas!r}")
     expected: Dict[str, str] = {}
-    for k, v in bna_manifest.items():
-        expected[k] = v["sha256"]
-    for k, v in suit_manifest.items():
-        expected[k] = v["packaged_sha256"]
+    if atlas in ("all", "bna", "demo"):
+        expected.update({k: v["sha256"] for k, v in _bna_manifest()["atlas_files"].items()})
+    if atlas in ("all", "suit"):
+        suit = json.loads(bundled_path("cerebellar_atlases_provenance.json").read_text(encoding="utf-8"))["atlas_set"]["files"]
+        expected.update({k: v["packaged_sha256"] for k, v in suit.items()})
+    if atlas == "demo":
+        expected["cc200_roi_atlas.nii.gz"] = _demo_manifest()["cc200_roi_atlas.nii.gz"]["sha256"]
 
     missing = 0
     mismatched = 0
@@ -420,7 +578,20 @@ def verify_cache(dest_dir: Path) -> int:
             mismatched += 1
         else:
             print(f"  [OK] {fname}")
-    print(f"Summary: {len(expected) - missing - mismatched}/{len(expected)} valid, {missing} missing, {mismatched} mismatched.")
+    total = len(expected)
+    if atlas == "demo":
+        name = "schaefer200_yeo7.csv"
+        total += 1
+        path = bundled_path(name)
+        if not path.is_file():
+            print(f"  [MISSING] bundled {name}")
+            missing += 1
+        elif _bundled_table_sha256(path) != _demo_manifest()[name]["sha256"]:
+            print(f"  [SHA256 MISMATCH] bundled {name}")
+            mismatched += 1
+        else:
+            print(f"  [OK] bundled {name}")
+    print(f"Summary: {total - missing - mismatched}/{total} valid, {missing} missing, {mismatched} mismatched.")
     return 0 if (missing == 0 and mismatched == 0) else 1
 
 
@@ -430,23 +601,32 @@ def main(argv: Optional[List[str]] = None) -> int:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--atlas", choices=("all", "suit", "bna"), default="all",
-                        help="Which atlas suite to download/prepare (default: all).")
+    parser.add_argument("--atlas", choices=("all", "suit", "bna", "demo"), default="all",
+                        help="Suite: demo (BNA, CC200, bundled Schaefer table), bna, suit, or all (BNA + SUIT; default).")
     parser.add_argument("--dest", type=Path, default=None,
                         help="Target cache directory (default: CONNINFPY_ATLAS_DIR or ~/.cache/conninfpy/atlases).")
     parser.add_argument("--from-dir", type=Path, default=None,
-                        help="Optional local folder containing pre-downloaded atlas files to verify and copy.")
+                        help="Offline import: verify/copy files from this local folder without accessing the network.")
+    parser.add_argument("--cc200-url", default=None,
+                        help="With --atlas demo, fetch CC200 from an explicitly supplied HTTPS source URL and verify SHA-256.")
     parser.add_argument("--accept-licenses", action="store_true",
-                        help="Acknowledge third-party Brainnetome (NC-SA) and SUIT (CC BY 4.0) terms.")
+                        help="Acknowledge the selected resources' terms and stated limitations.")
     parser.add_argument("--force", action="store_true", help="Re-download/re-copy even if valid cache exists.")
     parser.add_argument("--verify-only", action="store_true", help="Check existing cache files without downloading.")
     args = parser.parse_args(argv)
 
+    if args.cc200_url:
+        if args.atlas != "demo" or args.from_dir or args.verify_only:
+            parser.error("--cc200-url requires --atlas demo and cannot be combined with --from-dir or --verify-only")
+        parsed = urlparse(args.cc200_url)
+        if parsed.scheme != "https" or not parsed.netloc:
+            parser.error("--cc200-url must be an HTTPS URL")
+
     dest_dir = atlas_cache_dir(args.dest)
     if args.verify_only:
-        return verify_cache(dest_dir)
+        return verify_cache(dest_dir, args.atlas)
 
-    print(LICENSE_NOTICE)
+    print(_license_notice(args.atlas))
     print()
     if not args.accept_licenses:
         if not sys.stdin.isatty():
@@ -462,10 +642,21 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     from_dir = args.from_dir.expanduser().resolve() if args.from_dir else None
     results: Dict[str, str] = {}
-    if args.atlas in ("all", "suit"):
-        results.update(_download_suit(dest_dir, from_dir=from_dir, force=args.force))
-    if args.atlas in ("all", "bna"):
-        results.update(_download_bna(dest_dir, from_dir=from_dir, force=args.force))
+    try:
+        _write_provenance(dest_dir, args.atlas)
+        if args.atlas in ("all", "suit"):
+            results.update(_download_suit(dest_dir, from_dir=from_dir, force=args.force))
+        if args.atlas in ("all", "bna", "demo"):
+            results.update(_download_bna(dest_dir, from_dir=from_dir, force=args.force))
+        if args.atlas == "demo":
+            results.update(_prepare_cc200(dest_dir, from_dir=from_dir, force=args.force, url=args.cc200_url))
+            table = bundled_path("schaefer200_yeo7.csv")
+            if not table.is_file() or _bundled_table_sha256(table) != _demo_manifest()[table.name]["sha256"]:
+                raise ValueError(f"Bundled {table.name} missing or SHA-256 mismatch")
+            results[table.name] = "bundled (verified)"
+    except (OSError, ValueError, ImportError) as exc:
+        print(f"Atlas preparation failed: {exc}", file=sys.stderr)
+        return 1
 
     print(f"Cache directory: {dest_dir}")
     manual_items = []
@@ -475,16 +666,38 @@ def main(argv: Optional[List[str]] = None) -> int:
             manual_items.append((fname, state))
 
     if manual_items:
-        print(
-            "\nNote: Some Brainnetome files are hosted on CAS Cloud Box share pages "
-            "(https://atlas.brainnetome.org/download.html) that require manual browser download.\n"
-            f"Download them from the links above, place them in a folder (or directly in {dest_dir}), "
-            "and run:\n"
-            "  conninfpy download-atlases --atlas bna --from-dir <folder> --accept-licenses\n"
-            "The derived tables (bna246.csv, bna246_hierarchy.csv) are rebuilt automatically "
-            "once their verified inputs (the 1 mm label image and the official source tables "
-            "under sources/) are available in the cache, --from-dir, or CONNINFPY_DATA/brainnetome."
-        )
+        manifest = _bna_manifest() if args.atlas in ("all", "bna", "demo") else {"atlas_files": {}}
+        atlas_files = manifest["atlas_files"]
+        suit_files = {}
+        if args.atlas in ("all", "suit"):
+            suit_files = json.loads(bundled_path("cerebellar_atlases_provenance.json").read_text(encoding="utf-8"))["atlas_set"]["files"]
+        source_url = manifest.get("source_url", "https://atlas.brainnetome.org/download.html")
+        print("\nAtlas preparation is incomplete. Obtain the following files manually:")
+        reported = set()
+        for fname, state in manual_items:
+            meta = atlas_files.get(fname) or suit_files.get(fname)
+            if meta is None:
+                meta = _demo_manifest()[fname]
+            if meta.get("download_method") == "derived":
+                names = [name for name in meta.get("derived_from", []) if name in state]
+            else:
+                names = [fname]
+            for name in names:
+                if name in reported:
+                    continue
+                reported.add(name)
+                info = atlas_files.get(name, {})
+                if info.get("download_method") == "derived":
+                    continue  # built automatically after its own inputs are supplied
+                url = info.get("url") or info.get("source_page") or meta.get("upstream_url") or meta.get("source_url") or source_url
+                print(f"  {name}\n    Source: {url}\n    Destination: {dest_dir / name}")
+                if name in suit_files:
+                    print(f"    --from-dir accepts: {Path(meta['upstream_path']).name} or {name}")
+        print("Place the files in the destination shown above, or in one local folder, then resume:")
+        print("  conninfpy download-atlases --atlas " + args.atlas
+              + " --dest " + shlex.quote(str(dest_dir))
+              + " --from-dir <folder> --accept-licenses")
+        return 1
     return 0
 
 

@@ -11,8 +11,10 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
 
+from examples._shared.paths import results_path
+
 HERE = Path(__file__).resolve().parents[1]
-RESULTS_DIR = HERE / "results"
+RESULTS_DIR = results_path("abide", HERE / "results")
 PLOTS_DIR = RESULTS_DIR / "plots"
 
 def plot_dx_hierarchy():

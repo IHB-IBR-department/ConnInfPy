@@ -55,10 +55,12 @@ from conninfpy import analyze
 from examples.abide._shared.data import add_prepared_cli, archive_result, build_atlas, describe_selection, load_selected
 from examples.abide.age._inference_cli import add_inference_cli, describe_contract, write_metadata
 
+from examples._shared.paths import results_path
+
 HERE = Path(__file__).resolve().parents[1]
-DATA_FILE = HERE / "results" / "abide_prepared.npz"
-OUT_DIR = HERE / "results" / "age" / "sensitivity" / "eh"
-PLOTS_DIR = HERE / "results" / "plots"
+DATA_FILE = results_path("abide", HERE / "results") / "abide_prepared.npz"
+OUT_DIR = results_path("abide", HERE / "results") / "age" / "sensitivity" / "eh"
+PLOTS_DIR = results_path("abide", HERE / "results") / "plots"
 
 E_GRID = (0.20, 0.40, 0.50, 0.75, 1.00, 1.30)
 H_GRID = (1.00, 2.00, 3.00, 5.00, 7.00, 10.00)

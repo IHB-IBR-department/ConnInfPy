@@ -249,7 +249,7 @@ def test_synthetic_continuous_covariate_allows_correlation_output():
     assert {"interest", "confounds"} <= set(app.session_state.pheno_df.columns)
 
 
-@pytest.mark.parametrize("step", [2, 3, 4])
+@pytest.mark.parametrize("step", [2, 3])
 def test_empty_steps_lead_directly_to_loading_data(step):
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     app.button(key=f"nav_step_{step}").click().run()
@@ -262,16 +262,25 @@ def test_navigation_reaches_annotation_and_docs_without_narrative_controls():
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not app.exception
     keys = {button.key for button in app.button}
-    assert {f"nav_step_{step}" for step in (1, 2, 3, 4)} <= keys
+    assert {"nav_entry_visualize", "nav_entry_analyze"} <= keys
+    assert {f"nav_step_{step}" for step in (1, 2, 3)} <= keys
+    assert "nav_step_4" not in keys
     assert "nav_docs_btn" in keys
     assert not any("narrative" in (button.key or "").lower() or "llm" in button.label.lower()
                    for button in app.button)
-    app.button(key="nav_step_4").click().run()
+    app.button(key="nav_step_3").click().run()
     assert not app.exception
-    assert app.session_state.active_tab == "4. Brainnetome Annotation"
+    assert app.session_state.active_tab == "3. Inference Results"
+    app.session_state.active_tab = "4. Brainnetome Annotation"
+    app.run()
+    assert not app.exception
+    assert app.session_state.active_tab == "3. Inference Results"
     app.button(key="nav_docs_btn").click().run()
     assert not app.exception
     assert app.session_state.active_tab == "6. Workspace Documentation"
+    app.button(key="docs_back_to_analyze_btn").click().run()
+    assert not app.exception
+    assert app.session_state.active_tab == "3. Inference Results"
 
 
 def test_editing_a_draft_does_not_make_the_loaded_result_stale():
@@ -403,7 +412,9 @@ def test_completed_annotation_renders_and_survives_navigation(tmp_path, has_dete
         assert not any("No detected connections" in i.value for i in app.info)
     else:
         assert any("analysis is complete" in i.value for i in app.info)
+    assert app.session_state.active_tab == "3. Inference Results"
     app.button(key="nav_docs_btn").click().run()
-    app.button(key="nav_step_4").click().run()
+    app.button(key="nav_step_3").click().run()
     assert not app.exception
+    assert app.session_state.active_tab == "3. Inference Results"
     assert app.session_state.annotation is annotation

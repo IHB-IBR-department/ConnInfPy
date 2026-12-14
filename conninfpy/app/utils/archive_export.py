@@ -297,8 +297,11 @@ def _manifest_reference(dataset_info: Mapping[str, Any]) -> Optional[str]:
         return "datasets/abide_mini.yaml"
     if choice == "OpenClose":
         return {"OpenClose": "datasets/open_close.yaml",
+                "IHB": "datasets/open_close.yaml",
                 "China-CloseClose": "datasets/china_close_close.yaml"}.get(
             str(dataset_info.get("cohort") or ""), None)
+    if choice == "NBS-Schizophrenia":
+        return "datasets/nbs_schizophrenia.yaml"
     return None
 
 

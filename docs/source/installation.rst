@@ -21,14 +21,24 @@ After the release this becomes ``python -m pip install conninfpy``.
 From a built artifact
 ----------------------
 
-``python -m build`` produces ``dist/conninfpy-2.0-py3-none-any.whl`` and
-``dist/conninfpy-2.0.tar.gz``. Either installs with its dependencies and the
-bundled atlas data, and the checkout is no longer needed afterwards:
+``python -m build`` produces ``dist/conninfpy-2.0.0rc1-py3-none-any.whl``
+and ``dist/conninfpy-2.0.0rc1.tar.gz`` (current version ``2.0.0rc1``). Either
+installs with its dependencies and the bundled atlas data, and the checkout is
+no longer needed afterwards. Run these commands from the folder containing the
+wheel:
 
 .. code-block:: bash
 
     python -m build
-    python -m pip install dist/conninfpy-2.0-py3-none-any.whl   # or the .tar.gz
+    python -m pip install ./conninfpy-2.0.0rc1-py3-none-any.whl   # or the .tar.gz
+
+To add the Streamlit app when installing a wheel, use a quoted PEP 508 direct
+reference so ``[app]`` is not lost to shell globbing (appending ``[app]`` to a
+plain wheel filename does not select the extra):
+
+.. code-block:: bash
+
+    python -m pip install "conninfpy[app] @ file://$(pwd)/conninfpy-2.0.0rc1-py3-none-any.whl"
 
 Optional extras
 ---------------
@@ -36,7 +46,7 @@ Optional extras
 =================  ==============================================================
 Extra              Adds
 =================  ==============================================================
-``[app]``          Streamlit interface (``streamlit``, ``nilearn``, ``nibabel``, ...)
+``[app]``          Streamlit interface (``streamlit``, ``networkx``, ``nilearn``)
 ``[full]``         ``networkx``
 ``[notebooks]``    Jupyter, for the tutorials in ``examples/notebooks/``
 ``[dev]``          ``pytest``, Sphinx and the other tools used to test and build the docs
@@ -45,10 +55,34 @@ Extra              Adds
 For example ``python -m pip install -e ".[app,dev]"``. Contributor setup is
 described in ``CONTRIBUTE.md``.
 
+Data archive (optional)
+-----------------------
+
+The single data archive is ``conninfpy-demo-v2.zip``; it contains
+``visualization/START_HERE.html`` and a two-CSV connectogram example. There is
+no second archive and no nested ZIP. From the folder containing the archive,
+verify it without writing anything, then extract only that component:
+
+.. code-block:: bash
+
+    conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --verify-only
+    conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --dest ./work
+    cd work/visualization
+    conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --preview-only
+    conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --out example.png
+
+``--dataset visualization`` is for selective local verification or extraction of
+that component only; other archive components are advanced material. Bundled
+atlas metadata ships in the wheel; repository demo datasets, manifests and
+example configs require a source checkout. Third-party atlas caches are an
+optional download (``conninfpy download-atlases``) and some files require manual
+acquisition. The connectogram example needs neither participant data nor a
+statistical run.
+
 Requirements
 ------------
 
-Core: ``numpy``, ``scipy``, ``statsmodels``, ``pandas``, ``matplotlib``,
+Core: ``numpy``, ``scipy``, ``pandas``, ``matplotlib``,
 ``numba``, ``scikit-learn``, ``joblib``, ``threadpoolctl``, ``pyyaml``,
 ``nibabel>=3.2``.
 
@@ -59,7 +93,7 @@ Core: ``numpy``, ``scipy``, ``statsmodels``, ``pandas``, ``matplotlib``,
    .. code-block:: bash
 
        python -m pip install -e . --no-deps
-       python -m pip install numpy scipy statsmodels pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2"
+       python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2"
 
    Which code runs instead depends on the method and scoring path: exact TFNBS
    (``n=None``) executes its pure-Python graph and block sweeps, exact

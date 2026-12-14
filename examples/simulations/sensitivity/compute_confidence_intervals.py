@@ -18,7 +18,7 @@ import sys as _sys
 if __package__ in (None, ""):
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[3]))
 
-from examples._shared.paths import ROOT, config_path
+from examples._shared.paths import ROOT, config_path, results_path
 
 import argparse
 from pathlib import Path
@@ -83,12 +83,12 @@ def main():
     parser = argparse.ArgumentParser(description="Compute CIs for power analysis results")
     parser.add_argument(
         "--results-dir", type=Path,
-        default=(ROOT / "examples/simulations/results/power_analysis_1000_30"),
+        default=(results_path("simulations", ROOT / "examples/simulations/results") / "power_analysis_1000_30"),
         help="Directory containing per_scenario/ CSVs",
     )
     parser.add_argument(
         "--output-dir", type=Path,
-        default=(ROOT / "examples/simulations/results/confidence_intervals"),
+        default=(results_path("simulations", ROOT / "examples/simulations/results") / "confidence_intervals"),
         help="Output directory for CI tables",
     )
     args = parser.parse_args()

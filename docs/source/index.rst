@@ -20,6 +20,7 @@ This description adds no test and leaves the inference unchanged.
    :caption: Contents:
 
    installation
+   visualization
    usage
    architecture
    approach

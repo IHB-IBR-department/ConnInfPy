@@ -76,7 +76,7 @@ __all__ = [
 ]
 
 SCHEMA_VERSION = 1
-FD_COLUMN_CANDIDATES = ("Motion_FD", "func_mean_fd")
+FD_COLUMN_CANDIDATES = ("Motion_FD", "func_mean_fd", "mean_fd")
 FD_UNITS = "mm"
 MIN_COMPLETE_PAIRS = 3
 MIN_RESIDUAL_DF = 2
