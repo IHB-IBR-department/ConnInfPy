@@ -117,7 +117,7 @@ notebooks = [
 include = ["conninfpy*"]
 
 [tool.setuptools.package-data]
-conninfpy = ["atlas_data/*.csv", "atlas_data/*.txt", "atlas_data/*.json", "app/assets/*.png"]
+conninfpy = ["atlas_data/*.csv", "atlas_data/*.txt", "atlas_data/*.json", "app/assets/*.png", "app/assets/study_examples/*.zip"]
 
 [tool.setuptools.dynamic]
 version = {attr = "conninfpy._version.__version__"}

@@ -1,4 +1,4 @@
-"""AppTest coverage for the examples / own-data split, the NBS example and the BNA-246 prepare section."""
+"""AppTest coverage for dataset categories, manifest import, and atlas preparation."""
 
 from pathlib import Path
 
@@ -7,18 +7,20 @@ from streamlit.testing.v1 import AppTest
 APP = str(Path(__file__).resolve().parents[1] / "conninfpy" / "app" / "streamlit_app.py")
 
 
-def test_data_tab_two_top_level_sections():
+def test_data_tab_three_top_level_sections_and_manifest_shortcut():
     app = AppTest.from_file(APP, default_timeout=120).run()
     assert not app.exception
     section = next(r for r in app.radio if r.label == "What would you like to do?")
-    assert section.options == ["Explore examples", "Use my own data"]
+    assert section.options == ["Try an example", "ConnInfPy data", "Your data"]
     mode = next(r for r in app.radio if r.label == "Select Ingestion Method")
     assert "Generate Synthetic Dataset" in mode.options
-    assert "Example manifests (datasets/)" in mode.options
-    assert "Dataset Manifest (data.yaml)" not in mode.options
-    section.set_value("Use my own data").run()
+    assert "Built-in data" in mode.options
+    assert "Example manifests (datasets/)" not in mode.options
+    section.set_value("ConnInfPy data").run()
     assert not app.exception
-    # Own data renders the manifest path input directly, without a method radio.
+    assert any(s.label == "Select Example Manifest (.yaml)" for s in app.selectbox)
+    app.button(key="data_existing_manifest_shortcut").click().run()
+    assert not app.exception
     assert not any(r.label == "Select Ingestion Method" for r in app.radio)
     path_input = next(t for t in app.text_input if t.label == "Path to your manifest.yaml")
     assert path_input.value == ""
@@ -28,7 +30,7 @@ def test_data_tab_two_top_level_sections():
 def test_own_data_manifest_path_loads():
     app = AppTest.from_file(APP, default_timeout=300).run()
     assert not app.exception
-    next(r for r in app.radio if r.label == "What would you like to do?").set_value("Use my own data").run()
+    next(r for r in app.radio if r.label == "What would you like to do?").set_value("Your data").run()
     next(t for t in app.text_input if t.label == "Path to your manifest.yaml").set_value("datasets/nbs_schizophrenia.yaml").run()
     assert not app.exception
     assert not app.error
@@ -40,7 +42,7 @@ def test_own_data_manifest_path_loads():
 
 def test_example_manifest_option_loads():
     app = AppTest.from_file(APP, default_timeout=300).run()
-    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Example manifests (datasets/)").run()
+    next(r for r in app.radio if r.label == "What would you like to do?").set_value("ConnInfPy data").run()
     assert not app.exception
     picker = next(s for s in app.selectbox if s.label == "Select Example Manifest (.yaml)")
     assert "datasets/nbs_schizophrenia.yaml" in picker.options
@@ -53,13 +55,11 @@ def test_example_manifest_option_loads():
 def test_restored_own_data_mode_selects_own_data_section():
     """A stored own-data ingestion method (e.g. a restored workspace) keeps its section."""
     app = AppTest.from_file(APP, default_timeout=120)
-    # Simulate a restored older workspace: the ingestion method is stored, the
-    # section radio (newer than the archive) is not.
     app.session_state["data:select_ingestion_method"] = "Dataset Manifest (data.yaml)"
     app.run()
     assert not app.exception
     section = next(r for r in app.radio if r.label == "What would you like to do?")
-    assert section.value == "Use my own data"
+    assert section.value == "Your data"
     assert any(t.label == "Path to your manifest.yaml" for t in app.text_input)
 
 

@@ -16,7 +16,7 @@ import pytest
 from conninfpy.app.utils import workspace_io
 from conninfpy.app.utils.archive_export import build_analysis_archive
 from conninfpy.app.utils.helpers import result_is_stale
-from conninfpy.app.utils.workspace import ANNOTATION_TAB, RESULTS_TAB
+from conninfpy.app.utils.workspace import RESULTS_TAB
 from conninfpy.app.utils.workspace_io import (
     WORKSPACE_ARRAYS_PATH,
     WORKSPACE_MANIFEST_PATH,
@@ -465,7 +465,7 @@ def test_full_workspace_roundtrip_and_secret_hygiene(tmp_path: Path):
     assert list(np.asarray(restored["dataset_atlas"].label_ids)) == [10, 20, 30, 40]
 
     # UI state & widget guards restored cleanly
-    assert restored["active_tab"] == "3. Inference Results"
+    assert restored["active_tab"] == RESULTS_TAB
     assert restored["results:select_result_view_mode"] == "Side-by-Side Comparison"
     assert restored["results:grid_idx:primary"] == 1
     assert restored["_workspace_widget_keys"]["results:alpha"] == "results"

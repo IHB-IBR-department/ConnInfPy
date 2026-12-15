@@ -657,7 +657,7 @@ def test_results_tab_renders_the_saved_sidecar():
                                   "loaded_settings_hash": "fixture data",
                                   "active_atlas_signature": "fixture atlas",
                                   "question_type": "Group Difference"}
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     app.run()
     assert not app.exception
     markdown = "\n".join(m.value for m in app.markdown)
@@ -696,7 +696,7 @@ def test_design_tab_offers_the_opt_in_and_the_fd_column():
     app.session_state.loaded_reference_atlas = atlas
     app.session_state.loaded_atlas_signature = "fixture"
     app.session_state.loaded_settings_hash = "fixture"
-    app.session_state.active_tab = "2. Design & Inference"
+    app.session_state.active_tab = "3. Analysis"
     app.run()
     assert not app.exception
     opt_in = next(
@@ -968,7 +968,7 @@ def test_gui_preview_is_available_before_the_run_command():
     app.session_state.loaded_reference_atlas = atlas
     app.session_state.loaded_atlas_signature = "fixture"
     app.session_state.loaded_settings_hash = "fixture"
-    app.session_state.active_tab = "2. Design & Inference"
+    app.session_state.active_tab = "3. Analysis"
     app.run()
     assert not app.exception
     assert app.session_state.get("motion_qc_preview") is None
@@ -1015,7 +1015,7 @@ def test_results_tab_shows_nothing_when_the_diagnostic_was_not_opted_in():
                                   "loaded_settings_hash": "fixture data",
                                   "active_atlas_signature": "fixture atlas",
                                   "question_type": "Group Difference"}
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     app.run()
     assert not app.exception
     markdown = "\n".join(m.value for m in app.markdown)

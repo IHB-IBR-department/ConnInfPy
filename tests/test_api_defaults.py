@@ -43,7 +43,7 @@ def _design_page():
     )
     app.session_state.loaded_atlas_signature = "fixture atlas"
     app.session_state.loaded_settings_hash = "fixture data"
-    app.session_state.active_tab = "2. Design & Inference"
+    app.session_state.active_tab = "3. Analysis"
     return app.run()
 
 

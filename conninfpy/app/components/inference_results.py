@@ -1563,18 +1563,26 @@ def render_inference_results_view(base_atlas):
 
     is_stale = result_is_stale()
 
-    if is_stale:
-        st.warning("⚠️ **Stale Results Detected:** The dataset configuration, parcellation, or preprocessing settings have changed in Tab 1 since these inference results were generated. Please re-run the inference in Tab 2 to obtain up-to-date results.")
-
     if not require_analysis_step(key="results"):
         return
 
     from conninfpy.app.utils.workspace import render_restored_workspace_notice
     render_restored_workspace_notice()
 
+    if is_stale:
+        st.warning(
+            "These results belong to a different loaded dataset or atlas and are not current. "
+            "Return to Data to validate the intended input, then Design and Analysis to run it. "
+            "Result details, exports, and Visualize handoff are hidden until then."
+        )
+        return
+
+    st.caption(
+        "Showing the completed run's original settings. Later design drafts do not change "
+        "this result, its exports, or its Visualize handoff."
+    )
     _render_archive_export(base_atlas, st.session_state.get("_synthetic_effect_mask"))
-    if not result_is_stale():
-        _render_visualize_handoff(base_atlas)
+    _render_visualize_handoff(base_atlas)
 
     companion_res_wrapper = st.session_state.get("companion_inference_result")
     primary_method = st.session_state.run_plan.get("method", "Primary").upper()

@@ -1100,7 +1100,7 @@ class TestAppPaths:
             {"subject_id": [f"s{i}" for i in range(6)],
              "group": [0, 0, 0, 1, 1, 1]})
         app.run()
-        app.session_state.active_tab = "2. Design & Inference"
+        app.session_state.active_tab = "3. Analysis"
         app.run()
         button = app.button(key="apply_fisher_z_btn")
         assert not app.exception
@@ -1135,7 +1135,7 @@ class TestAppPaths:
         app.session_state.pheno_df = pd.DataFrame(
             {"subject_id": [f"s{i}" for i in range(6)], "group": [0] * 3 + [1] * 3})
         app.run()
-        app.session_state.active_tab = "2. Design & Inference"
+        app.session_state.active_tab = "3. Analysis"
         app.run()
         app.button(key="apply_fisher_z_btn").click().run()
         assert not app.exception

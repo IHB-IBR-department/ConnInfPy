@@ -229,7 +229,7 @@ def clear_downstream_results():
         st.session_state[key] = None
 
     # Task objects retain their result payload after completion. Leaving one in
-    # session state lets Tab 2 republish an old result after a dataset reload.
+    # session state lets Analysis republish an old result after a dataset reload.
     # A still-running thread cannot be safely killed, but removing its task
     # handle prevents its stale payload from being promoted into this session.
     for task_key in ("inference_task",):
@@ -564,7 +564,7 @@ Data: NBS v1.2 example, GNU GPL v3 or later; see `datasets/demo/NBS_schizophreni
 - Relative paths are resolved from the manifest's own folder. Use `BUILTIN:<file>` for packaged atlas assets, for example `BUILTIN:bna246.csv`.
 - For ready connectivity matrices, choose the matching loader and include atlas metadata whenever ROI labels, networks, coordinates, or brain plots are needed.
 - **Prepared Zerssen example:** use `loader: CustomPreparedZerssenLoader`; under `paths`, provide `prepared_npz`, `set84_bnt_ids`, and `atlas_metadata: BUILTIN:bna246.csv`. Set `params.matrix_key` to select the analysis array. `connectivity_pearson_z`, `connectivity_tangent`, and `connectivity_tangent_hc_ref` use the full 246-ROI BNA atlas; `set84m_pearson_z` and `set84w_pearson_z` use the ordered 84-ROI BNA subset defined by BNT IDs. Set `data_kind: fisher_z` for the Pearson-z arrays and `data_kind: correlation` for tangent arrays. Update `checks.expected_rois` to match the selected 84- or 246-ROI matrix.
-- The dataset-provided atlas takes precedence after loading. The sidebar atlas is then only a reference for datasets without their own metadata.
+- The Data step selects the atlas for the next load. Dataset-provided metadata takes precedence; bundled or custom metadata is an explicit alternative, and **No atlas metadata** prevents an unrelated default or earlier atlas from being inherited.
 - See `examples/fmriprep_nilearn/manifest_template.yaml` (or `datasets/abide_mini.yaml`) for a working template; replace its paths with your own.
 """,
     "source_type": """

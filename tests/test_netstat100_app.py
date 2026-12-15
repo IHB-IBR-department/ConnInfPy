@@ -37,12 +37,14 @@ def test_two_primary_entries_and_visualize_sidebar_isolation(monkeypatch):
 
     keys = {btn.key for btn in app.button}
     assert {"nav_entry_visualize", "nav_entry_analyze"} <= keys
-    assert {"nav_step_1", "nav_step_2", "nav_step_3", "nav_docs_btn"} <= keys
-    assert "nav_step_4" not in keys
+    assert {"nav_step_1", "nav_step_2", "nav_step_3", "nav_step_4", "nav_docs_btn"} <= keys
+    assert "nav_step_5" not in keys
 
-    # Verify Analyze sidebar Advanced controls exist in Analyze mode
-    assert any("Atlas metadata" in md.value for md in app.sidebar.markdown)
-    assert "atlas_mode" in [r.key for r in app.sidebar.radio]
+    # Analyze atlas controls are in Data; Help is in the main header.
+    assert "atlas_mode" in [r.key for r in app.radio]
+    assert "atlas_mode" not in [r.key for r in app.sidebar.radio]
+    assert "nav_docs_btn" in [b.key for b in app.button]
+    assert "nav_docs_btn" not in [b.key for b in app.sidebar.button]
 
     # Starting directly in Visualize must NOT call Analyze atlas/context loaders
     atlas_calls = []
@@ -64,7 +66,7 @@ def test_two_primary_entries_and_visualize_sidebar_isolation(monkeypatch):
         assert prepare_calls == []
         assert context_calls == []
 
-    # Interactive click from Analyze -> Visualize omits Analyze sidebar & step buttons
+    # Interactive click from Analyze -> Visualize omits Analyze controls & step buttons
     app.button(key="nav_entry_visualize").click().run()
     assert not app.exception
     assert app.session_state.entry_mode == "Visualize"
@@ -78,9 +80,7 @@ def test_two_primary_entries_and_visualize_sidebar_isolation(monkeypatch):
     assert "atlas_mode" not in sidebar_radio_keys
     assert not any("Atlas metadata" in md.value for md in app.sidebar.markdown)
     assert not any("Save & restore workspace" in exp.label for exp in app.sidebar.expander)
-    # Visualize renders the external connectogram component (an expander), not an
-    # analysis subheader or the Analyze sidebar.
-    assert any("Connectogram from an external matrix" in e.label for e in app.expander)
+    assert any("1 · Matrix" in md.value for md in app.markdown)
     assert not app.subheader
 
 
@@ -93,9 +93,9 @@ def test_mode_switching_preserves_widget_and_upload_state_without_autorun(monkey
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not app.exception
 
-    # Customize Analyze sidebar & load ABIDE-mini -> go to Step 2 and tweak settings
-    app.sidebar.radio(key="atlas_mode").set_value("No atlas metadata").run()
+    # Select unlabeled metadata in Data, load ABIDE-mini, then go to Step 2.
     next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+    app.radio(key="atlas_mode").set_value("No atlas metadata").run()
     next(b for b in app.button if b.label == "Load, Preprocess & Validate Data").click().run()
     assert not app.exception
     assert app.session_state.connectivity_data is not None
@@ -112,17 +112,18 @@ def test_mode_switching_preserves_widget_and_upload_state_without_autorun(monkey
     # Switch to Visualize and set Visualize options + multi-file upload state
     app.button(key="nav_entry_visualize").click().run()
     assert not app.exception
-    app.radio(key="external_matrix_mode").set_value("Binary 0/1 adjacency matrix").run()
-    app.radio(key="external_mode").set_value("Binary NIfTI masks").run()
-
     p_upload = BytesIO(b"0,0.01\n0.01,0\n")
     p_upload.name = "ext_p.csv"
     mask_upload = BytesIO(b"mask_bytes")
     mask_upload.name = "roi_01.nii.gz"
-    # Keys match the real Visualize uploaders (single matrix + multi-file masks).
+    app.session_state["_visualize_uploads"] = {"vz_matrix": p_upload}
+    app.run()
+    assert not app.exception
+    app.radio(key="vz_interpretation").set_value("Binary adjacency (0/1)")
+    app.selectbox(key="vz_source").set_value("Binary NIfTI masks").run()
     app.session_state["_visualize_uploads"] = {
-        "external_p": p_upload,
-        "external_masks": [mask_upload],
+        "vz_matrix": p_upload,
+        "vz_masks": [mask_upload],
     }
     app.run()
     assert not app.exception
@@ -132,7 +133,7 @@ def test_mode_switching_preserves_widget_and_upload_state_without_autorun(monkey
     assert not app.exception
     assert app.session_state.entry_mode == "Analyze"
     assert app.session_state.active_tab == DESIGN_TAB
-    assert app.sidebar.radio(key="atlas_mode").value == "No atlas metadata"
+    assert app.session_state.atlas_mode == "No atlas metadata"
     assert app.radio(key="design:hypothesis_direction").value == one_sided
     assert app.session_state.connectivity_data is not None
     assert app.session_state.inference_result is None
@@ -140,12 +141,12 @@ def test_mode_switching_preserves_widget_and_upload_state_without_autorun(monkey
     # Switch back to Visualize -> Verify Visualize options and single + multi-file uploads survived!
     app.button(key="nav_entry_visualize").click().run()
     assert not app.exception
-    assert app.radio(key="external_matrix_mode").value == "Binary 0/1 adjacency matrix"
-    assert app.radio(key="external_mode").value == "Binary NIfTI masks"
+    assert app.radio(key="vz_interpretation").value == "Binary adjacency (0/1)"
+    assert app.selectbox(key="vz_source").value == "Binary NIfTI masks"
     retained = app.session_state["_visualize_uploads"]
-    assert retained["external_p"].name == "ext_p.csv"
-    assert len(retained["external_masks"]) == 1
-    assert retained["external_masks"][0].name == "roi_01.nii.gz"
+    assert retained["vz_matrix"].name == "ext_p.csv"
+    assert len(retained["vz_masks"]) == 1
+    assert retained["vz_masks"][0].name == "roi_01.nii.gz"
     assert any("Retained upload" in c.value for c in app.caption)
 
 

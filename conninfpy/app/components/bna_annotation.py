@@ -73,7 +73,7 @@ def render_bna_annotation_view(base_atlas, *, embedded: bool = False):
         render_help("bna_annotation")
 
     if result_is_stale():
-        st.error("The dataset configuration has changed. Re-run inference in Step 2 before annotating.")
+        st.error("The loaded dataset or atlas has changed. Re-run inference in Analysis before annotating.")
         return
     if not require_analysis_step(key="annotation"):
         return

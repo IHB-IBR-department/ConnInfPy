@@ -1,8 +1,8 @@
 """Accurate CLI command and replayable YAML export helpers for the Streamlit app.
 
 Builds honest ``conninfpy compare`` and ``conninfpy run analysis.yaml``
-exports from either live Step 2 (``2. Question & run``) design settings or a
-finished run's ``run_plan``. Never fabricates runnable commands for in-memory
+exports from either the current Design draft or a finished run's ``run_plan``.
+Never fabricates runnable commands for in-memory
 uploads, synthetic datasets, missing disk paths, or unsupported flag
 combinations.
 """
@@ -72,7 +72,7 @@ _COMPARE_METHOD_DEFAULTS: dict[str, dict[str, Any]] = {
 
 @dataclass(frozen=True)
 class AnalyzeExportPlan:
-    """Structured export summary for Step 2 (preview) and Step 3 (results)."""
+    """Structured export summary for a Design draft or completed Results run."""
 
     yaml_status: str
     yaml_command: Optional[str]
@@ -126,7 +126,7 @@ def build_draft_run_plan(
     fisher_history: Optional[Sequence[Mapping[str, Any]]] = None,
     design_facts: Optional[Mapping[str, Any]] = None,
 ) -> dict[str, Any]:
-    """Assemble a ``run_plan`` dictionary from Step 2 live widget selections."""
+    """Assemble a ``run_plan`` dictionary from the live Design draft."""
     input_kind = {"correlation": "r", "fisher_z": "z"}.get(str(data_kind or ""))
     clean_op_kwargs = {
         k: (v.tolist() if hasattr(v, "tolist") else v)
@@ -470,7 +470,7 @@ def build_analyze_export_plan(
     public_mode: bool = False,
     out_dir: str = "results_cli",
 ) -> AnalyzeExportPlan:
-    """Build exact CLI and ``analysis.yaml`` export artifacts for Step 2/3."""
+    """Build exact CLI and ``analysis.yaml`` artifacts for a draft or completed run."""
     root = Path(project_root) if project_root is not None else PROJECT_ROOT
     has_edge_mask = isinstance(run_plan.get("edge_mask"), Mapping)
     replay = build_replay_config(

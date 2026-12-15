@@ -51,6 +51,14 @@ class FolderInspectionResult:
     checklist: list[ChecklistItem] = field(default_factory=list)
     manifest_yaml: Optional[str] = None
     manifest_dict: Optional[dict[str, Any]] = None
+    source_root: Optional[str] = None
+    file_records: list[dict[str, Any]] = field(default_factory=list)
+    pheno_records: list[dict[str, Any]] = field(default_factory=list)
+    conditions: list[str] = field(default_factory=list)
+    unmatched_pheno_ids: list[str] = field(default_factory=list)
+    required_confirmations: list[str] = field(default_factory=list)
+    atlas_evidence: list[str] = field(default_factory=list)
+    transient: bool = False
 
 
 def _auto_detect_pheno(data_dir: Path, explicit_pheno: Optional[str]) -> tuple[Optional[Path], bool, Optional[str]]:

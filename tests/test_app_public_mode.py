@@ -49,11 +49,11 @@ def test_public_ui_hides_paths_and_manifest(monkeypatch):
     assert 'Dataset Manifest (data.yaml)' not in mode.options
     assert 'Example manifests (datasets/)' not in mode.options
     assert 'Upload data' not in mode.options
-    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Your data').run()
     # Own data renders the upload flow directly, without a method radio.
     assert not any(x.label == 'Select Ingestion Method' for x in app.radio)
     assert len(app.get('file_uploader')) >= 1
-    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Explore examples').run()
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Try an example').run()
     mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
     mode.set_value('Built-in data').run()
     assert not app.exception
@@ -66,7 +66,7 @@ def test_public_ui_hides_paths_and_manifest(monkeypatch):
     assert not app.exception
     assert not any(x.label == 'Custom atlas source' for x in app.radio)
     assert not any('path' in x.label.lower() for x in app.text_input)
-    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Your data').run()
     assert not app.exception
     assert len(app.get('file_uploader')) >= 1
 
@@ -106,7 +106,7 @@ def test_public_upload_loads(monkeypatch):
                         lambda label, *, key, **kw: fake if key == 'data:upload_numpy' else (None if key == 'data:upload_pheno' else original(label, key=key, **kw)))
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Your data').run()
     assert not app.exception
     app.button(key='load_dataset_btn').click().run()
     assert not app.exception
@@ -205,7 +205,7 @@ def test_public_mode_suppresses_st_exception_on_load_error(monkeypatch):
     monkeypatch.setattr(data_ingestion._UploadedNumpyLoader, 'load', _flaky_load)
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Use my own data').run()
+    next(x for x in app.radio if x.label == 'What would you like to do?').set_value('Your data').run()
     app.button(key='load_dataset_btn').click().run()
     assert len(app.error) >= 1
     assert str(helpers.PROJECT_ROOT) not in app.error[0].value
@@ -245,7 +245,7 @@ def test_bna_selection_without_cache_shows_download_hint(monkeypatch, tmp_path):
     assert 'BNA-246' in sb.options
     sb.set_value('BNA-246').run()
     assert not app.exception
-    assert any('conninfpy download-atlases' in e.value for e in app.sidebar.error)
+    assert any('conninfpy download-atlases' in e.value for e in app.error)
 
 
 def test_public_mode_failure_never_renders_traceback(monkeypatch):

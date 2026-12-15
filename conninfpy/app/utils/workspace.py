@@ -9,11 +9,12 @@ import streamlit as st
 
 
 DATA_TAB = "1. Data Ingestion & Preprocessing"
-DESIGN_TAB = "2. Design & Inference"
-RESULTS_TAB = "3. Inference Results"
+DESIGN_TAB = "2. Design"
+ANALYSIS_TAB = "3. Analysis"
+RESULTS_TAB = "4. Results"
 ANNOTATION_TAB = "4. Brainnetome Annotation"
 DOCS_TAB = "6. Workspace Documentation"
-ANALYZE_TABS = [DATA_TAB, DESIGN_TAB, RESULTS_TAB]
+ANALYZE_TABS = [DATA_TAB, DESIGN_TAB, ANALYSIS_TAB, RESULTS_TAB]
 
 
 @st.cache_data(show_spinner=False)
@@ -212,14 +213,13 @@ def render_analysis_context():
 
 
 def render_progress(tabs):
-    """Render the guided 3-step Analyze progress bar (`1. Data`, `2. Question & run`, `3. Results`)."""
+    """Render the guided four-step Analyze progress bar."""
     state = st.session_state
     task = state.get("inference_task")
     task_status = getattr(task, "status", "") if task is not None else ""
     running = task_status == "running"
-    # NETSTAT-27: a cancelled or invalidated job is neither running nor
-    # completed — it left no result behind.
     cancelled = task_status in ("cancelled", "invalidated")
+    failed = task_status == "failed"
     loaded = state.get("connectivity_data") is not None
     complete = state.get("inference_result") is not None
     edges = state.get("edges_df")
@@ -230,17 +230,18 @@ def render_progress(tabs):
         if complete
         else "Needs analysis"
     )
+    analysis_status = (
+        "Running" if running
+        else "Completed" if complete
+        else "Cancelled (no result)" if cancelled
+        else "Failed" if failed
+        else "Ready to run" if loaded
+        else "Needs data"
+    )
     step_meta = [
         ("Data", "Loaded" if loaded else ("Results-only (no data)" if complete else "No data"), loaded),
-        (
-            "Question & run",
-            "Running" if running else (
-                "Cancelled (no result)"
-                if cancelled and not complete
-                else "Completed" if complete else "Ready" if loaded else "Needs data"
-            ),
-            complete,
-        ),
+        ("Design", "Completed run settings preserved" if complete else "Ready" if loaded else "Needs data", complete),
+        ("Analysis", analysis_status, complete),
         ("Results", results_status, complete),
     ]
     n_steps = min(len(tabs), len(step_meta))
@@ -249,7 +250,7 @@ def render_progress(tabs):
         selector = f".st-key-workspace_navigation .st-key-nav_step_{index} button"
         if done:
             styles.append(f"{selector} {{ background: #edf8f0; border-color: #8dc5a0; color: #166534; }}")
-        elif running and index == 2:
+        elif running and index == 3:
             styles.append(f"{selector} {{ background: #fff6dd; border-color: #d5b65a; color: #795800; }}")
         if state.active_tab == tab:
             styles.append(f"{selector} {{ border-color: #376fa6; box-shadow: inset 0 0 0 1px #376fa6; font-weight: 650; }}")

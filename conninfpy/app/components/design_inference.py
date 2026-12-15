@@ -1821,13 +1821,18 @@ def _render_failed_inference(task) -> None:
         st.text_area("Error Traceback", value=task.error or "Unknown error", height=150, key=persistent_key('design:error_traceback', scope='design'))
 
 
-def render_design_inference_view(base_atlas, tabs_list):
-    """Render the design & inference step (model spec, run, live status)."""
+def render_design_inference_view(base_atlas, tabs_list, *, analysis_only=False):
+    """Render design controls, or the analysis run and its live status."""
     col_t, col_h = st.columns([0.8, 0.2])
     with col_t:
-        st.markdown("### Design & Inference")
+        st.markdown("### Analysis" if analysis_only else "### Design")
     with col_h:
         render_help("analysis_setup")
+    if analysis_only:
+        st.caption(
+            "Run the current design draft. Existing completed results keep their original "
+            "run settings until you explicitly start a new run."
+        )
     
     if st.session_state.connectivity_data is None or st.session_state.pheno_df is None:
         if st.session_state.get("inference_result") is not None:
@@ -1836,15 +1841,22 @@ def render_design_inference_view(base_atlas, tabs_list):
             render_restored_workspace_notice()
             st.info(
                 "This restored workspace contains finished results without subject-level data. "
-                "Load the dataset in Tab 1 to configure or re-run inference."
+                "Load the dataset in the Data step to configure or re-run inference."
             )
         else:
             st.info("Load a dataset to configure your analysis.")
         go_to_step("Load data", DATA_TAB, key="design_load_data")
     else:
-        with st.container(key="design_actions"):
+        with st.container(key="analysis_actions" if analysis_only else "design_actions"):
             run_action, results_action = st.columns(2)
             status_area = st.container()
+        if not analysis_only:
+            if run_action.button("← Back to Data", key="design_back_data", width="stretch"):
+                st.session_state.next_tab = tabs_list[0]
+                st.rerun()
+            if results_action.button("Continue to Analysis →", key="design_continue_analysis", width="stretch"):
+                st.session_state.next_tab = tabs_list[2]
+                st.rerun()
         # 1. Advisory Classifier Heuristic
         recomm = "Group Difference"
         pheno_df = st.session_state.pheno_df
@@ -1872,7 +1884,8 @@ def render_design_inference_view(base_atlas, tabs_list):
                     recomm = "Continuous Predictor"
                     
         # 2. Reorganized Layout (55% Left, 45% Right)
-        col_left, col_right = st.columns([0.55, 0.45])
+        design_surface = st.expander("Review or edit the design draft", expanded=False) if analysis_only else st
+        col_left, col_right = design_surface.columns([0.55, 0.45])
         
         # Define bindings and settings variables in outer scope
         subject_col = None
@@ -3230,7 +3243,15 @@ def render_design_inference_view(base_atlas, tabs_list):
                 )
 
                 # Check status and draw corresponding elements
-                if task.status == "idle":
+                if not analysis_only:
+                    if task.status == "running":
+                        status_area.info("Inference is running. Open Analysis to monitor or cancel it.")
+                    if st.session_state.inference_result is not None:
+                        status_area.info(
+                            "Completed results are preserved with their original run settings. "
+                            "Editing this draft does not change their exports or Visualize handoff."
+                        )
+                elif task.status == "idle":
                     if not run_enabled:
                         status_area.warning("Review the highlighted design or atlas settings below before running inference.")
                     if run_action.button(btn_label, type="primary", disabled=not run_enabled, key="run_inference_btn", width="stretch"):
@@ -3552,7 +3573,7 @@ def render_design_inference_view(base_atlas, tabs_list):
                         st.session_state.companion_method = (task.run_plan or {}).get("companion_method")
                         st.session_state.run_plan = task.run_plan
                         st.success("🎉 Connectivity inference completed successfully!")
-                        st.session_state.next_tab = tabs_list[2] # Redirect to Inference Results
+                        st.session_state.next_tab = tabs_list[3]
                         st.rerun()
                 elif task.status == "failed":
                     _render_failed_inference(task)
@@ -3560,15 +3581,15 @@ def render_design_inference_view(base_atlas, tabs_list):
                         task.status = "idle"
                         st.rerun()
 
-                if st.session_state.inference_result is not None and task.status != "running":
+                if analysis_only and st.session_state.inference_result is not None and task.status != "running":
                     st.html("""<style>
-                    .st-key-design_actions .st-key-design_continue_results button {
+                    .st-key-analysis_actions .st-key-design_continue_results button {
                         background: #167345; color: white; border: 1px solid #167345;
                     }
-                    .st-key-design_actions .st-key-design_continue_results button:hover {
+                    .st-key-analysis_actions .st-key-design_continue_results button:hover {
                         background: #105a35; color: white; border-color: #105a35;
                     }
                     </style>""")
                     if results_action.button("Continue to Results →", key="design_continue_results", width="stretch"):
-                        st.session_state.next_tab = tabs_list[2]
+                        st.session_state.next_tab = tabs_list[3]
                         st.rerun()

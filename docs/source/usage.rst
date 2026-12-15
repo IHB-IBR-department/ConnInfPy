@@ -846,8 +846,8 @@ checked, so an extracted archive replays from any directory.
 Saving and restoring workspaces
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The application sidebar (*Save & restore workspace*) and the results export
-both write a versioned, pickle-free ``workspace/`` layer
+The main-header *Workspace* menu and the results export both write a
+versioned, pickle-free ``workspace/`` layer
 (``workspace/manifest.json`` + ``workspace/state.json`` + ``workspace/arrays/arrays.npz``
 loaded strictly with ``allow_pickle=False``). ``workspace/manifest.json`` declares
 ``kind`` and ``workspace_schema_version``; the current schema is version 2, and
@@ -874,18 +874,19 @@ four explicit sections plus optional subject data:
   the subject-level connectivity matrices and phenotype table, only when
   **Include subject data** is on (default off).
 
-- Restoring a results-only workspace opens *Inference Results* and *Brainnetome
-  Annotation* immediately, without re-running inference, preprocessing, ComBat,
-  SC, or Louvain, and states clearly that subject-level connectivity matrices
-  are not loaded and must be re-imported in Tab 1 to run a new analysis.
+- Restoring a results-only workspace opens *Results*, including Brainnetome
+  annotation, without re-running inference, preprocessing, ComBat, SC, or
+  Louvain. It states clearly that subject-level connectivity matrices are not
+  loaded and must be re-imported in the Data step to run a new analysis.
 - Source freshness is verified honestly against load-time SHA-256 hashes
   (``verified``, ``stale``, ``missing``, ``unknown``, or ``synthetic``). Legacy
   or unhashed sources stay ``unknown`` rather than claiming freshness. A source
   reference recorded as something other than a JSON object is reported
   explicitly as malformed (per file, counted, and it degrades the overall status
   to ``unknown``) instead of being skipped silently.
-- Saving a workspace from the sidebar (*Save workspace (.zip)*) always produces
-  a pickle-free archive, including when a full finished result is present: it
+- Saving a workspace from the main-header *Workspace* menu (*Save workspace
+  (.zip)*) always produces a pickle-free archive, including when a full finished
+  result is present: it
   carries the ``workspace/`` layer and the standard analysis files, omitting
   the separate ``result_bundle.zip`` member. Root ``manifest.json`` states that
   explicitly (``bundle_available: false``, ``trusted_only: []``, and
@@ -901,16 +902,127 @@ four explicit sections plus optional subject data:
 - Workspaces saved by an earlier schema that also carried the retired LLM
   narrative report still load: those narrative fields, API keys, and narrative
   widgets are skipped and reported as legacy, and a saved *5. Narrative Report*
-  tab opens on *4. Brainnetome Annotation* instead.
+  tab opens on *Results* instead.
 
 
-The guided application (Streamlit) — design step
-------------------------------------------------
+The guided application (Streamlit)
+----------------------------------
 
-The application's *Design & Inference* step exposes four package capabilities
-that are otherwise reachable only through the Python API. Each run still
-answers one scientific question; nothing below changes the statistical engine,
-the permutation scheme, or a correction.
+Analyze follows *Data → Design → Analysis → Results*. The compact dataset
+summary stays visible across these steps. Design drafts and an existing
+completed result are separate: returning to Design and changing controls does
+not rewrite the completed run's settings, exports, or Visualize handoff. A new
+result is published only after an explicit run; results whose loaded dataset or
+atlas no longer matches are not presented as current.
+
+The Data step has three routes. *Try an example* contains the synthetic
+generator and bundled examples. *ConnInfPy data* opens downloaded study
+catalogues and the example manifests shipped with a checkout. *Your data*
+accepts uploads in public mode and manifest imports locally, with a direct
+shortcut for an existing manifest. Cloud built-ins are limited to ABIDE-mini
+and OpenClose; downloaded catalogues and full studies require the local app.
+Custom lab templates are not public dataset choices in either local or Cloud
+mode. Locally they require the explicit ``CONNINFPY_ENABLE_LOCAL_TEMPLATES``
+opt-in and appear only under *Your data* → *Internal lab access*. Loader
+classes remain available to explicit manifests.
+
+Locally, *ConnInfPy data* accepts either the extracted bundle root or one of its
+study folders. Discovery recognizes ABIDE I CC200, China Open–Close
+(Brainnetome), and IHB Open–Close (Brainnetome and Schaefer-200). It offers only
+atlas/analysis combinations whose bundled manifest and preset are present and
+valid. Every combination uses the same manifest loader as an explicitly entered
+manifest. Presets populate editable Design controls after the new dataset resets
+old controls; *Custom design* starts without values from an earlier preset.
+The ABIDE diagnosis preset tests **ASD − HC**; the age preset uses a continuous
+age GLM with sex, mean FD and site. Open–Close presets test **close − open**.
+China selects the first close run (EC1), not EC2. The preview states the ordered
+contrast, covariates where applicable, inference method, permutation count and
+random seed, and the effective controls can be reviewed before any run.
+
+Open–Close subject pairing is positional: both arrays use the displayed subject
+order file, but the arrays do not independently establish participant identity.
+The interface presents this as an upstream assumption, not a verified identity
+match. Missing or unequal array rows and conflicting subject-order evidence
+block loading.
+
+Atlas controls are in *Data* and apply to the next load. The catalogue declares
+BNA-246 metadata for China and IHB Brainnetome, bundled Schaefer-200 metadata
+for IHB Schaefer-200, and explicitly unlabeled CC200 ROIs for ABIDE I. The
+preview reports source and retained counts and lists retained and excluded ROI
+IDs in data order. Missing or incompatible metadata blocks loading and offers
+correction, supported atlas installation, or an explicit unlabeled alternative;
+an earlier dataset's atlas is never reused. Region count alone does not identify
+an atlas. Custom CSV and NIfTI metadata require confirmation of ROI
+correspondence, and Analysis retains its atlas/data dimensionality check.
+
+For manifest-backed data, ``paths.atlas_metadata`` supplies the ROI table and
+``metadata.atlas_id`` declares its canonical identity. The optional
+``params.atlas_order_ids`` lists every atlas ROI ID in source-data order before
+retention. ``params.keep_rois`` is a non-empty list of unique, one-based source
+positions and is applied exactly once after this ordering; invalid or
+out-of-range positions fail rather than silently dropping ROIs. Choosing *No
+atlas metadata* deliberately loads unlabeled ROI indices instead of
+substituting a default atlas.
+
+ABIDE ships time series but not ``connectivity_z.npy``. Its explicit preparation
+button uses ConnInfPy's population-standardized Pearson implementation, clips
+correlations to ±0.999 before Fisher transformation, and zeros the diagonal in
+phenotype row order. It never imports or executes the bundled reconstruction
+script. Processing reports subject progress and publishes the output only after
+all subjects succeed. Failure or interruption leaves no partial output at the
+ready path, and an existing connectivity file is never overwritten. Missing
+inputs, invalid existing output and preparation errors name the action required.
+Public/Cloud mode instead directs catalogue users to this local-import workflow;
+it does not accept server paths.
+
+*Your data* also has expandable input guidance and four downloadable **synthetic
+format examples**, whose values have no scientific meaning. The packaged ZIPs
+are available from an installed wheel as well as a source checkout. Each archive
+contains a participant table and atlas metadata; the NIfTI examples also contain
+a tiny label image. Extract an archive and select its documented root folder:
+``conninf_matrices/``, ``conninf_timeseries/``, ``conninf_nifti/``, or
+``conninf_fmriprep/``. The guidance identifies the atlas paths to enter and the
+required review confirmations. All examples need an atlas identity/ROI-order
+decision, and the fMRIPrep example also needs BOLD–confound pairing review. Its
+confound pairs are complete, so no unregressed-extraction choice is needed.
+These downloads do not enable server paths or study pickers in public/Cloud mode.
+
+Locally, *Your data* → *Import a study folder or file* can inspect a folder of
+connectivity matrices or regional time series, a 3D NumPy stack, preprocessed
+NIfTI images, or fMRIPrep derivatives. A direct path is read in place: NumPy
+stacks use memory maps where possible and NIfTI inspection reads image headers.
+The file and folder pickers instead copy the selected bytes to local temporary
+storage for the current session. The interface discloses this before selection;
+a new inspection removes the previous staged copy. Staged data can be loaded
+only while that session retains it, and temporary paths are excluded from
+provenance and reusable YAML export.
+
+Inspection lists every detected observation, its dimensions, available
+conditions, phenotype matches, and atlas evidence. Review ID corrections and
+inclusions before applying them. Strict imports require exact IDs after those
+corrections; they do not silently strip ``sub-`` prefixes, drop unmatched rows,
+pair BOLD files with the first confound table, or assume an atlas from its
+region count. fMRI extraction requires an explicit atlas image and reviewed
+BOLD–confound pairs. Atlas use requires confirmation of its identity and ROI
+order, or an explicit choice to continue with unlabeled ROI indices. NumPy
+stack import also requires confirmation that phenotype rows correspond to
+array slices in the displayed order. Source files are never edited.
+
+*Apply review decisions to draft* updates the manifest in memory. Validation
+uses the displayed stable source root and does not save or reload YAML. A valid
+draft can be loaded and taken directly to *Design*. The advanced editor can
+view, edit, revalidate, and download the YAML; any YAML or review change makes
+the previous validation stale. Changed review decisions must be applied before
+revalidation. For a direct-path import, save the downloaded
+manifest at the displayed source root or adjust its relative paths before
+reuse. Public/Cloud mode retains upload-only *Your data* import and does not
+offer server-side study paths or pickers.
+
+The *Design* step exposes four package capabilities that are otherwise
+reachable only through the Python API. *Analysis* launches and monitors the
+current draft with the same statistical engine. Each run still answers one
+scientific question; nothing below changes the statistical engine, the
+permutation scheme, or a correction.
 
 **Paired contrasts with condition-specific confounds.** The paired path needs a
 subject-ID column and a condition column and requires a strict one-to-one

@@ -958,8 +958,11 @@ def test_app_export_button_downloads_real_archive(monkeypatch, tmp_path):
     app.session_state.dataset_info = _dataset_info()
     app.session_state.inference_result = result
     app.session_state.edges_df = result.significant_edges(atlas=ATLAS, alpha=0.05)
-    app.session_state.run_plan = _run_plan()
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.run_plan = _run_plan(
+        loaded_settings_hash="fixture data",
+        active_atlas_signature="fixture atlas",
+    )
+    app.session_state.active_tab = "4. Results"
     app.run()
     assert not app.exception
     downloads = [d for d in app.get("download_button")

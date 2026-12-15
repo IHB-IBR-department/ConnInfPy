@@ -2,6 +2,7 @@ import os
 import yaml
 import numpy as np
 import pandas as pd
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Union
 from conninfpy.loaders.base import BaseDataLoader
@@ -107,17 +108,46 @@ def load_manifest(path: str) -> DatasetManifest:
         data = yaml.safe_load(f)
     return DatasetManifest(data, path)
 
+
+@dataclass(frozen=True)
+class AtlasPreflight:
+    source_rois: int | None
+    retained_rois: int | None
+    full_atlas: AtlasInfo | None
+    atlas: AtlasInfo | None
+    retained_ids: List[int]
+    excluded_ids: List[int]
+
+
 class ManifestLoader(BaseDataLoader):
     """Loader wrapper that parses data.yaml manifests and delegates to real loaders."""
     name = "ManifestLoader"
 
-    def __init__(self, manifest_path: str):
-        self.manifest_path = manifest_path
-        self.manifest = load_manifest(manifest_path)
+    def __init__(
+        self,
+        manifest_path: str | None = None,
+        *,
+        manifest_data: Dict[str, Any] | None = None,
+        source_root: str | os.PathLike[str] | None = None,
+    ):
+        if (manifest_path is None) == (manifest_data is None):
+            raise ValueError("Provide exactly one of manifest_path or manifest_data.")
+        if manifest_data is not None:
+            if source_root is None:
+                raise ValueError("An in-memory manifest requires an explicit source_root.")
+            if not isinstance(manifest_data, dict):
+                raise ValueError("Manifest data must be a mapping.")
+            import copy
 
-        manifest_dir = Path(manifest_path).resolve().parent
+            self.manifest_path = None
+            self.manifest = DatasetManifest(copy.deepcopy(manifest_data), "<in-memory>")
+            manifest_dir = Path(source_root).expanduser().resolve()
+        else:
+            self.manifest_path = manifest_path
+            self.manifest = load_manifest(manifest_path)
+            manifest_dir = Path(manifest_path).resolve().parent
+        self.source_root = manifest_dir
         self.resolved_paths = resolve_path(self.manifest.paths, manifest_dir)
-
 
         loader_name = self.manifest.loader
         if not loader_name:
@@ -141,6 +171,12 @@ class ManifestLoader(BaseDataLoader):
 
         self.target_loader = loader_class(**filtered_kwargs)
 
+    @classmethod
+    def from_dict(
+        cls, data: Dict[str, Any], *, source_root: str | os.PathLike[str]
+    ) -> "ManifestLoader":
+        return cls(manifest_data=data, source_root=source_root)
+
     def set_runtime_matrix_key(self, matrix_key: str) -> dict[str, Any]:
         """Apply a session-only matrix override when the delegated loader allows it."""
         setter = getattr(self.target_loader, "set_matrix_key", None)
@@ -153,47 +189,128 @@ class ManifestLoader(BaseDataLoader):
             self.manifest.checks["expected_rois"] = selected["n_rois"]
         return selected
 
+    @property
+    def declared_atlas_name(self) -> str | None:
+        return self.manifest.metadata.get("atlas_name") or self.manifest.metadata.get("atlas_id")
+
+    @property
+    def has_atlas_declaration(self) -> bool:
+        return self._atlas_path() is not None
+
+    def set_atlas_disabled(self, disabled: bool) -> None:
+        self._atlas_disabled = bool(disabled)
+
+    def _atlas_path(self) -> Any:
+        return (
+            self.resolved_paths.get("atlas_metadata")
+            or self.resolved_paths.get("atlas")
+            or getattr(self.target_loader, "atlas_metadata", None)
+            or getattr(self.target_loader, "atlas", None)
+        )
+
+    def _read_declared_atlas(self) -> AtlasInfo | None:
+        source = self._atlas_path()
+        if isinstance(source, AtlasInfo):
+            return source
+        if source is None or not str(source).lower().endswith(".csv"):
+            return None
+        path = Path(str(source)).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"Declared atlas metadata is unavailable: {source}. "
+                "Correct the manifest path or install the declared atlas resources."
+            )
+        return AtlasInfo.from_csv(path)
+
+    def _verify_atlas_identity(self, atlas: AtlasInfo) -> None:
+        atlas_id = self.manifest.metadata.get("atlas_id")
+        if atlas_id:
+            expected = _canonical_atlas(str(atlas_id))
+            _assert_same_atlas(atlas, expected, str(atlas_id))
+
+    def atlas_preflight(self) -> AtlasPreflight:
+        """Resolve declared metadata and retained IDs without loading subject data."""
+        raw_preview = self.target_loader.preview()
+        source_rois = raw_preview.n_rois
+        full_atlas = None if getattr(self, "_atlas_disabled", False) else self._read_declared_atlas()
+        if full_atlas is not None:
+            self._verify_atlas_identity(full_atlas)
+            order_ids = self.manifest.params.get("atlas_order_ids")
+            if order_ids is not None:
+                full_atlas = _atlas_in_data_order(full_atlas, order_ids)
+            if source_rois is not None and len(full_atlas) != source_rois:
+                raise ValueError(
+                    f"Declared atlas has {len(full_atlas)} rows before ROI filtering, "
+                    f"but the source data have {source_rois} ROIs."
+                )
+        keep_rois = self.resolved_paths.get("keep_rois")
+        if keep_rois is None:
+            keep_rois = self.manifest.params.get("keep_rois")
+        keep_ids = _read_keep_roi_ids(keep_rois)
+        n_available = source_rois if source_rois is not None else (
+            len(full_atlas) if full_atlas is not None else None
+        )
+        keep_idx = _keep_roi_indices(keep_ids, n_available, full_atlas) if keep_ids is not None else None
+        atlas = _subset_atlas(full_atlas, keep_idx) if keep_idx is not None else full_atlas
+        retained_rois = len(keep_idx) if keep_idx is not None else n_available
+        retained_ids = _atlas_ids(atlas, retained_rois)
+        excluded_ids: List[int] = []
+        if full_atlas is not None and keep_idx is not None:
+            excluded = _subset_atlas(full_atlas, np.setdiff1d(np.arange(len(full_atlas)), keep_idx))
+            excluded_ids = _atlas_ids(excluded, len(excluded))
+        return AtlasPreflight(
+            source_rois=source_rois,
+            retained_rois=retained_rois,
+            full_atlas=full_atlas,
+            atlas=atlas,
+            retained_ids=retained_ids,
+            excluded_ids=excluded_ids,
+        )
+
     def preview(self) -> DatasetPreview:
         """Cheap preview of the dataset without a full load."""
         preview = self.target_loader.preview()
-        keep_rois = self.resolved_paths.get("keep_rois") or self.manifest.params.get("keep_rois")
-        if keep_rois is not None:
-            try:
-                keep_ids = []
-                if isinstance(keep_rois, str) and os.path.exists(keep_rois):
-                    df = pd.read_csv(keep_rois)
-                    if "id" in df.columns:
-                        keep_ids = list(df["id"].values)
-                    elif "roi_id" in df.columns:
-                        keep_ids = list(df["roi_id"].values)
-                    else:
-                        keep_ids = list(df.iloc[:, 0].values)
-                elif isinstance(keep_rois, (list, tuple, np.ndarray)):
-                    keep_ids = list(keep_rois)
-                if keep_ids:
-                    preview.n_rois = len(keep_ids)
-            except Exception:
-                pass
+        keep_rois = self.resolved_paths.get("keep_rois")
+        if keep_rois is None:
+            keep_rois = self.manifest.params.get("keep_rois")
+        keep_ids = _read_keep_roi_ids(keep_rois)
+        if keep_ids is not None:
+            preview.n_rois = len(keep_ids)
         return preview
 
     def load(self) -> LoadedDataset:
         """Load the dataset into a :class:`LoadedDataset`."""
+        preflight = self.atlas_preflight()
         dataset = self.target_loader.load()
+        disabled = getattr(self, "_atlas_disabled", False)
+        if disabled:
+            dataset.atlas = None
+            dataset.roi_labels = None
+        elif preflight.full_atlas is not None:
+            dataset.atlas = preflight.full_atlas
+            dataset.roi_labels = list(preflight.full_atlas.labels)
+        elif self.manifest.params.get("atlas_order_ids") is not None:
+            dataset = align_dataset_atlas_order(dataset, self.manifest.params["atlas_order_ids"])
 
-        # Atlas Auto-Loading
-        if not dataset.atlas:
-            atlas_path = self.resolved_paths.get("atlas") or self.resolved_paths.get("atlas_metadata") or self.resolved_paths.get("atlas_image_path")
-            if atlas_path and os.path.exists(atlas_path) and atlas_path.endswith(".csv"):
-                try:
-                    dataset.atlas = AtlasInfo.from_csv(atlas_path)
-                    dataset.roi_labels = dataset.atlas.labels
-                except Exception:
-                    pass
-
-        # Apply ROI filtering if keep_rois is specified
-        keep_rois = self.resolved_paths.get("keep_rois") or self.manifest.params.get("keep_rois")
+        keep_rois = self.resolved_paths.get("keep_rois")
+        if keep_rois is None:
+            keep_rois = self.manifest.params.get("keep_rois")
         if keep_rois is not None:
             dataset = filter_dataset_rois(dataset, keep_rois)
+
+        data_rois = dataset.data[0].shape[-1] if isinstance(dataset.data, list) else dataset.data.shape[-1]
+        if dataset.atlas is not None and len(dataset.atlas) != data_rois:
+            raise ValueError(
+                f"Atlas/data mismatch after manifest processing: {len(dataset.atlas)} metadata rows "
+                f"for {data_rois} data ROIs."
+            )
+        dataset.provenance["atlas_resolution"] = {
+            "declaration": self.declared_atlas_name,
+            "unlabeled": disabled,
+            "source_rois": preflight.source_rois,
+            "retained_ids": preflight.retained_ids if not disabled else [],
+            "excluded_ids": preflight.excluded_ids if not disabled else [],
+        }
 
         # Explicit connectivity settings turn raw series into matrices. Loaders
         # that already construct matrices consume these settings themselves.
@@ -225,55 +342,157 @@ class ManifestLoader(BaseDataLoader):
 
         return dataset
 
-def filter_dataset_rois(dataset: LoadedDataset, keep_rois: Union[List[int], str], *, by: str = "position") -> LoadedDataset:
-    """Filter by one-based positions (legacy) or explicit original atlas IDs."""
-    keep_ids = []
+
+def _read_keep_roi_ids(keep_rois: Any) -> List[int] | None:
+    if keep_rois is None:
+        return None
     if isinstance(keep_rois, str):
-        if os.path.exists(keep_rois):
-            try:
-                df = pd.read_csv(keep_rois)
-                if "id" in df.columns:
-                    keep_ids = list(df["id"].values)
-                elif "roi_id" in df.columns:
-                    keep_ids = list(df["roi_id"].values)
-                else:
-                    keep_ids = list(df.iloc[:, 0].values)
-            except Exception as e:
-                dataset.warnings.append(f"Failed to read keep_rois CSV: {e}")
-                return dataset
-        else:
-            dataset.warnings.append(f"keep_rois path not found: {keep_rois}")
-            return dataset
+        path = Path(keep_rois).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"keep_rois path not found: {keep_rois}")
+        df = pd.read_csv(path)
+        column = "id" if "id" in df else "roi_id" if "roi_id" in df else df.columns[0]
+        values = list(df[column].values)
     elif isinstance(keep_rois, (list, tuple, np.ndarray)):
-        keep_ids = list(keep_rois)
+        values = list(keep_rois)
     else:
-        return dataset
+        raise ValueError("keep_rois must be a non-empty list of one-based positions or a CSV path.")
+    if not values:
+        raise ValueError("keep_rois must contain at least one ROI.")
+    try:
+        keep_ids = [int(value) for value in values]
+    except (TypeError, ValueError) as exc:
+        raise ValueError("keep_rois must contain integer ROI positions.") from exc
+    if any(isinstance(value, (bool, np.bool_)) or int(value) != value for value in values):
+        raise ValueError("keep_rois must contain integer ROI positions.")
+    if len(set(keep_ids)) != len(keep_ids):
+        raise ValueError("keep_rois must not contain duplicate ROI positions.")
+    return keep_ids
 
-    if not keep_ids:
-        return dataset
 
+def _keep_roi_indices(
+    keep_ids: List[int],
+    n_rois: int | None,
+    atlas: AtlasInfo | None,
+    *,
+    by: str = "position",
+) -> np.ndarray:
     if by not in ("position", "id"):
         raise ValueError("by must be 'position' or 'id'")
     if by == "id":
-        if dataset.atlas is None or dataset.atlas.label_ids is None:
+        if atlas is None or atlas.label_ids is None:
             raise ValueError("original atlas label IDs are unavailable")
-        ids = dataset.atlas.label_ids.tolist()
-        if len(set(ids)) != len(ids) or len(set(keep_ids)) != len(keep_ids):
-            raise ValueError("original and requested ROI IDs must be unique")
-        missing = [x for x in keep_ids if x not in ids]
+        ids = [int(value) for value in atlas.label_ids.tolist()]
+        missing = [value for value in keep_ids if value not in ids]
         if missing:
             raise ValueError(f"requested ROI IDs are absent: {missing}")
-        keep_idx = np.array([ids.index(x) for x in keep_ids], dtype=int)
-    else:
-        keep_idx = np.array([int(x) - 1 for x in keep_ids if x > 0], dtype=int)
-    n_rois = dataset.data[0].shape[-1] if isinstance(dataset.data, list) else dataset.data.shape[-1]
-    keep_idx = np.array([idx for idx in keep_idx if 0 <= idx < n_rois], dtype=int)
+        return np.array([ids.index(value) for value in keep_ids], dtype=int)
+    invalid = [value for value in keep_ids if value < 1 or (n_rois is not None and value > n_rois)]
+    if invalid:
+        raise ValueError(
+            f"keep_rois contains positions outside the available 1..{n_rois or 'unknown'} range: {invalid}. "
+            "No ROIs were dropped silently."
+        )
+    return np.array([value - 1 for value in keep_ids], dtype=int)
 
-    if len(keep_idx) == 0:
-        dataset.warnings.append("No valid ROI indices found to keep; skipping ROI filtering.")
+
+def _atlas_ids(atlas: AtlasInfo | None, n_rois: int | None) -> List[int]:
+    if atlas is not None and atlas.label_ids is not None:
+        return [int(value) for value in atlas.label_ids.tolist()]
+    return list(range(1, n_rois + 1)) if n_rois is not None else []
+
+
+def _subset_atlas(atlas: AtlasInfo | None, indices: np.ndarray, *, filtered: bool = False) -> AtlasInfo | None:
+    if atlas is None:
+        return None
+    indices = np.asarray(indices, dtype=int)
+    return AtlasInfo(
+        labels=[atlas.labels[i] for i in indices],
+        networks=[atlas.networks[i] for i in indices],
+        coords=atlas.coords[indices] if atlas.coords is not None else None,
+        hemisphere=[atlas.hemisphere[i] for i in indices] if atlas.hemisphere is not None else None,
+        source=f"{atlas.source} (filtered to {len(indices)} ROIs)" if filtered else atlas.source,
+        image=atlas.image,
+        label_ids=atlas.label_ids[indices] if atlas.label_ids is not None else None,
+        assignment=atlas.assignment.iloc[indices].reset_index(drop=True).copy()
+        if atlas.assignment is not None else None,
+    )
+
+
+def _atlas_in_data_order(atlas: AtlasInfo, order_ids: List[int]) -> AtlasInfo:
+    if atlas.label_ids is None:
+        raise ValueError("Explicit atlas_order_ids requires atlas metadata with unique ROI IDs.")
+    available = [int(value) for value in atlas.label_ids.tolist()]
+    requested = [int(value) for value in order_ids]
+    if len(requested) != len(available) or set(requested) != set(available) or len(set(requested)) != len(requested):
+        raise ValueError("atlas_order_ids must contain every atlas ROI ID exactly once.")
+    return _subset_atlas(atlas, np.array([available.index(value) for value in requested], dtype=int))
+
+
+def _canonical_atlas(atlas_id: str) -> AtlasInfo:
+    from conninfpy.atlas.resources import builtin_atlas_path, resolve_builtin_atlas_name
+
+    canonical = resolve_builtin_atlas_name(atlas_id)
+    token = {
+        "schaefer_100_yeo7": "schaefer100",
+        "schaefer_200_yeo7": "schaefer200",
+        "schaefer_400_yeo7": "schaefer400",
+        "bna_246": "bna246.csv",
+    }.get(canonical)
+    if token is None:
+        raise ValueError(f"Unknown declared metadata.atlas_id: {atlas_id!r}.")
+    path = builtin_atlas_path(token)
+    if path is None:
+        raise FileNotFoundError(
+            f"Declared atlas {atlas_id!r} is not installed. Run `conninfpy download-atlases` "
+            "for Brainnetome resources, correct metadata.atlas_id, or explicitly continue unlabeled."
+        )
+    return AtlasInfo.from_csv(path)
+
+
+def _assert_same_atlas(actual: AtlasInfo, expected: AtlasInfo, atlas_id: str) -> None:
+    problems = []
+    if actual.labels != expected.labels:
+        problems.append("ROI names or their order")
+    if actual.networks != expected.networks:
+        problems.append("network labels")
+    actual_ids = None if actual.label_ids is None else actual.label_ids.tolist()
+    expected_ids = None if expected.label_ids is None else expected.label_ids.tolist()
+    if actual_ids != expected_ids:
+        problems.append("ROI IDs")
+    if actual.hemisphere != expected.hemisphere:
+        problems.append("hemisphere labels")
+    if (actual.coords is None) != (expected.coords is None) or (
+        actual.coords is not None and expected.coords is not None
+        and not np.array_equal(actual.coords, expected.coords, equal_nan=True)
+    ):
+        problems.append("coordinates")
+    if problems:
+        raise ValueError(
+            f"Atlas metadata is incompatible with declared atlas_id {atlas_id!r}: "
+            + ", ".join(problems)
+            + " differ. Equal row counts do not establish atlas identity."
+        )
+
+
+def align_dataset_atlas_order(dataset: LoadedDataset, order_ids: List[int]) -> LoadedDataset:
+    """Align atlas metadata to an explicitly declared data-axis order without moving data."""
+    if dataset.atlas is None:
+        raise ValueError("Explicit atlas_order_ids requires atlas metadata with unique ROI IDs.")
+    dataset.atlas = _atlas_in_data_order(dataset.atlas, order_ids)
+    dataset.roi_labels = list(dataset.atlas.labels)
+    dataset.provenance["atlas_order_ids"] = [int(value) for value in order_ids]
+    return dataset
+
+
+def filter_dataset_rois(dataset: LoadedDataset, keep_rois: Union[List[int], str], *, by: str = "position") -> LoadedDataset:
+    """Filter by one-based positions (legacy) or explicit original atlas IDs."""
+    keep_ids = _read_keep_roi_ids(keep_rois)
+    if keep_ids is None:
         return dataset
+    n_rois = dataset.data[0].shape[-1] if isinstance(dataset.data, list) else dataset.data.shape[-1]
+    keep_idx = _keep_roi_indices(keep_ids, n_rois, dataset.atlas, by=by)
 
-    # Filter data tensor
     if isinstance(dataset.data, list):
         dataset.data = [x[:, keep_idx] for x in dataset.data]
     elif isinstance(dataset.data, np.ndarray) and dataset.data.ndim == 3:
@@ -282,28 +501,9 @@ def filter_dataset_rois(dataset: LoadedDataset, keep_rois: Union[List[int], str]
         else:
             dataset.data = dataset.data[:, :, keep_idx]
 
-    # Filter atlas metadata
-    if dataset.atlas is not None:
-        labels = [dataset.atlas.labels[i] for i in keep_idx if i < len(dataset.atlas.labels)]
-        networks = [dataset.atlas.networks[i] for i in keep_idx if i < len(dataset.atlas.networks)]
-        coords = dataset.atlas.coords[keep_idx] if dataset.atlas.coords is not None else None
-        hemisphere = [dataset.atlas.hemisphere[i] for i in keep_idx if i < len(dataset.atlas.hemisphere)] if dataset.atlas.hemisphere is not None else None
-
-        dataset.atlas = AtlasInfo(
-            labels=labels,
-            networks=networks,
-            coords=coords,
-            hemisphere=hemisphere,
-            source=f"{dataset.atlas.source} (filtered to {len(keep_idx)} ROIs)",
-            image=dataset.atlas.image,
-            label_ids=(dataset.atlas.label_ids[keep_idx] if dataset.atlas.label_ids is not None else None),
-            assignment=(dataset.atlas.assignment.iloc[keep_idx].reset_index(drop=True).copy()
-                        if dataset.atlas.assignment is not None else None),
-        )
-
+    dataset.atlas = _subset_atlas(dataset.atlas, keep_idx, filtered=True)
     if dataset.roi_labels is not None:
-        dataset.roi_labels = [dataset.roi_labels[i] for i in keep_idx if i < len(dataset.roi_labels)]
-
+        dataset.roi_labels = [dataset.roi_labels[i] for i in keep_idx]
     return dataset
 
 def drop_subjects_with_missing(dataset: LoadedDataset) -> LoadedDataset:

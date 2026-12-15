@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import streamlit as st
+from conninfpy.app.components.atlas_controls import render_atlas_controls
 from conninfpy.app.utils.ui_state import persistent_key, persistent_file_uploader, reset_widget_scopes
 from conninfpy.app.utils.workspace import atlas_display_name, remember_dataset, render_dataset_card
 
@@ -37,6 +38,32 @@ from conninfpy.app.utils.helpers import (
     list_manifest_files,
     align_atlas_coordinates,
 )
+from conninfpy.app.utils.study_examples import STUDY_EXAMPLES, study_example_bytes
+from conninfpy.app.utils.study_catalog import (
+    apply_design_widget_values,
+    discover_study_catalog,
+    prepare_abide_connectivity,
+)
+
+
+def _render_study_example_guidance():
+    st.markdown("**Prepare your data**")
+    st.caption(
+        "Each ZIP is a synthetic format example, not research data. "
+        "Extract it before selecting the documented folder in the local study importer."
+    )
+    if is_public_mode():
+        st.caption("Public/Cloud import remains limited to uploaded 3D NumPy data; local folder paths are unavailable.")
+    for example in STUDY_EXAMPLES:
+        with st.expander(example.title, expanded=False):
+            st.markdown(example.guidance)
+            st.download_button(
+                f"Download synthetic {example.key} example (.zip)",
+                data=study_example_bytes(example),
+                file_name=example.archive_name,
+                mime="application/zip",
+                key=f"study_example_download_{example.key}",
+            )
 
 
 def _demo_path(label, *, value, key):
@@ -57,10 +84,15 @@ def _demo_path(label, *, value, key):
     return st.text_input(label, value=value, key=key)
 
 
-def _open_manifest(path):
+def _open_manifest(path, manifest_data=None):
     require_local_paths()
     from conninfpy.loaders.manifest import ManifestLoader
-    return ManifestLoader(path)
+    if manifest_data is None:
+        return ManifestLoader(path)
+    loader = ManifestLoader.from_dict(manifest_data, source_root=Path(path).resolve().parent)
+    loader.manifest_path = path
+    loader.manifest.manifest_path = path
+    return loader
 
 
 def _resolve_manifest_input(path: str) -> str:
@@ -74,27 +106,59 @@ def _resolve_manifest_input(path: str) -> str:
 
 
 def _render_manifest_wizard():
-    """Render the manifest inspection wizard (own-data section).
-
-    Returns ``(loader, needs_timeseries_preprocessing)`` — the loader built
-    from a saved wizard manifest when its use-checkbox is on, else ``None``.
-    """
-    from pathlib import Path as _WizPath
-    from conninfpy.app.utils.manifest_wizard import inspect_and_prepare_manifest
+    """Inspect, resolve, validate, and load a local in-memory study draft."""
+    import tempfile
+    from conninfpy.app.utils.manifest_draft import (
+        apply_review_to_manifest,
+        dump_manifest_yaml,
+        inspect_study_draft,
+        parse_manifest_yaml,
+        validate_manifest_draft,
+    )
 
     loader = None
     ts_required = False
-    with st.expander("Build / inspect manifest from a data folder or 3D array file (fMRIPrep, connectivity, timeseries)", expanded=False):
-        wiz_data_dir = st.text_input(
-            "Data folder or 3D array file path",
-            value="",
-            placeholder="/path/to/bids/derivatives/fmriprep, /path/to/matrices, or /path/to/stack.npy",
-            key=persistent_key("data:wizard_data_dir", scope="data"),
+    with st.expander("Import a study folder or file", expanded=True):
+        input_method = st.radio(
+            "Study input",
+            ["Path on this machine", "Choose files", "Choose a folder"],
+            horizontal=True,
+            key="wizard_input_method",
+            help="Direct paths inspect large studies in place. Pickers copy bytes into disclosed local session staging.",
         )
+        picked_files = None
+        data_path = ""
+        if input_method == "Path on this machine":
+            data_path = st.text_input(
+                "Study folder or 3D NumPy file path",
+                value="",
+                placeholder="/path/to/study, /path/to/fmriprep, or /path/to/stack.npy",
+                key=persistent_key("data:wizard_data_dir", scope="data"),
+            )
+            st.caption("Inspection reads this location in place; NumPy stacks use memory maps and NIfTI inspection reads headers.")
+        else:
+            st.warning(
+                "The picker copies selected bytes to a local temporary folder for this session. "
+                "It does not modify source files. Staging is replaced on a new inspection and cleaned up at session end; "
+                "temporary paths are never offered as reusable manifest locations."
+            )
+            if input_method == "Choose files":
+                picked_files = st.file_uploader(
+                    "Study files",
+                    type=["npy", "npz", "csv", "tsv", "nii", "gz"],
+                    accept_multiple_files=True,
+                    key="wizard_picked_files",
+                )
+            else:
+                picked_files = st.file_uploader(
+                    "Study folder",
+                    type=["npy", "npz", "csv", "tsv", "nii", "gz"],
+                    accept_multiple_files="directory",
+                    key="wizard_picked_folder",
+                )
         wiz_pheno_path = st.text_input(
             "Optional phenotype file path (participants.tsv / pheno.csv)",
             value="",
-            placeholder="/path/to/participants.tsv",
             key=persistent_key("data:wizard_pheno_path", scope="data"),
         )
         wiz_dataset_name = st.text_input(
@@ -104,94 +168,278 @@ def _render_manifest_wizard():
             key=persistent_key("data:wizard_dataset_name", scope="data"),
         )
         wiz_use_bna = st.checkbox(
-            "Use built-in Brainnetome-246 volumetric atlas (BUILTIN:bna_246_2mm + BUILTIN:bna246.csv)",
-            value=True,
+            "Explicitly use built-in Brainnetome-246 (BUILTIN:bna_246_2mm + BUILTIN:bna246.csv)",
+            value=False,
             key=persistent_key("data:wizard_use_bna", scope="data"),
         )
-        wiz_atlas_path = st.text_input(
-            "Optional custom atlas NIfTI path (for fMRIPrep)",
+        wiz_atlas_metadata = st.text_input(
+            "Optional atlas metadata CSV path",
             value="",
             disabled=wiz_use_bna,
-            placeholder="/path/to/atlas_MNI152NLin2009cAsym.nii.gz",
+            key=persistent_key("data:wizard_atlas_metadata", scope="data"),
+        )
+        wiz_atlas_path = st.text_input(
+            "Atlas label NIfTI path (required for fMRI extraction)",
+            value="",
+            disabled=wiz_use_bna,
             key=persistent_key("data:wizard_atlas_path", scope="data"),
         )
-        wiz_save_path = st.text_input(
-            "Save manifest path (outside repository recommended)",
-            value="",
-            placeholder="/path/to/study/manifest.yaml",
-            key=persistent_key("data:wizard_save_path", scope="data"),
-        )
 
-        if st.button("Inspect data & prepare manifest", key="btn_inspect_folder_manifest"):
-            st.session_state["wizard_inspection_result"] = inspect_and_prepare_manifest(
-                wiz_data_dir,
+        if st.button("Inspect study", key="btn_inspect_folder_manifest"):
+            previous_staging = st.session_state.pop("wizard_draft_staging", None)
+            if previous_staging is not None:
+                previous_staging.cleanup()
+            staging = None
+            inspect_path = data_path
+            transient = False
+            if input_method != "Path on this machine":
+                if not picked_files:
+                    st.error("Choose at least one supported file before inspection.")
+                    st.stop()
+                staging = tempfile.TemporaryDirectory(prefix="conninfpy-study-")
+                root = Path(staging.name)
+                try:
+                    for uploaded in picked_files:
+                        relative = Path(str(uploaded.name).replace("\\", "/"))
+                        if relative.is_absolute() or ".." in relative.parts:
+                            raise ValueError(f"Unsafe picked-file path: {relative}")
+                        destination = root / relative
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        destination.write_bytes(uploaded.getvalue())
+                except Exception:
+                    staging.cleanup()
+                    raise
+                inspect_path = str(root)
+                transient = True
+                st.session_state["wizard_draft_staging"] = staging
+            inspection = inspect_study_draft(
+                inspect_path,
                 pheno_path=wiz_pheno_path or None,
                 atlas_image_path=None if wiz_use_bna else (wiz_atlas_path or None),
+                atlas_metadata_path=None if wiz_use_bna else (wiz_atlas_metadata or None),
                 use_builtin_bna=wiz_use_bna,
                 dataset_name=wiz_dataset_name or None,
-                out_manifest_path=wiz_save_path or None,
+                transient=transient,
             )
+            generation = int(st.session_state.get("wizard_draft_generation", 0)) + 1
+            st.session_state["wizard_draft_generation"] = generation
+            st.session_state["wizard_draft_inspection"] = inspection
+            st.session_state["wizard_draft_yaml"] = inspection.manifest_yaml
+            st.session_state["wizard_draft_applied_review_signature"] = None
+            st.session_state["wizard_draft_validated_signature"] = None
+            st.session_state["wizard_draft_loader"] = None
+            st.rerun()
 
-        wiz_res = st.session_state.get("wizard_inspection_result")
-        if wiz_res is not None:
-            st.markdown("**Readiness checklist**")
-            for item in wiz_res.checklist:
-                if item.status == "ok":
-                    st.success(f"**{item.label}:** {item.detail}")
-                elif item.status == "warning":
-                    msg = f"**{item.label}:** {item.detail}"
-                    if item.guidance:
-                        msg += f"\n\n*How to fix / where to get:* {item.guidance}"
-                    st.warning(msg)
-                else:
-                    msg = f"**{item.label}:** {item.detail}"
-                    if item.guidance:
-                        msg += f"\n\n*How to fix / where to get:* {item.guidance}"
-                    st.error(msg)
+        inspection = st.session_state.get("wizard_draft_inspection")
+        if inspection is None:
+            return None, False
+        generation = int(st.session_state.get("wizard_draft_generation", 0))
+        st.markdown("**Inspection review**")
+        st.write(
+            f"Loader: `{inspection.detected_loader or 'unresolved'}` · observations: {inspection.n_subjects} · "
+            f"ROIs: {inspection.n_rois or 'pending extraction'}"
+        )
+        if inspection.conditions:
+            st.write(f"Conditions / groups detected: `{inspection.conditions}`")
+        if inspection.transient:
+            st.info("Source: session-staged copies. Load works in this session; reusable YAML export is disabled.")
+        elif inspection.source_root:
+            st.caption(f"Stable source root: `{inspection.source_root}`")
+        for item in inspection.checklist:
+            message = f"**{item.label}:** {item.detail}"
+            if item.guidance:
+                message += f"\n\n{item.guidance}"
+            if item.status == "ok":
+                st.success(message)
+            elif item.status == "warning":
+                st.warning(message)
+            else:
+                st.error(message)
+        if inspection.file_records:
+            st.dataframe(pd.DataFrame(inspection.file_records), width="stretch", hide_index=True)
+        if inspection.atlas_evidence:
+            st.markdown("**Atlas evidence**")
+            for evidence in inspection.atlas_evidence:
+                st.caption(evidence)
+        if not inspection.ready_for_manifest or not inspection.manifest_dict:
+            return None, False
 
-            if wiz_res.ready_for_manifest and wiz_res.manifest_yaml:
-                st.code(wiz_res.manifest_yaml, language="yaml")
-                dl_col, save_col = st.columns(2)
-                with dl_col:
-                    st.download_button(
-                        "Download manifest.yaml",
-                        data=wiz_res.manifest_yaml,
-                        file_name="manifest.yaml",
-                        mime="text/yaml",
-                        key="btn_download_wizard_manifest",
-                    )
-                with save_col:
-                    if st.button("Save manifest to path", key="btn_save_wizard_manifest"):
-                        if not wiz_save_path.strip():
-                            st.error("Enter a destination path in 'Save manifest path' first.")
-                        else:
-                            dest = _WizPath(wiz_save_path.strip()).expanduser().resolve()
-                            dest.parent.mkdir(parents=True, exist_ok=True)
-                            dest.write_text(wiz_res.manifest_yaml, encoding="utf-8")
-                            st.session_state["wizard_saved_manifest_path"] = str(dest)
-                            st.success(f"Saved manifest to `{dest}`.")
+        if inspection.pheno_records:
+            initial_review = pd.DataFrame(inspection.pheno_records)
+        else:
+            initial_review = pd.DataFrame([
+                {
+                    "include": True,
+                    "observation": index,
+                    "file": record["file"],
+                    "data_id": record["data_id"],
+                    "pheno_id": "",
+                    "match": "no phenotype table",
+                }
+                for index, record in enumerate(inspection.file_records)
+            ])
+        st.markdown("**ID and inclusion review**")
+        st.caption(
+            "Suggested `sub-` corrections are not applied until you review them. Retained IDs must be exact and unique; "
+            "excluded files are named in the manifest and load provenance."
+        )
+        edited_review = st.data_editor(
+            initial_review,
+            key=f"wizard_id_review_{generation}",
+            hide_index=True,
+            width="stretch",
+            disabled=["observation", "file", "data_id", "match"],
+        )
+        review_rows = edited_review.to_dict("records")
+        pair_rows: dict[str, str] = {}
+        if inspection.detected_loader == "FmriprepDerivativesLoader":
+            st.markdown("**BOLD–confound pairing**")
+            for record in inspection.file_records:
+                options = ["", *list(record.get("pair_candidates") or [])]
+                selected = str(record.get("pair") or "")
+                pair_rows[str(record["file"])] = st.selectbox(
+                    f"Confounds for `{record['file']}`",
+                    options,
+                    index=options.index(selected) if selected in options else 0,
+                    format_func=lambda value: value or "No confound regression for this BOLD",
+                    key=f"wizard_pair_{generation}_{record['file']}",
+                )
+        atlas_order = False
+        if inspection.atlas_evidence:
+            atlas_order = st.checkbox(
+                "I confirm the atlas identity and the displayed ROI order",
+                key=f"wizard_atlas_order_{generation}",
+            )
+        allow_unlabeled = st.checkbox(
+            "Continue without atlas labels; use ROI indices only",
+            key=f"wizard_allow_unlabeled_{generation}",
+        )
+        stack_order = False
+        if "stack_order" in inspection.required_confirmations:
+            stack_order = st.checkbox(
+                "I confirm that phenotype rows pair with array slices in the displayed order",
+                key=f"wizard_stack_order_{generation}",
+            )
+        missing_confounds = False
+        if inspection.detected_loader == "FmriprepDerivativesLoader":
+            missing_confounds = st.checkbox(
+                "For any BOLD explicitly assigned no confound table, proceed without confound regression",
+                key=f"wizard_missing_confounds_{generation}",
+            )
+        exclude_unmatched = False
+        if inspection.unmatched_pheno_ids or any(row.get("match") in {"missing", "ambiguous"} for row in review_rows):
+            exclude_unmatched = st.checkbox(
+                "Explicitly exclude every unresolved data/phenotype row shown above",
+                key=f"wizard_exclude_unmatched_{generation}",
+            )
+            if inspection.unmatched_pheno_ids:
+                st.caption(f"Phenotype rows without reviewed data: `{inspection.unmatched_pheno_ids}`")
 
-        saved_wiz_path = st.session_state.get("wizard_saved_manifest_path")
-        if saved_wiz_path and _WizPath(saved_wiz_path).is_file():
-            if st.checkbox(
-                f"Use saved wizard manifest ({_WizPath(saved_wiz_path).name})",
-                value=False,
-                key="chk_use_saved_wizard_manifest",
-            ):
-                try:
-                    loader = _open_manifest(saved_wiz_path)
-                    if loader.manifest.loader in {
-                        "NiftiDirectoryLoader",
-                        "CSVDirectoryLoader",
-                        "FmriprepDerivativesLoader",
-                        "TimeseriesDirectoryLoader",
-                        "StressTimeseriesLoader",
-                        "ZerssenNiftiLoader",
-                    }:
-                        ts_required = True
-                    st.success(f"✅ Loaded wizard manifest: `{saved_wiz_path}`")
-                except Exception as e:
-                    st.error(f"Error loading saved manifest: {e}")
+        review_signature_payload = repr([
+            review_rows,
+            sorted(pair_rows.items()),
+            atlas_order,
+            allow_unlabeled,
+            stack_order,
+            missing_confounds,
+            exclude_unmatched,
+        ]).encode("utf-8")
+        current_review_signature = hashlib.sha256(review_signature_payload).hexdigest()
+        current_yaml = st.session_state.get(f"wizard_yaml_editor_{generation}", inspection.manifest_yaml or "")
+        if st.button("Apply review decisions to draft", key=f"wizard_apply_review_{generation}"):
+            try:
+                if atlas_order and allow_unlabeled:
+                    raise ValueError("Choose confirmed atlas order or unlabeled ROIs, not both.")
+                updated = apply_review_to_manifest(
+                    inspection,
+                    parse_manifest_yaml(current_yaml),
+                    review_rows,
+                    pair_rows=pair_rows,
+                    exclude_unmatched=exclude_unmatched,
+                )
+                params = updated.setdefault("params", {})
+                params.pop("atlas_order_confirmed", None)
+                params.pop("allow_unlabeled_rois", None)
+                params.pop("stack_order_confirmed", None)
+                if atlas_order:
+                    params["atlas_order_confirmed"] = True
+                if allow_unlabeled:
+                    params["allow_unlabeled_rois"] = True
+                    params.pop("atlas_order_ids", None)
+                    updated["paths"].pop("atlas", None)
+                    updated["paths"].pop("atlas_metadata", None)
+                if stack_order:
+                    params["stack_order_confirmed"] = True
+                if inspection.detected_loader == "FmriprepDerivativesLoader":
+                    retained_files = {str(row["file"]) for row in review_rows if row.get("include", True)}
+                    retained_pairs = [
+                        pair for pair in updated["paths"].get("file_pairs", [])
+                        if pair.get("bold") in retained_files
+                    ]
+                    if any(not pair.get("confounds") for pair in retained_pairs) and not missing_confounds:
+                        raise ValueError("Resolve every BOLD–confound pair or explicitly accept unregressed extraction.")
+                    params["missing_confounds_accepted"] = bool(missing_confounds)
+                serialized = dump_manifest_yaml(updated)
+                st.session_state["wizard_draft_yaml"] = serialized
+                st.session_state[f"wizard_yaml_editor_{generation}"] = serialized
+                st.session_state["wizard_draft_applied_review_signature"] = current_review_signature
+                st.session_state["wizard_draft_validated_signature"] = None
+                st.session_state["wizard_draft_loader"] = None
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+
+        with st.expander("Advanced: view, edit, revalidate, and export the in-memory manifest", expanded=False):
+            edited_yaml = st.text_area(
+                "Manifest YAML (relative to the stable source root)",
+                value=st.session_state.get("wizard_draft_yaml") or "",
+                height=320,
+                key=f"wizard_yaml_editor_{generation}",
+            )
+            current_yaml = edited_yaml
+            if inspection.transient:
+                st.caption("YAML export is unavailable for transient picker sources. Use a direct stable path to export reusable YAML.")
+            else:
+                st.download_button(
+                    "Download source-root manifest.yaml",
+                    data=current_yaml,
+                    file_name="manifest.yaml",
+                    mime="text/yaml",
+                    key=f"wizard_download_manifest_{generation}",
+                )
+                st.caption("Store this YAML at the displayed source root, or adjust its relative paths before reuse.")
+        signature_payload = repr([
+            current_yaml,
+            current_review_signature,
+            inspection.source_root,
+        ]).encode("utf-8")
+        current_signature = hashlib.sha256(signature_payload).hexdigest()
+        validated_signature = st.session_state.get("wizard_draft_validated_signature")
+        if validated_signature and validated_signature != current_signature:
+            st.warning("Draft or review decisions changed. Revalidation is required before loading.")
+        if st.button("Revalidate draft", key=f"wizard_revalidate_{generation}"):
+            try:
+                if st.session_state.get("wizard_draft_applied_review_signature") != current_review_signature:
+                    raise ValueError("Apply the current review decisions to the draft before revalidation.")
+                candidate, _ = validate_manifest_draft(
+                    parse_manifest_yaml(current_yaml), source_root=inspection.source_root
+                )
+                st.session_state["wizard_draft_loader"] = candidate
+                st.session_state["wizard_draft_validated_signature"] = current_signature
+                st.success("Draft validated in memory. No YAML file was saved or reloaded.")
+            except Exception as exc:
+                st.session_state["wizard_draft_loader"] = None
+                st.session_state["wizard_draft_validated_signature"] = None
+                st.error(f"Draft validation failed: {exc}")
+        if st.session_state.get("wizard_draft_validated_signature") == current_signature:
+            loader = st.session_state.get("wizard_draft_loader")
+            if loader is not None:
+                ts_required = loader.manifest.loader in {
+                    "NiftiDirectoryLoader",
+                    "CSVDirectoryLoader",
+                    "FmriprepDerivativesLoader",
+                    "TimeseriesDirectoryLoader",
+                } or loader.manifest.params.get("data_kind") == "timeseries"
     return loader, ts_required
 
 
@@ -202,6 +450,18 @@ def _redact_demo_paths(value):
         return {key: _redact_demo_paths(item) for key, item in value.items()}
     if isinstance(value, list):
         return [_redact_demo_paths(item) for item in value]
+    return value
+
+
+def _redact_staging_paths(value, source_root):
+    if isinstance(value, str):
+        return value.replace(str(source_root), "<session-staged>")
+    if isinstance(value, dict):
+        return {key: _redact_staging_paths(item, source_root) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_staging_paths(item, source_root) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_redact_staging_paths(item, source_root) for item in value)
     return value
 
 
@@ -284,22 +544,28 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
 
     available_demos = _available_builtin_demos()
     example_manifests: list[str] = [] if is_public_mode() else list_manifest_files()
+    custom_ds = {} if is_public_mode() else load_custom_datasets()
+    use_internal_templates = False
 
     example_choices = ["Generate Synthetic Dataset"]
     if available_demos:
         example_choices.append("Built-in data")
-    if example_manifests:
-        example_choices.append("Example manifests (datasets/)")
-    section_choices = ["Explore examples", "Use my own data"]
+    section_choices = ["Try an example", "ConnInfPy data", "Your data"]
 
-    # A restored session may already hold an own-data ingestion method; derive
-    # the default section from it so the selection survives.
     _stored_mode = st.session_state.get("data:select_ingestion_method")
-    _default_section = (
-        "Use my own data"
-        if _stored_mode in ("Upload data", "Dataset Manifest (data.yaml)")
-        else "Explore examples"
-    )
+    if st.session_state.get("data:use_internal_templates"):
+        _default_section = "Your data"
+    elif _stored_mode in ("Upload data", "Dataset Manifest (data.yaml)"):
+        _default_section = "Your data"
+    elif _stored_mode == "Example manifests (datasets/)":
+        _default_section = "ConnInfPy data"
+    else:
+        _default_section = "Try an example"
+    if not is_public_mode() and st.button("Open an existing manifest →", key="data_existing_manifest_shortcut"):
+        st.session_state["data:select_data_section"] = "Your data"
+        st.session_state["data:select_ingestion_method"] = "Dataset Manifest (data.yaml)"
+        st.session_state["data:use_internal_templates"] = False
+        st.rerun()
     section_mode = st.radio(
         "What would you like to do?",
         section_choices,
@@ -308,29 +574,51 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
         key=persistent_key("data:select_data_section", scope="data", options=section_choices),
     )
 
-    # Examples pick a method; own data goes straight to its flow (a manifest
-    # path locally, uploads in public mode).
-    if section_mode == "Explore examples":
+    if section_mode == "Your data":
+        _render_study_example_guidance()
+
+    if section_mode == "Try an example":
         ingest_mode = st.radio(
             "Select Ingestion Method",
             example_choices,
             horizontal=True,
             key=persistent_key('data:select_ingestion_method', scope='data', options=example_choices),
         )
-        if ingest_mode == "Example manifests (datasets/)":
+        if not available_demos:
+            st.caption(
+                "Built-in demos ship with a repository checkout only (not in the wheel); "
+                "the synthetic generator works everywhere."
+            )
+    elif section_mode == "ConnInfPy data":
+        if is_public_mode():
+            ingest_mode = None
+            st.info(
+                "Downloaded ConnInfPy study catalogues use local files and are available only in the local app. "
+                "Open the app on the machine where the bundle is extracted, then choose ConnInfPy data "
+                "to use the shared local manifest workflow. Cloud built-ins remain limited to ABIDE-mini and OpenClose."
+            )
+        else:
             ingest_mode = "Dataset Manifest (data.yaml)"
+            st.caption(
+                "Open an extracted ConnInfPy study bundle or one study folder, or choose a repository example manifest. "
+                "All routes use the same manifest loader."
+            )
     elif is_public_mode():
         ingest_mode = "Upload data"
+        st.info("Manifest and server-path imports are disabled in public mode. Upload data files instead.")
     else:
         ingest_mode = "Dataset Manifest (data.yaml)"
-    if section_mode == "Explore examples" and not available_demos and not example_manifests:
-        st.caption(
-            "Built-in demos and example manifests ship with a repository checkout only "
-            "(not in the wheel); the synthetic generator works everywhere. Use the other "
-            "section to load your own data."
-        )
-    if section_mode == "Use my own data" and is_public_mode():
-        st.info("Manifest and server-path imports are disabled in public mode. Upload data files instead.")
+        if custom_ds:
+            with st.expander("Internal lab access (local only)", expanded=False):
+                st.caption(
+                    "These templates require CONNINFPY_ENABLE_LOCAL_TEMPLATES and are not public dataset choices."
+                )
+                use_internal_templates = st.checkbox(
+                    "Use an internal lab template",
+                    key=persistent_key("data:use_internal_templates", scope="data"),
+                )
+                if use_internal_templates:
+                    ingest_mode = "Built-in data"
     with st.container(key="data_actions"):
         load_action, next_action = st.columns(2)
 
@@ -341,9 +629,11 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
     corr_type = "Pearson correlation"
     apply_fisher = False
     cohort = None
+    atlas_valid = True
 
     # ----------------- LAYOUT GENERATION -----------------
     if ingest_mode == "Generate Synthetic Dataset":
+        base_atlas, atlas_choice, atlas_valid = render_atlas_controls(source_key="synthetic")
         # Wrap BOTH generator and inspector inside a single bordered container
         with st.container(border=True):
             with st.container(horizontal=True, vertical_alignment="center", gap="small"):
@@ -419,7 +709,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 else:
                     generate_label = "Generate Synthetic Dataset"
                 
-                if load_action.button(generate_label, type="primary", width="stretch", key="generate_dataset_btn", help="Generate a dataset with the current settings. A successful generation replaces the active dataset and clears its analysis results."):
+                if load_action.button(generate_label, type="primary", width="stretch", disabled=not atlas_valid, key="generate_dataset_btn", help="Generate a dataset with the current settings. A successful generation replaces the active dataset and clears its analysis results."):
                     # Use atlas dimensions when metadata is active; otherwise use explicit synthetic controls.
                     n_nodes = int(manual_n_nodes)
                     n_modules = int(manual_n_modules)
@@ -755,7 +1045,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 else:
                     st.info("No synthetic dataset generated yet. Configure settings on the left and click Generate.")
 
-    else:
+    elif ingest_mode is not None:
         # Standard File/Directory Import or Built-in Templates
         col_left, col_right = st.columns([0.45, 0.55])
         
@@ -764,12 +1054,11 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
             if ingest_mode == "Built-in data":
                 col_st, col_sh = st.columns([0.7, 0.3])
                 with col_st:
-                    st.markdown("##### Standard Dataset Templates")
+                    st.markdown("##### Internal Lab Templates" if use_internal_templates else "##### Standard Dataset Templates")
                 with col_sh:
                     render_help("built_in_demo")
                 
-                custom_ds = {} if is_public_mode() else load_custom_datasets()
-                template_options = available_demos or ["ABIDE-mini", "OpenClose"]
+                template_options = list(custom_ds) if use_internal_templates else (available_demos or ["ABIDE-mini", "OpenClose"])
                 
                 dataset_choice = st.selectbox(
                     "Select Template Structure",
@@ -1030,7 +1319,11 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     st.markdown("##### Import from manifest")
                 with col_mh:
                     render_help("manifest_import")
-                if section_mode == "Use my own data":
+                catalog_variant = None
+                catalog_preset = None
+                catalog_selection_key = None
+                catalog_analysis_file = None
+                if section_mode == "Your data":
                     manifest_file = st.text_input(
                         "Path to your manifest.yaml",
                         value="",
@@ -1044,18 +1337,118 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                         "paths inside the manifest resolve from the manifest's own folder."
                     )
                 else:
-                    default_idx = 0
-                    if "datasets/abide_mini.yaml" in example_manifests:
-                        default_idx = example_manifests.index("datasets/abide_mini.yaml")
-                    manifest_file = st.selectbox(
-                        "Select Example Manifest (.yaml)",
-                        example_manifests,
-                        index=default_idx,
-                        key=persistent_key('data:select_ingestion_manifest_file_yaml', scope='data', options=example_manifests),
+                    catalog_path = st.text_input(
+                        "Extracted ConnInfPy bundle root or study folder",
+                        value="",
+                        placeholder="/path/to/conninfpy-demo-v3 or /path/to/ihb_open_close",
+                        key=persistent_key("data:study_catalog_path", scope="data"),
                     )
-                if manifest_file:
+                    repository_manifest = None
+                    if example_manifests:
+                        with st.expander("Or use a repository example manifest", expanded=not bool(catalog_path)):
+                            default_idx = 0
+                            if "datasets/abide_mini.yaml" in example_manifests:
+                                default_idx = example_manifests.index("datasets/abide_mini.yaml")
+                            repository_manifest = st.selectbox(
+                                "Select Example Manifest (.yaml)",
+                                example_manifests,
+                                index=default_idx,
+                                key=persistent_key('data:select_ingestion_manifest_file_yaml', scope='data', options=example_manifests),
+                            )
+                    manifest_file = repository_manifest or ""
+                    if catalog_path:
+                        manifest_file = ""
+                        try:
+                            catalog = discover_study_catalog(catalog_path)
+                        except (OSError, ValueError) as exc:
+                            st.error(str(exc))
+                        else:
+                            variant_by_key = {variant.key: variant for variant in catalog.variants}
+                            variant_key = st.selectbox(
+                                "Study and atlas",
+                                list(variant_by_key),
+                                format_func=lambda key: f"{variant_by_key[key].title} · {variant_by_key[key].atlas}",
+                                key=persistent_key("data:study_catalog_variant", scope="data", options=list(variant_by_key)),
+                            )
+                            catalog_variant = variant_by_key[variant_key]
+                            preset_by_key = {f"preset:{preset.key}": preset for preset in catalog_variant.presets}
+                            analysis_options = [*preset_by_key, "custom"]
+                            analysis_key = st.selectbox(
+                                "Analysis",
+                                analysis_options,
+                                format_func=lambda key: preset_by_key[key].label if key in preset_by_key else "Custom design (clean editable draft)",
+                                key=persistent_key(
+                                    f"data:study_catalog_analysis:{variant_key}",
+                                    scope="data",
+                                    options=analysis_options,
+                                ),
+                            )
+                            catalog_preset = preset_by_key.get(analysis_key)
+                            catalog_selection_key = f"{variant_key}:{analysis_key}"
+                            catalog_analysis_file = str(catalog_preset.path) if catalog_preset else None
+                            manifest_file = str(catalog_variant.manifest_path)
+                            st.caption(
+                                f"{catalog_variant.n_observations or 'Unknown'} observations · "
+                                f"{catalog_variant.n_subjects or 'Unknown'} subjects · "
+                                f"{catalog_variant.n_rois or 'Unknown'} retained ROIs"
+                            )
+                            if catalog_variant.pairing:
+                                pairing = catalog_variant.pairing
+                                st.write(f"**Subject pairing:** {pairing.n_subjects} one-to-one positional pairs")
+                                st.caption(
+                                    f"Condition order: {pairing.baseline}, {pairing.target}. "
+                                    f"Order file: {pairing.order_source}. Sample IDs: {list(pairing.subject_ids_sample)}"
+                                )
+                                st.info(pairing.assumption)
+                                if pairing.session_detail:
+                                    st.caption(pairing.session_detail)
+                            if catalog_preset:
+                                st.write(f"**Contrast direction:** {catalog_preset.contrast}")
+                                confounds = catalog_preset.design.get("confounds") or []
+                                if confounds:
+                                    st.caption(f"Covariates: {', '.join(confounds)}")
+                                if catalog_preset.design.get("sites"):
+                                    st.caption(f"Site column: {catalog_preset.design['sites']}")
+                                st.caption(
+                                    f"Method: {catalog_preset.inference.get('method', 'tfnbs')} · "
+                                    f"permutations: {catalog_preset.inference.get('n_permutations', 1000)} · "
+                                    f"seed: {catalog_preset.inference.get('rng', 42)}"
+                                )
+                            elif catalog_variant.pairing:
+                                st.caption("Custom design does not inherit a preset. Choose the baseline and target in Design.")
+                            else:
+                                st.caption("Custom design does not inherit a preset; all Design controls are reset after loading.")
+                            for issue in catalog_variant.issues:
+                                st.error(issue)
+                            if catalog_variant.preparation_required:
+                                st.warning(
+                                    "ABIDE connectivity_z.npy is not included in the bundle. Prepare it once from the shipped time series. "
+                                    "This uses ConnInfPy connectivity code, never the bundled Python script, and writes only after every subject succeeds."
+                                )
+                                if st.button("Prepare ABIDE connectivity", key=f"prepare_abide:{variant_key}", type="primary"):
+                                    progress_bar = st.progress(0.0, text="Preparing ABIDE connectivity…")
+
+                                    def _update_preparation(done, total):
+                                        progress_bar.progress(done / total, text=f"Preparing ABIDE connectivity: {done}/{total} subjects")
+
+                                    try:
+                                        prepared = prepare_abide_connectivity(catalog_variant, progress=_update_preparation)
+                                    except Exception as exc:
+                                        progress_bar.empty()
+                                        st.error(
+                                            f"ABIDE preparation failed without publishing a partial matrix file: {exc}. "
+                                            "Resolve the named input problem and retry; existing connectivity is never overwritten."
+                                        )
+                                    else:
+                                        st.session_state["catalog_preparation_messages"] = prepared.warnings
+                                        st.success(f"Prepared {prepared.n_subjects} ABIDE matrices in phenotype row order.")
+                                        st.rerun()
+                if manifest_file and (catalog_variant is None or catalog_variant.loadable):
                     try:
-                        loader_instance = _open_manifest(manifest_file)
+                        loader_instance = _open_manifest(
+                            manifest_file,
+                            catalog_variant.manifest if catalog_variant is not None else None,
+                        )
                         
                         # Pre-populate preprocessing checkboxes from manifest
                         manifest = loader_instance.manifest
@@ -1105,14 +1498,22 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     except Exception as e:
                         st.error(f"Error parsing manifest: {e}")
 
-                if section_mode == "Use my own data":
+                if section_mode == "Your data":
                     wizard_loader, wizard_ts = _render_manifest_wizard()
                     if wizard_loader is not None:
                         loader_instance = wizard_loader
+                        manifest_file = f"in-memory:{st.session_state.get('wizard_draft_validated_signature')}"
                         if wizard_ts:
                             ts_preprocess_required = True
 
-
+        if ingest_mode != "Generate Synthetic Dataset":
+            source_detail = locals().get("catalog_selection_key") or locals().get("manifest_file")
+            if ingest_mode == "Built-in data":
+                source_detail = f"{locals().get('dataset_choice')}:{locals().get('cohort')}"
+            base_atlas, atlas_choice, atlas_valid = render_atlas_controls(
+                loader_instance,
+                source_key=f"{ingest_mode}:{source_detail or 'unselected'}",
+            )
 
         # Right column: Ingestion Preview summary, Validation report, cache status
         with col_right:
@@ -1150,29 +1551,24 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                         st.write(f"- **File Count:** {preview.file_count if preview.file_count else 1}")
                         if preview.file_sizes_mb:
                             st.write(f"- **Total Size:** {preview.file_sizes_mb:.2f} MB")
-                        # A manifest may bring atlas metadata for a subset that is unrelated
-                        # to the optional reference atlas selected in the sidebar.
                         manifest_atlas_path = getattr(loader_instance, "resolved_paths", {}).get("atlas_metadata")
                         loader_atlas_path = getattr(getattr(loader_instance, "target_loader", None), "atlas_metadata", None)
                         dataset_owns_atlas = bool(manifest_atlas_path or loader_atlas_path)
-                        if dataset_owns_atlas and preview.n_rois:
+                        if dataset_owns_atlas and preview.n_rois and st.session_state.get("atlas_mode") == "Dataset metadata":
                             atlas_detail = ""
                             if getattr(loader_instance, "manifest", None) is not None:
                                 atlas_detail = loader_instance.manifest.metadata.get("atlas_description", "")
                             st.info(
-                                f"This dataset supplies its own atlas metadata for {preview.n_rois} ROIs"
+                                f"This dataset supplies its own atlas metadata for {preview.n_rois} retained ROIs"
                                 f" ({atlas_detail}). " if atlas_detail else
-                                f"This dataset supplies its own atlas metadata for {preview.n_rois} ROIs. "
+                                f"This dataset supplies its own atlas metadata for {preview.n_rois} retained ROIs. "
                             )
-                            st.caption(
-                                "It will become the active atlas after loading; the sidebar parcellation is only a reference."
-                            )
-                        # Check atlas choice matching only when the source does not define its own atlas.
+                            st.caption("The reviewed declaration and retained ROI order become active after loading.")
                         elif base_atlas is not None and preview.n_rois and preview.n_rois != len(base_atlas):
-                            if (preview.n_rois == 182 and len(base_atlas) == 200) or (preview.n_rois == 84 and len(base_atlas) == 246):
-                                st.info(f"💡 Note: Dataset has {preview.n_rois} ROIs (subset of {atlas_choice}). Parcellation metadata will be filtered automatically.")
-                            else:
-                                st.warning(f"Selected dataset expects {preview.n_rois} ROIs, but reference parcellation in sidebar is {atlas_choice} ({len(base_atlas)} ROIs).")
+                            st.warning(
+                                f"Selected dataset expects {preview.n_rois} ROIs, but the next-load atlas "
+                                f"is {atlas_choice} ({len(base_atlas)} ROIs). Correct the selection or explicitly continue unlabeled."
+                            )
                     
                         if preview.warnings:
                             for w in preview.warnings:
@@ -1233,7 +1629,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
     # Draft subnetwork: commit only after a successful explicit load.
     roi_idx = None
     roi_selection_valid = True
-    if ingest_mode != "Generate Synthetic Dataset":
+    if ingest_mode not in (None, "Generate Synthetic Dataset"):
         with col_left, st.expander("ROI selection", expanded=False):
             roi_input_method = st.radio(
                 "ROI Selection Input Method",
@@ -1362,7 +1758,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 except Exception:
                     pass
 
-            if load_action.button("Load, Preprocess & Validate Data", type="primary", width="stretch", disabled=not roi_selection_valid, key="load_dataset_btn", help="Load the selected source. A successful load replaces the active dataset and clears its analysis results."):
+            if load_action.button("Load, Preprocess & Validate Data", type="primary", width="stretch", disabled=not (roi_selection_valid and atlas_valid), key="load_dataset_btn", help="Load the selected source. A successful load replaces the active dataset and clears its analysis results."):
                 spinner_msg = "Loading dataset from cache..." if is_cached else "Executing loader & validation pipeline (extracting and caching)..."
                 with st.spinner(spinner_msg):
                     try:
@@ -1378,6 +1774,19 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                             loader_instance.manifest.params.pop("connectivity_kind", None)
                             loader_instance.manifest.params.pop("shrinkage", None)
                         loaded = loader_instance.load()
+                        selected_atlas_mode = st.session_state.get("atlas_mode")
+                        if selected_atlas_mode == "No atlas metadata":
+                            loaded.atlas = None
+                            loaded.roi_labels = None
+                        elif selected_atlas_mode in {"Bundled atlas", "Custom atlas"}:
+                            loaded.atlas = base_atlas
+                            loaded.roi_labels = list(base_atlas.labels) if base_atlas is not None else None
+                        loaded_rois = loaded.data[0].shape[-1] if isinstance(loaded.data, list) else loaded.data.shape[-1]
+                        if loaded.atlas is not None and len(loaded.atlas) != loaded_rois:
+                            raise ValueError(
+                                f"Atlas/data mismatch before loading: {len(loaded.atlas)} metadata rows "
+                                f"for {loaded_rois} data ROIs. Correct the atlas or explicitly continue unlabeled."
+                            )
                         if is_public_mode():
                             loaded.provenance = _redact_demo_paths(loaded.provenance)
                             if loaded.atlas is not None and loaded.atlas.source:
@@ -1477,35 +1886,103 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                                     st.session_state.dataset_atlas = None
                                     st.session_state.sub_atlas = None
 
-                                st.session_state.loaded_reference_atlas = base_atlas
+                                st.session_state.loaded_reference_atlas = None if loaded.atlas is not None else base_atlas
                                 st.session_state.loaded_atlas_signature = st.session_state.active_atlas_signature
                                 loaded_atlas = loaded.atlas if loaded.atlas is not None else base_atlas
                                 loaded_atlas_label = (
                                     atlas_display_name(loaded_atlas, atlas_choice)
                                     if loaded_atlas is not None else "No atlas metadata"
                                 )
+                                in_memory_draft = (
+                                    hasattr(loader_instance, "manifest")
+                                    and getattr(loader_instance, "manifest_path", "file-based") is None
+                                )
+                                draft_inspection = st.session_state.get("wizard_draft_inspection")
+                                transient_draft = bool(in_memory_draft and draft_inspection and draft_inspection.transient)
+                                if transient_draft:
+                                    loaded.provenance = _redact_staging_paths(
+                                        loaded.provenance, draft_inspection.source_root
+                                    )
+                                    if loaded.atlas is not None and loaded.atlas.source:
+                                        loaded.atlas.source = _redact_staging_paths(
+                                            loaded.atlas.source, draft_inspection.source_root
+                                        )
+                                active_catalog_variant = locals().get("catalog_variant")
+                                active_catalog_preset = locals().get("catalog_preset") if active_catalog_variant else None
+                                active_catalog_analysis = locals().get("catalog_analysis_file") if active_catalog_variant else None
+                                if in_memory_draft:
+                                    dataset_name = loader_instance.manifest.name
+                                    dataset_source = (
+                                        "Session-staged study import (transient)"
+                                        if transient_draft
+                                        else f"In-memory study draft: {draft_inspection.source_root}"
+                                    )
+                                else:
+                                    dataset_name = dataset_choice if ingest_mode == "Built-in data" else Path(manifest_file).stem
+                                    dataset_source = "Built-in dataset" if ingest_mode == "Built-in data" else str(manifest_file)
+                                    if active_catalog_variant:
+                                        dataset_name = f"{active_catalog_variant.title} · {active_catalog_variant.atlas}"
                                 remember_dataset(
-                                    name=dataset_choice if ingest_mode == "Built-in data" else Path(manifest_file).stem,
-                                    source="Built-in dataset" if ingest_mode == "Built-in data" else str(manifest_file),
-                                    atlas=loaded_atlas_label, mode=ingest_mode,
+                                    name=dataset_name,
+                                    source=dataset_source,
+                                    atlas=active_catalog_variant.atlas if active_catalog_variant else loaded_atlas_label,
+                                    mode=ingest_mode,
                                     loader_provenance=loaded.provenance,
                                     dataset_choice=dataset_choice if ingest_mode == "Built-in data" else None,
                                     cohort=cohort if ingest_mode == "Built-in data" and dataset_choice == "OpenClose" else None,
-                                    manifest_file=str(manifest_file) if ingest_mode == "Dataset Manifest (data.yaml)" else None,
+                                    manifest_file=(
+                                        str(manifest_file)
+                                        if ingest_mode == "Dataset Manifest (data.yaml)" and not in_memory_draft
+                                        else None
+                                    ),
+                                    manifest_data=loader_instance.manifest.data if in_memory_draft else None,
+                                    manifest_source_root=(
+                                        draft_inspection.source_root
+                                        if in_memory_draft and not transient_draft
+                                        else None
+                                    ),
+                                    transient_source=transient_draft,
+                                    catalog_study=active_catalog_variant.study if active_catalog_variant else None,
+                                    catalog_atlas=active_catalog_variant.atlas if active_catalog_variant else None,
+                                    analysis_file=active_catalog_analysis,
+                                    analysis_preset=active_catalog_preset.key if active_catalog_preset else (
+                                        "custom" if active_catalog_variant else None
+                                    ),
+                                    pairing_assumption=(
+                                        active_catalog_variant.pairing.assumption
+                                        if active_catalog_variant and active_catalog_variant.pairing else None
+                                    ),
                                 )
                                 from conninfpy.app.utils.workspace_io import capture_source_hashes
 
                                 extra_source_paths = {}
+                                if active_catalog_analysis:
+                                    extra_source_paths["analysis_file"] = active_catalog_analysis
                                 if st.session_state.get("atlas_mode") in ("Custom atlas", "Custom atlas CSV") and st.session_state.get("custom_atlas_path"):
                                     extra_source_paths["custom_atlas_path"] = st.session_state.get("custom_atlas_path")
                                 st.session_state.dataset_info["source_files"] = capture_source_hashes(
                                     dataset_info=st.session_state.dataset_info,
-                                    manifest_file=str(manifest_file) if ingest_mode == "Dataset Manifest (data.yaml)" else None,
-                                    resolved_paths=getattr(loader_instance, "resolved_paths", None),
+                                    manifest_file=(
+                                        str(manifest_file)
+                                        if ingest_mode == "Dataset Manifest (data.yaml)" and not in_memory_draft
+                                        else None
+                                    ),
+                                    resolved_paths=(
+                                        getattr(loader_instance, "resolved_paths", None)
+                                        if not transient_draft
+                                        else None
+                                    ),
                                     extra_paths=extra_source_paths or None,
                                     project_root=PROJECT_ROOT,
                                 )
                                 reset_widget_scopes("design", "results", "annotation")
+                                apply_design_widget_values(st.session_state, active_catalog_preset)
+                                st.session_state["catalog_design_handoff"] = {
+                                    "study": active_catalog_variant.title,
+                                    "atlas": active_catalog_variant.atlas,
+                                    "preset": active_catalog_preset.label if active_catalog_preset else "Custom design",
+                                    "contrast": active_catalog_preset.contrast if active_catalog_preset else None,
+                                } if active_catalog_variant else None
                                     
                                 clear_downstream_results()
                                 # A data reload starts a new analysis lineage.
@@ -1600,9 +2077,10 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
     elif ingest_mode == "Upload data" and "upload_bytes" in locals():
         settings_parts.extend([hashlib.sha256(upload_bytes).hexdigest(), upload_kind, hashlib.sha256(uploaded_pheno.getvalue()).hexdigest() if uploaded_pheno else ""])
     elif ingest_mode == "Dataset Manifest (data.yaml)":
-        # A different manifest or connectivity matrix is a different dataset.
+        # A different manifest, catalogue design, or connectivity matrix is a different draft.
         if "manifest_file" in locals(): settings_parts.append(manifest_file)
         if "selected_key" in locals(): settings_parts.append(selected_key)
+        if "catalog_selection_key" in locals(): settings_parts.append(catalog_selection_key)
     elif ingest_mode == "Generate Synthetic Dataset":
         settings_parts = synthetic_settings
 
@@ -1631,10 +2109,10 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
         if active_base is None:
             active_base = st.session_state.get("loaded_reference_atlas")
         st.session_state.sub_atlas = make_sub_atlas(active_base, roi_idx) if roi_idx and roi_selection_valid else st.session_state.get("dataset_atlas")
-    elif st.session_state.connectivity_data is not None and st.session_state.get("loaded_settings_hash") != current_settings_hash:
+    elif ingest_mode is not None and st.session_state.connectivity_data is not None and st.session_state.get("loaded_settings_hash") != current_settings_hash:
         st.info("You have changed the settings for the next load. The active dataset and its results are unchanged.")
 
-    if loader_instance is None and ingest_mode != "Generate Synthetic Dataset":
+    if loader_instance is None and ingest_mode not in (None, "Generate Synthetic Dataset"):
         load_action.button("Load, Preprocess & Validate Data", disabled=True, width="stretch", key="load_dataset_btn")
     if st.session_state.connectivity_data is not None and st.session_state.get("loaded_settings_hash") == current_settings_hash:
         # Once the selected data are ready, guide the user to the next step.
@@ -1655,6 +2133,6 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
             background: #105a35; color: white; border-color: #105a35;
         }
         </style>""")
-        if next_action.button("Continue to Design & Inference →", key="btn_continue_to_design", width="stretch"):
+        if next_action.button("Continue to Design →", key="btn_continue_to_design", width="stretch"):
             st.session_state.next_tab = tabs_list[1]
             st.rerun()

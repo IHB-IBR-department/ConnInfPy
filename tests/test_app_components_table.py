@@ -58,7 +58,7 @@ def _results_page(result, atlas=ATLAS):
         "active_atlas_signature": "fixture atlas", "question_type": "Group Difference",
         "ref_group": 0, "target_group": 1,
     }
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     return app.run()
 
 

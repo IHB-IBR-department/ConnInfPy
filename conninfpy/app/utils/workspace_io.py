@@ -55,7 +55,7 @@ _REQUIRED_STATE_SECTIONS = ("source_refs", "results", "annotation", "ui_state", 
 _ZIP_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
 _TYPE_TAG = "__conninf_type__"
 
-# Sidebar and session keys explicitly allowlisted for UI restoration.
+# Main-screen atlas and session keys explicitly allowlisted for UI restoration.
 _SIDEBAR_WIDGET_KEYS = (
     "atlas_mode",
     "atlas_choice",
@@ -77,8 +77,10 @@ _ALLOWLISTED_WIDGET_SCOPES = frozenset({
 # instead of reviving a removed view.
 LEGACY_TAB_REDIRECTS = {
     "1. Data Ingestion": "1. Data Ingestion & Preprocessing",
-    "4. Brainnetome Annotation": "3. Inference Results",
-    "5. Narrative Report": "3. Inference Results",
+    "2. Design & Inference": "2. Design",
+    "3. Inference Results": "4. Results",
+    "4. Brainnetome Annotation": "4. Results",
+    "5. Narrative Report": "4. Results",
     "5. Help & Documentation": "6. Workspace Documentation",
 }
 

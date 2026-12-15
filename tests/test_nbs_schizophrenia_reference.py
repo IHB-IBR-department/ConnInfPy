@@ -203,7 +203,7 @@ class TestBuiltinNBSSchizophrenia(unittest.TestCase):
 
     def test_builtin_template_loads_raw_correlations_with_its_atlas(self):
         at = AppTest.from_file(str(APP), default_timeout=300).run()
-        next(r for r in at.radio if r.label == "Select Ingestion Method").set_value("Example manifests (datasets/)").run()
+        next(r for r in at.radio if r.label == "What would you like to do?").set_value("ConnInfPy data").run()
         manifests = next(s for s in at.selectbox if s.label == "Select Example Manifest (.yaml)")
         manifests.set_value("datasets/nbs_schizophrenia.yaml").run()
         next(b for b in at.button if b.label == "Load, Preprocess & Validate Data").click().run()

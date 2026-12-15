@@ -1,27 +1,18 @@
 from typing import Any, Mapping, cast
 """Guided connectivity analysis workspace."""
-from pathlib import Path
 
 import streamlit as st
 
-from conninfpy.atlas import AtlasInfo
-from conninfpy.atlas.resources import atlas_resource_available
 from conninfpy.app.components.data_ingestion import render_data_ingestion_view
 from conninfpy.app.components.visualize_workspace import render_visualize_workspace
 from conninfpy.app.components.design_inference import render_design_inference_view
 from conninfpy.app.components.inference_results import render_inference_results_view
 from conninfpy.app.components.workspace_docs import render_workspace_docs_view
-from conninfpy.app.utils.atlas_prepare import render_atlas_prepare_ui
-from conninfpy.app.utils.atlas_wizard import (
-    custom_atlas_csv_template,
-    inspect_atlas_readiness,
-    load_custom_atlas_nifti,
-)
-from conninfpy.app.utils.helpers import PROJECT_ROOT, is_public_mode, atlas_has_coords, atlas_has_networks, load_custom_atlas_csv
-from conninfpy.app.utils.ui_state import persistent_file_uploader, persistent_key, retain_widget_state
+from conninfpy.app.utils.helpers import PROJECT_ROOT
+from conninfpy.app.utils.ui_state import persistent_key, retain_widget_state
 from conninfpy.app.utils.workspace import (
-    ANALYZE_TABS, DATA_TAB, DESIGN_TAB, RESULTS_TAB, ANNOTATION_TAB, DOCS_TAB,
-    atlas_display_name, render_analysis_context, render_progress, render_workspace_banner,
+    ANALYZE_TABS, DATA_TAB, DESIGN_TAB, ANALYSIS_TAB, RESULTS_TAB, ANNOTATION_TAB, DOCS_TAB,
+    render_analysis_context, render_progress, render_workspace_banner,
 )
 from conninfpy.app.utils.workspace_io import (
     LEGACY_TAB_REDIRECTS,
@@ -95,51 +86,28 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-@st.cache_resource
-def get_atlas(name):
-    if name == "Schaefer-100 Yeo-7":
-        return AtlasInfo.schaefer_100_yeo7()
-    if name == "Schaefer-200 Yeo-7":
-        return AtlasInfo.schaefer_200_yeo7()
-    if name == "Schaefer-400 Yeo-7":
-        return AtlasInfo.schaefer_400_yeo7()
-    return AtlasInfo.bna_246()
-
-
-def bundled_atlas_options():
-    """Bundled-atlas choices; BNA-246 only when its on-demand cache is present.
-
-    BNA-246 is third-party data (not shipped in the wheel); offering it with an
-    empty ``CONNINFPY_ATLAS_DIR`` would crash the sidebar on selection.
-    """
-    options = ["Schaefer-100 Yeo-7", "Schaefer-200 Yeo-7", "Schaefer-400 Yeo-7"]
-    if atlas_resource_available("bna246.csv") and atlas_resource_available("bna246_hierarchy.csv"):
-        options.append("BNA-246")
-    return options
-
-
-st.sidebar.markdown("### Workspace")
-if st.sidebar.button("Help & documentation", key="nav_docs_btn", width="stretch"):
-    st.session_state.entry_mode = "Analyze"
-    st.session_state.next_tab = DOCS_TAB
-    st.rerun()
+_, workspace_action, help_action = st.columns([0.68, 0.16, 0.16], vertical_alignment="center")
+with help_action:
+    if st.button("Help & documentation", key="nav_docs_btn", width="stretch"):
+        st.session_state.entry_mode = "Analyze"
+        st.session_state.next_tab = DOCS_TAB
+        st.rerun()
 
 if st.session_state.get("_workspace_restore_error"):
-    st.sidebar.error(st.session_state.pop("_workspace_restore_error"))
+    st.error(st.session_state.pop("_workspace_restore_error"))
 if st.session_state.get("_workspace_restore_banner"):
-    st.sidebar.success(st.session_state.pop("_workspace_restore_banner"))
+    st.success(st.session_state.pop("_workspace_restore_banner"))
 
 base_atlas = None
 atlas_choice = "No atlas metadata"
 if st.session_state.entry_mode != "Analyze":
-    st.sidebar.caption(
+    st.caption(
         "Visualize draws connectograms from a matrix you supply, or from a finished Analyze result, "
         "without loading an analysis workspace. Switch to Analyze for dataset loading, atlas setup, "
         "statistical inference, and workspace save/restore."
     )
 else:
-    st.sidebar.markdown("### Advanced")
-    with st.sidebar.expander("Save & restore workspace", expanded=False):
+    with workspace_action.popover("Workspace", width="stretch"):
         has_saveable = (
             st.session_state.get("dataset_info") is not None
             or st.session_state.get("connectivity_data") is not None
@@ -217,137 +185,6 @@ else:
             except WorkspaceArchiveError as exc:
                 st.error(str(exc))
 
-    st.sidebar.markdown("#### Atlas metadata")
-    _active_dataset_atlas = (
-        st.session_state.get("dataset_atlas")
-        or st.session_state.get("loaded_reference_atlas")
-    )
-    if _active_dataset_atlas is not None:
-        st.sidebar.caption(
-            f"Active analysis atlas: {atlas_display_name(_active_dataset_atlas, 'loaded dataset')}. "
-            "New selections below apply to the next dataset load."
-        )
-    else:
-        st.sidebar.caption("Used for the next dataset load. The active analysis keeps its loaded atlas.")
-    if st.session_state.get("atlas_mode") == "Custom atlas CSV":
-        st.session_state["atlas_mode"] = "Custom atlas"
-    _atlas_mode_options = ["No atlas metadata", "Bundled atlas", "Custom atlas"]
-    atlas_mode = st.sidebar.radio(
-        "Atlas Metadata",
-        _atlas_mode_options,
-        index=1,
-        key=persistent_key("atlas_mode", scope="atlas", options=_atlas_mode_options),
-    )
-    atlas_choice = atlas_mode
-    palette = None
-    if atlas_mode == "Bundled atlas":
-        atlas_options = bundled_atlas_options()
-        atlas_choice = st.sidebar.selectbox("Reference Parcellation", atlas_options, key=persistent_key("atlas_choice", scope="atlas", options=atlas_options))
-        try:
-            base_atlas = get_atlas(atlas_choice)
-        except FileNotFoundError:
-            st.sidebar.error(
-                f"{atlas_choice} needs third-party atlas files that are not in the local cache. "
-                "Run `conninfpy download-atlases --accept-licenses` to populate it, or choose a "
-                "bundled Schaefer atlas."
-            )
-            base_atlas = None
-        palette = {
-            "Schaefer-100 Yeo-7": str(Path(__file__).resolve().parent / "assets/yeo7_schaefer100_sidebar_palette.png"),
-            "Schaefer-200 Yeo-7": str(Path(__file__).resolve().parent / "assets/yeo7_schaefer200_sidebar_palette.png"),
-            "Schaefer-400 Yeo-7": str(Path(__file__).resolve().parent / "assets/yeo7_schaefer400_sidebar_palette.png"),
-            "BNA-246": str(Path(__file__).resolve().parent / "assets/bna246_sidebar_palette.png"),
-        }.get(atlas_choice)
-    elif atlas_mode == "Custom atlas":
-        custom_format = st.sidebar.radio(
-            "Custom atlas format",
-            ["ROI Table (CSV)", "3D Label Mask (NIfTI + optional LUT)"],
-            key=persistent_key("custom_atlas_format", scope="atlas"),
-        )
-        custom_source = "Upload" if is_public_mode() else st.sidebar.radio("Custom atlas source", ["Path", "Upload"], horizontal=True, key=persistent_key("custom_atlas_source", scope="atlas"))
-        try:
-            if custom_format == "ROI Table (CSV)":
-                if custom_source == "Path":
-                    path = st.sidebar.text_input("Atlas CSV path", key=persistent_key("custom_atlas_path", scope="atlas"))
-                    if path:
-                        base_atlas = load_custom_atlas_csv(path, source=f"Custom atlas: {path}")
-                else:
-                    with st.sidebar:
-                        uploaded = persistent_file_uploader("Upload atlas CSV", type=["csv"], key="custom_atlas_upload")
-                    if uploaded is not None:
-                        uploaded.seek(0)
-                        base_atlas = load_custom_atlas_csv(uploaded, source=f"Custom atlas: {uploaded.name}")
-                st.sidebar.download_button(
-                    "Download CSV template",
-                    data=custom_atlas_csv_template(),
-                    file_name="custom_atlas_template.csv",
-                    mime="text/csv",
-                    key="custom_atlas_template_download",
-                    width="stretch",
-                )
-            else:
-                if custom_source == "Path":
-                    nifti_path = st.sidebar.text_input("3D label NIfTI path (.nii / .nii.gz)", key=persistent_key("custom_atlas_nifti_path", scope="atlas"))
-                    lut_path = st.sidebar.text_input("Optional LUT path (.csv / .tsv / .txt)", key=persistent_key("custom_atlas_lut_path", scope="atlas"))
-                    if nifti_path:
-                        base_atlas = load_custom_atlas_nifti(
-                            nifti_path,
-                            lut_path_or_buffer=lut_path or None,
-                            source=f"Custom NIfTI atlas: {nifti_path}",
-                        )
-                else:
-                    with st.sidebar:
-                        nifti_upload = persistent_file_uploader("Upload 3D label NIfTI", type=["nii", "gz"], key="custom_atlas_nifti_upload")
-                        lut_upload = persistent_file_uploader("Upload optional LUT", type=["csv", "tsv", "txt", "lut"], key="custom_atlas_lut_upload")
-                    if nifti_upload is not None:
-                        base_atlas = load_custom_atlas_nifti(
-                            nifti_upload,
-                            lut_path_or_buffer=lut_upload,
-                            source=f"Custom NIfTI atlas: {nifti_upload.name}",
-                        )
-            if base_atlas is not None:
-                atlas_choice = f"Custom atlas ({len(base_atlas)} ROIs)"
-        except Exception as exc:
-            st.sidebar.error(f"Could not load custom atlas: {exc}")
-            base_atlas = None
-        with st.sidebar.expander("Custom atlas format guide"):
-            st.markdown(
-                "- **CSV table**: required `name`, `network`; optional `x, y, z` (MNI mm), `hemisphere`, `id`/`roi_id`. Row order must match matrix node order `0..N-1`.\n"
-                "- **3D NIfTI mask**: 3D integer labels (`0 = background`), ROI order = ascending label IDs (matching nilearn `NiftiLabelsMasker`), optional LUT (`id, name[, network]` or FreeSurfer LUT). 4D probabilistic maps are not label masks — convert to 3D integer labels or supply an MNI coordinate CSV.\n"
-                "- **What each provides**: `name` → edge tables; `network` → `network_summary` + `cNBS`/`NI-TFNBS`/`FBC-TFNBS`; `x, y, z` → Brainnetome `sphere` annotation; 3D NIfTI → exact Brainnetome + SUIT `parcel` annotation."
-            )
-
-    render_atlas_prepare_ui()
-
-    if base_atlas is None:
-        st.sidebar.caption("Atlas metadata is optional for statistics. Network-aware methods need network labels; annotation needs ROI coordinates or a parcellation image.")
-    else:
-        capabilities = [f"{len(base_atlas)} ROIs", "network labels" if atlas_has_networks(base_atlas) else "no network labels", "coordinates" if atlas_has_coords(base_atlas) else "no coordinates"]
-        st.sidebar.caption(" · ".join(capabilities))
-        if atlas_mode == "Custom atlas":
-            conn_data = st.session_state.get("connectivity_data")
-            n_nodes = int(conn_data.shape[1]) if conn_data is not None and getattr(conn_data, "ndim", 0) >= 2 else None
-            readiness = inspect_atlas_readiness(base_atlas, n_nodes=n_nodes)
-            with st.sidebar.expander("Atlas readiness checklist", expanded=any(item.status == "error" for item in readiness)):
-                for item in readiness:
-                    icon = {"ok": "✓", "warning": "!", "error": "✕"}[item.status]
-                    st.markdown(f"**{icon} {item.label}** — {item.detail}")
-                    if item.guidance and item.status != "ok":
-                        st.caption(item.guidance)
-    if palette:
-        with st.sidebar.expander("Preview atlas and network colours"):
-            st.image(palette, width="stretch")
-
-    st.session_state.active_atlas_signature = "|".join([
-        atlas_mode, atlas_choice, str(len(base_atlas)) if base_atlas is not None else "0",
-        str(getattr(base_atlas, "source", "")) if base_atlas is not None else "",
-    ])
-
-    # Adopt provenance for older live sessions without guessing their data source.
-    if st.session_state.connectivity_data is not None:
-        st.session_state.setdefault("loaded_reference_atlas", base_atlas)
-        st.session_state.setdefault("loaded_atlas_signature", st.session_state.active_atlas_signature)
-
 render_workspace_banner()
 if st.session_state.entry_mode == "Analyze":
     render_analysis_context()
@@ -390,6 +227,8 @@ else:
             render_data_ingestion_view(base_atlas, atlas_choice, ANALYZE_TABS)
         elif active_tab == DESIGN_TAB:
             render_design_inference_view(base_atlas, ANALYZE_TABS)
+        elif active_tab == ANALYSIS_TAB:
+            render_design_inference_view(base_atlas, ANALYZE_TABS, analysis_only=True)
         else:
             with st.container(key="results_view"):
                 render_inference_results_view(base_atlas)

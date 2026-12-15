@@ -23,7 +23,7 @@ class TestManifestSettingsHash(unittest.TestCase):
     def test_switching_manifest_changes_settings_hash(self):
         at = AppTest.from_file(str(APP), default_timeout=120).run()
         self.assertFalse(at.exception)
-        next(r for r in at.radio if r.label == "Select Ingestion Method").set_value("Example manifests (datasets/)").run()
+        next(r for r in at.radio if r.label == "What would you like to do?").set_value("ConnInfPy data").run()
         manifest = next(s for s in at.selectbox if s.label == "Select Example Manifest (.yaml)")
         first = manifest.value
         before = at.session_state["current_settings_hash"]
