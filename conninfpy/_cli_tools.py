@@ -895,6 +895,7 @@ def _resolve_atlas_for_interpret(
     n_regions: int,
     atlas_lut: Optional[str] = None,
     bundle_roi_ids: Optional[Sequence[Any]] = None,
+    bundle_groupings: Optional[Mapping[str, Sequence[str]]] = None,
 ) -> Any:
     from conninfpy.atlas.metadata import AtlasInfo
     from conninfpy.atlas.resources import resolve_builtin_atlas_name
@@ -960,10 +961,26 @@ def _resolve_atlas_for_interpret(
             f"returning None without guessing an atlas by n_regions={n_regions} (pass --atlas to supply it)."
         )
     else:
-        msg = (
+        sentences = [
             f"conninfpy interpret: no atlas specified or resolved from provenance.json; "
             f"returning None without guessing an atlas by n_regions={n_regions} (pass --atlas to supply it)."
+        ]
+        if bundle_groupings:
+            listing = ", ".join(
+                f"{name!r} ({len(set(labels))} groups)" for name, labels in bundle_groupings.items()
+            )
+            if list(bundle_groupings) == ["input_position"]:
+                sentences.append(f"Group summaries fall back to the per-ROI grouping {listing}.")
+            elif len(bundle_groupings) == 1:
+                sentences.append(f"Group summaries use grouping {listing}.")
+            else:
+                sentences.append(f"Group summaries use groupings {listing}.")
+        sentences.append(
+            "--atlas adds anatomical annotation (annotated edges, network summary, connectograms) "
+            "but cannot change groupings fixed at run time; set 'atlas:' in the analysis config "
+            "and re-run for network-level groupings."
         )
+        msg = " ".join(sentences)
     warnings.warn(msg, UserWarning, stacklevel=2)
     print(msg, file=sys.stderr)
     return None
@@ -1061,6 +1078,7 @@ def interpret_outputs(
     )
     from conninfpy.post_analysis import ResultBundle
 
+    wall_start = time.perf_counter()
     if fig_format not in ("png", "pdf", "svg"):
         raise ValueError(f"format must be 'png', 'pdf', or 'svg'; got {fig_format!r}.")
     if dpi <= 0:
@@ -1143,6 +1161,7 @@ def interpret_outputs(
             n_regions,
             atlas_lut=atlas_lut,
             bundle_roi_ids=bundle.roi_ids,
+            bundle_groupings=bundle.groupings,
         )
         pvals_path = base_dir / f"pvals{suffix}.npz"
         inf_res = _reconstruct_inference_result(bundle, pvals_path if pvals_path.is_file() else None)
@@ -1187,6 +1206,13 @@ def interpret_outputs(
 
             for grp_name in bundle.groupings.keys():
                 if measure_name and contrast_id:
+                    n_groups = len(set(bundle.groupings[grp_name]))
+                    print(
+                        f"conninfpy interpret: summarizing grouping {grp_name!r} "
+                        f"({n_groups} groups -> {n_groups * (n_groups + 1) // 2} group pairs) "
+                        f"for {bp.name}, tail={tail}",
+                        file=sys.stderr,
+                    )
                     s_df = bundle.summarize(
                         grouping=grp_name,
                         measure=measure_name,
@@ -1387,7 +1413,7 @@ def interpret_outputs(
                     file=sys.stderr,
                 )
 
-    print(f"conninfpy interpret — wrote {len(written)} artifact(s) to {dest}")
+    print(f"conninfpy interpret — wrote {len(written)} artifact(s) to {dest} ({time.perf_counter() - wall_start:.1f} s)")
     return written
 
 

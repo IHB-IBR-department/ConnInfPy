@@ -446,19 +446,39 @@ class ResultBundle:
         labels = self.groupings[grouping]
         unique = list(dict.fromkeys(labels))
         i, j = np.triu_indices(len(labels), 1)
+        # Group-pair membership via one stable-sorted bucket of the edges keyed
+        # by canonical group pair (lo * n_groups + hi) instead of rebuilding an
+        # O(E) Python mask per pair; the stable sort keeps each bucket in
+        # original triu order so per-pair rows are unchanged (verified in tests).
+        n_groups = len(unique)
+        code_of = {label: k for k, label in enumerate(unique)}
+        codes = np.fromiter((code_of[x] for x in labels), dtype=np.intp, count=len(labels))
+        gi, gj = codes[i], codes[j]
+        key = np.minimum(gi, gj) * n_groups + np.maximum(gi, gj)
+        order = np.argsort(key, kind="stable")
+        sorted_key = key[order]
+        elig_e = self.eligible[i, j]
+        est_e = self.estimable[i, j]
+        test_e = tested[i, j]
+        p_e = p[i, j]
+        eff_e = None if self.effect is None else self.effect[i, j]
         rows = []
         for k, a in enumerate(unique):
+            base_key = k * n_groups
             for b in unique[k:]:
-                member = np.array([((labels[x] == a and labels[y] == b) or (labels[x] == b and labels[y] == a)) for x, y in zip(i, j, strict=True)])
-                em = member & self.eligible[i, j]
-                vm = member & self.estimable[i, j]
-                tm = member & tested[i, j]
-                vals = np.array([]) if self.effect is None else self.effect[i[vm], j[vm]]
+                m = code_of[b]
+                lo = np.searchsorted(sorted_key, base_key + m, side="left")
+                hi = np.searchsorted(sorted_key, base_key + m, side="right")
+                sel = order[lo:hi]  # edges whose endpoint group pair is exactly (a, b)
+                em = elig_e[sel]
+                vm = est_e[sel]
+                tm = test_e[sel]
+                vals = np.array([]) if eff_e is None else eff_e[sel][vm]
                 count = len(vals)
                 row = {"group_a": a, "group_b": b, "n_eligible": int(em.sum()),
                        "n_rois_a": labels.count(a), "n_rois_b": labels.count(b),
                        "n_effect_estimable": int(vm.sum()), "n_tested": int(tm.sum()),
-                       "n_detected_locations": int((tm & (p[i, j] <= alpha)).sum()),
+                       "n_detected_locations": int((tm & (p_e[sel] <= alpha)).sum()),
                        "mean_effect": float(vals.mean()) if count else np.nan,
                        "median_effect": float(np.median(vals)) if count else np.nan,
                        "mean_abs_effect": float(np.abs(vals).mean()) if count else np.nan,
