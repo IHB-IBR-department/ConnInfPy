@@ -73,7 +73,7 @@ def test_your_data_renders_four_synthetic_downloads_and_cloud_restrictions(monke
 
     app_path = Path(__file__).resolve().parents[1] / "conninfpy" / "app" / "streamlit_app.py"
     app = AppTest.from_file(str(app_path), default_timeout=120).run()
-    next(radio for radio in app.radio if radio.label == "What would you like to do?").set_value("Your data").run()
+    next(radio for radio in app.radio if radio.label == "Data source").set_value("Import data").run()
     assert not app.exception
     downloads = [element for element in app.get("download_button") if element.label.startswith("Download synthetic")]
     assert len(downloads) == 4
@@ -85,7 +85,7 @@ def test_your_data_renders_four_synthetic_downloads_and_cloud_restrictions(monke
 
     monkeypatch.setenv("CONNINFPY_PUBLIC_MODE", "1")
     public = AppTest.from_file(str(app_path), default_timeout=120).run()
-    next(radio for radio in public.radio if radio.label == "What would you like to do?").set_value("Your data").run()
+    next(radio for radio in public.radio if radio.label == "Data source").set_value("Import data").run()
     assert not public.exception
     assert not any(radio.label == "Study input" for radio in public.radio)
     assert not any(button.key == "btn_inspect_folder_manifest" for button in public.button)

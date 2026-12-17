@@ -105,18 +105,18 @@ def _render_last_run() -> None:
 
 
 def render_atlas_prepare_ui() -> None:
-    """Sidebar section for preparing the BNA-246 atlas cache (local mode only)."""
+    """Inline section for preparing the BNA-246 atlas cache (local mode only)."""
     from conninfpy.app.utils.helpers import is_public_mode
 
     if is_public_mode():
-        st.sidebar.caption(
+        st.caption(
             "BNA-246 becomes available after `conninfpy download-atlases` populates the "
             "atlas cache on the server."
         )
         return
 
     status = _bna_file_status()
-    with st.sidebar.expander("Prepare BNA-246 atlas", expanded=not all(v == "ok" for v in status.values())):
+    with st.expander("Prepare BNA-246 atlas", expanded=not all(v == "ok" for v in status.values())):
         from conninfpy.app.utils.helpers import render_help
 
         render_help("atlas_preparation")

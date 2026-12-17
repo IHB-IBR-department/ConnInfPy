@@ -94,7 +94,7 @@ def test_mode_switching_preserves_widget_and_upload_state_without_autorun(monkey
     assert not app.exception
 
     # Select unlabeled metadata in Data, load ABIDE-mini, then go to Step 2.
-    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Built-in demos").run()
     app.radio(key="atlas_mode").set_value("No atlas metadata").run()
     next(b for b in app.button if b.label == "Load, Preprocess & Validate Data").click().run()
     assert not app.exception
@@ -102,7 +102,7 @@ def test_mode_switching_preserves_widget_and_upload_state_without_autorun(monkey
 
     app.button(key="nav_step_2").click().run()
     assert not app.exception
-    direction_radio = app.radio(key="design:hypothesis_direction")
+    direction_radio = app.selectbox(key="design:hypothesis_direction")
     # Direction labels are derived from the loaded contrast, so choose the
     # first prespecified one-sided option from the live widget options.
     one_sided = next(o for o in direction_radio.options if o.startswith("One-sided:"))
@@ -134,7 +134,7 @@ def test_mode_switching_preserves_widget_and_upload_state_without_autorun(monkey
     assert app.session_state.entry_mode == "Analyze"
     assert app.session_state.active_tab == DESIGN_TAB
     assert app.session_state.atlas_mode == "No atlas metadata"
-    assert app.radio(key="design:hypothesis_direction").value == one_sided
+    assert app.selectbox(key="design:hypothesis_direction").value == one_sided
     assert app.session_state.connectivity_data is not None
     assert app.session_state.inference_result is None
 
@@ -160,7 +160,7 @@ def test_public_mode_gates_visualize_and_limits_cloud_demos(monkeypatch):
     assert not pub.exception
 
     # Cloud picker in Analyze has ONLY ABIDE-mini and OpenClose (never NBS-Schizophrenia)
-    next(r for r in pub.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+    next(r for r in pub.radio if r.label == "Data source").set_value("Built-in demos").run()
     demo_select = next(s for s in pub.selectbox if s.label == "Select Template Structure")
     assert list(demo_select.options) == ["ABIDE-mini", "OpenClose"]
 
@@ -175,7 +175,7 @@ def test_public_mode_gates_visualize_and_limits_cloud_demos(monkeypatch):
     monkeypatch.delenv("CONNINFPY_PUBLIC_MODE", raising=False)
     loc = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not loc.exception
-    next(r for r in loc.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+    next(r for r in loc.radio if r.label == "Data source").set_value("Built-in demos").run()
     loc_demo = next(s for s in loc.selectbox if s.label == "Select Template Structure")
     assert {"ABIDE-mini", "OpenClose", "NBS-Schizophrenia"} <= set(loc_demo.options)
 
@@ -188,7 +188,7 @@ def test_step2_collapsed_advanced_and_constant_roi_qc(monkeypatch):
     monkeypatch.delenv("CONNINFPY_PUBLIC_MODE", raising=False)
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not app.exception
-    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Built-in demos").run()
     next(b for b in app.button if b.label == "Load, Preprocess & Validate Data").click().run()
     app.button(key="nav_step_2").click().run()
     assert not app.exception

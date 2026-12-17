@@ -12,10 +12,10 @@ def render_workspace_docs_view():
     st.markdown("""
     #### Preparing Atlases
     - **Bundled (nothing to install):** the Schaefer-100/200/400 Yeo-7 ROI tables ship with the package (MIT).
-    - **On-demand (third-party licences):** the Brainnetome BNA-246 atlas and the SUIT cerebellar atlas are not bundled. Prepare them in the sidebar (**Atlas metadata → Prepare BNA-246 atlas**) or on the command line (`conninfpy download-atlases --accept-licenses`).
-    - **What BNA-246 consists of:** the BrainMap behavioural profiles download directly; the `BN_Atlas_246_1mm/2mm.nii.gz` images and the `sources/` tables come from CAS Cloud Box share pages (https://atlas.brainnetome.org/download.html) that need a browser — provide them via a local folder or upload in the sidebar, and `bna246.csv` / `bna246_hierarchy.csv` are rebuilt and SHA-256-verified from them. The same flow accepts `--from-dir <folder>` on the CLI.
+    - **On-demand (third-party licences):** the Brainnetome BNA-246 atlas and the SUIT cerebellar atlas are not bundled. Prepare them in Data (**Atlas metadata → Prepare BNA-246 atlas**) or on the command line (`conninfpy download-atlases --accept-licenses`).
+    - **What BNA-246 consists of:** the BrainMap behavioural profiles download directly; the `BN_Atlas_246_1mm/2mm.nii.gz` images and the `sources/` tables come from CAS Cloud Box share pages (https://atlas.brainnetome.org/download.html) that need a browser — provide them via a local folder or upload in Data → Atlas metadata, and `bna246.csv` / `bna246_hierarchy.csv` are rebuilt and SHA-256-verified from them. The same flow accepts `--from-dir <folder>` on the CLI.
     - **Cache location:** `~/.cache/conninfpy/atlases` (override with the `CONNINFPY_ATLAS_DIR` environment variable); optional Brainnetome originals live under `~/conninfpy_data/brainnetome` (`CONNINFPY_DATA` / `CONNINFPY_BNA_DIR`).
-    - **What needs what:** the sidebar reference parcellation needs the two derived CSVs; the Brainnetome Annotation step additionally needs the 1 mm label image (`BrainnetomeReference`). Deriving the tables requires `openpyxl`.
+    - **What needs what:** the Data reference parcellation needs the two derived CSVs; the Brainnetome Annotation step additionally needs the 1 mm label image (`BrainnetomeReference`). Deriving the tables requires `openpyxl`.
     - **Licences & citation:** Brainnetome — non-commercial research use with attribution and share-alike (cite Fan et al., 2016); SUIT — CC BY 4.0 (cite Diedrichsen et al., 2009). The full notice is shown before any in-app download.
 
     #### Experimental Designs

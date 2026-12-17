@@ -1,12 +1,15 @@
+from html import escape
+
 import numpy as np
 import matplotlib.pyplot as plt
 import streamlit as st
 from conninfpy.app.utils.ui_state import persistent_key
-from conninfpy.app.utils.workspace import require_analysis_step
+from conninfpy.app.utils.workspace import dataset_summary, require_analysis_step
 import pandas as pd
 from io import BytesIO
 
 from conninfpy.plot import plot_connectome_graph
+from conninfpy.plot.roi_labels import build_atlas_display_labels
 from conninfpy.app.utils.helpers import (
     active_analysis_atlas,
     atlas_for_annotation,
@@ -27,6 +30,7 @@ from conninfpy.app.utils.result_views import (
     build_null_max_figure,
     check_companion_compatibility,
     describe_result_scale_and_stat,
+    display_roi_table,
     get_2d_result,
     prepare_cnbs_blocks_table,
     prepare_network_summary,
@@ -34,6 +38,7 @@ from conninfpy.app.utils.result_views import (
     motion_qc_sidecar,
     prepare_predicted_coupling_summary,
     recorded_native_detection_count,
+    resolve_roi_ordering,
     unwrap_result,
 )
 
@@ -652,26 +657,39 @@ def _motion_qc_roi_table(arm, *, label: str, key: str):
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
-def _render_one_sentence_summary(res, edges_df, method_name, direction_labels):
+def _uses_permutations(res):
+    return str(getattr(unwrap_result(res), "method", "")).lower() not in ("bh_fdr", "bonferroni")
+
+
+def _render_one_sentence_summary(res, edges_df, method_name, direction_labels, *, compact=False):
     """Render the single-sentence plain-language result summary."""
     alpha = _run_alpha()
     meta = describe_result_scale_and_stat(res, st.session_state.get("run_plan"))
+    empirical = _uses_permutations(res)
     n_perms = getattr(res, "n_permutations", 100)
+    permutation_text = f" using {n_perms} permutations" if empirical else ""
+    run_kind = "" if empirical else "parametric "
+    unit_note = "" if compact else f" {meta['inference_unit_note']}"
+    show = st.caption if compact else st.info
+    if meta["inference_unit"] == "block" and _cnbs_tested_block_count(res) == 0:
+        show(
+            f"**Summary:** The {method_name} run recorded **0 testable blocks**; "
+            "no block-level hypothesis tests were performed."
+        )
+        return
     if meta["inference_unit"] in ("component", "block"):
         count = recorded_native_detection_count(res, alpha)
         count_text = str(count) if count is not None else "not recorded"
-        st.info(
-            f"📝 **Summary:** The {method_name} run detected **{count_text}** significant "
-            f"{meta['inference_unit']}s at α = {alpha:g} using {n_perms} permutations. "
-            f"{meta['inference_unit_note']}"
+        show(
+            f"**Summary:** The {run_kind}{method_name} run detected **{count_text}** significant "
+            f"{meta['inference_unit']}s at α = {alpha:g}{permutation_text}.{unit_note}"
         )
         return
     if meta["is_omnibus"]:
         nsig = res.n_significant(alpha).get("omnibus", 0)
-        st.info(
-            f"📝 **Summary:** The omnibus F-test ({method_name}) detected **{nsig}** significant edges "
-            f"(non-directional, α = {alpha:g}) using {n_perms} permutations. "
-            f"{meta['inference_unit_note']}"
+        show(
+            f"**Summary:** The {run_kind}omnibus F-test ({method_name}) detected **{nsig}** significant edges "
+            f"(non-directional, α = {alpha:g}){permutation_text}.{unit_note}"
         )
         return
 
@@ -688,16 +706,15 @@ def _render_one_sentence_summary(res, edges_df, method_name, direction_labels):
     tested = getattr(res, "tested_tail", None)
     if tested is not None:
         count = pos_count if tested == "positive" else neg_count
-        st.info(
-            f"📝 **Summary:** The one-sided {method_name} test of **{direction_labels[tested]}** "
-            f"detected **{count}** significant edges using {n_perms} permutations. "
-            f"The opposite direction was not tested. {meta['inference_unit_note']}"
+        show(
+            f"**Summary:** The one-sided {run_kind}{method_name} test of **{direction_labels[tested]}** "
+            f"detected **{count}** significant edges{permutation_text}. "
+            f"The opposite direction was not tested.{unit_note}"
         )
         return
-    st.info(
-        f"📝 **Summary:** The {method_name} run detected **{pos_count}** significant edges for **{direction_labels['positive']}** "
-        f"and **{neg_count}** edges for **{direction_labels['negative']}** using {n_perms} permutations. "
-        f"{meta['inference_unit_note']}"
+    show(
+        f"**Summary:** The {run_kind}{method_name} run detected **{pos_count}** significant edges for **{direction_labels['positive']}** "
+        f"and **{neg_count}** edges for **{direction_labels['negative']}**{permutation_text}.{unit_note}"
     )
 
 
@@ -889,7 +906,17 @@ def _render_heatmaps(res, base_atlas, method_name, contrast_name="contrast", slo
         f"Statistic panel shows `{info['stat_name']}` (test statistic, not standardized effect size); "
         f"input scale: `{info['scale_label']}`. ROI ordering: {order_desc}.{effect_note}"
     )
-    st.pyplot(fig)
+    screen_fig, _ = build_connectivity_maps_figure(
+        res,
+        atlas=atlas,
+        alpha=alpha,
+        method_name=method_name,
+        run_plan=st.session_state.get("run_plan"),
+        effect_mask=effect_mask,
+        screen_layout=True,
+    )
+    st.pyplot(screen_fig)
+    plt.close(screen_fig)
     _download_figure_button(
         fig,
         f"Download {method_name} Connectivity Maps PNG",
@@ -899,57 +926,59 @@ def _render_heatmaps(res, base_atlas, method_name, contrast_name="contrast", slo
     plt.close(fig)
 
 
-def _render_network_and_node_summaries(res, base_atlas, method_name, contrast_name, slot):
+def _render_network_and_node_summaries(res, base_atlas, method_name, contrast_name, slot, *, network=True, node=True):
     """Render network-pair summary (above edge table) and descriptive node summary."""
     alpha = _run_alpha()
     atlas = _active_atlas(base_atlas)
     meta = describe_result_scale_and_stat(res, st.session_state.get("run_plan"))
 
-    st.markdown(f"##### 🌐 Network-Pair Summary ({method_name})")
-    net_df, net_reason = prepare_network_summary(res, atlas=atlas, alpha=alpha)
-    if net_df is None:
-        st.info(f"Network-pair summary unavailable: {net_reason}")
-    else:
-        st.caption(
-            f"Descriptive aggregation of significant detections at α = {alpha:g} by atlas network pair "
-            f"(same ROI network labels used for matrix ordering). Inference unit remains `{meta['inference_unit']}`."
-        )
-        fig = build_network_summary_figure(res, atlas=atlas, alpha=alpha, method_name=method_name)
-        if fig is not None:
-            st.pyplot(fig)
-            _download_figure_button(
-                fig,
-                f"Download {method_name} Network Summary PNG",
-                f"network_summary_{safe_filename_part(contrast_name)}_{safe_filename_part(method_name)}.png",
-                key=f"network_summary_png_{slot}_{safe_filename_part(method_name)}",
+    if network:
+        st.markdown(f"##### 🌐 Network-Pair Summary ({method_name})")
+        net_df, net_reason = prepare_network_summary(res, atlas=atlas, alpha=alpha)
+        if net_df is None:
+            st.info(f"Network-pair summary unavailable: {net_reason}")
+        else:
+            st.caption(
+                f"Descriptive aggregation of significant detections at α = {alpha:g} by atlas network pair "
+                f"(same ROI network labels used for matrix ordering). Inference unit remains `{meta['inference_unit']}`."
             )
-            plt.close(fig)
-        st.dataframe(net_df, width="stretch", hide_index=True)
-        st.download_button(
-            f"Download {method_name} Network Summary CSV",
-            data=net_df.to_csv(index=False).encode("utf-8"),
-            file_name=f"network_summary_{safe_filename_part(contrast_name)}_{safe_filename_part(method_name)}.csv",
-            mime="text/csv",
-            key=f"network_summary_csv_{slot}_{safe_filename_part(method_name)}",
-        )
+            fig = build_network_summary_figure(res, atlas=atlas, alpha=alpha, method_name=method_name)
+            if fig is not None:
+                st.pyplot(fig)
+                _download_figure_button(
+                    fig,
+                    f"Download {method_name} Network Summary PNG",
+                    f"network_summary_{safe_filename_part(contrast_name)}_{safe_filename_part(method_name)}.png",
+                    key=f"network_summary_png_{slot}_{safe_filename_part(method_name)}",
+                )
+                plt.close(fig)
+            st.dataframe(net_df, width="stretch", hide_index=True)
+            st.download_button(
+                f"Download {method_name} Network Summary CSV",
+                data=net_df.to_csv(index=False).encode("utf-8"),
+                file_name=f"network_summary_{safe_filename_part(contrast_name)}_{safe_filename_part(method_name)}.csv",
+                mime="text/csv",
+                key=f"network_summary_csv_{slot}_{safe_filename_part(method_name)}",
+            )
 
-    st.markdown(f"##### 🧩 Node Summary ({method_name}, descriptive)")
-    node_df, node_reason = prepare_node_summary(res, atlas=atlas, alpha=alpha)
-    if node_df is None:
-        st.info(f"Node summary unavailable: {node_reason}")
-    else:
-        st.caption(
-            f"Descriptive per-ROI summary in the `{meta['inference_unit']}` inference unit at α = {alpha:g}. "
-            "Counts reflect how many detected units touch each ROI and do NOT constitute node-level significance tests or hub p-values."
-        )
-        st.dataframe(node_df, width="stretch", hide_index=True)
-        st.download_button(
-            f"Download {method_name} Node Summary CSV",
-            data=node_df.to_csv(index=False).encode("utf-8"),
-            file_name=f"node_summary_{safe_filename_part(contrast_name)}_{safe_filename_part(method_name)}.csv",
-            mime="text/csv",
-            key=f"node_summary_csv_{slot}_{safe_filename_part(method_name)}",
-        )
+    if node:
+        st.markdown(f"##### 🧩 Node Summary ({method_name}, descriptive)")
+        node_df, node_reason = prepare_node_summary(res, atlas=atlas, alpha=alpha)
+        if node_df is None:
+            st.info(f"Node summary unavailable: {node_reason}")
+        else:
+            st.caption(
+                f"Descriptive per-ROI summary in the `{meta['inference_unit']}` inference unit at α = {alpha:g}. "
+                "Counts reflect how many detected units touch each ROI and do NOT constitute node-level significance tests or hub p-values."
+            )
+            st.dataframe(display_roi_table(node_df, atlas), width="stretch", hide_index=True)
+            st.download_button(
+                f"Download {method_name} Node Summary CSV",
+                data=node_df.to_csv(index=False).encode("utf-8"),
+                file_name=f"node_summary_{safe_filename_part(contrast_name)}_{safe_filename_part(method_name)}.csv",
+                mime="text/csv",
+                key=f"node_summary_csv_{slot}_{safe_filename_part(method_name)}",
+            )
 
 
 def _render_blocks_table(res, base_atlas, method_name, contrast_name, direction_labels, slot):
@@ -1188,8 +1217,8 @@ def _render_brain_connectome_graphs(edges_df, base_atlas, method_name, direction
     plt.close(fig)
 
 
-def _render_table_and_download(edges_df, contrast_name, file_suffix, res=None):
-    """Render the edge table with a CSV download button."""
+def _render_table_and_download(edges_df, contrast_name, file_suffix, res=None, base_atlas=None):
+    """Render compact edge names while keeping the canonical CSV unchanged."""
     st.markdown("##### 📋 Significant Edges Table")
     if res is not None:
         meta = describe_result_scale_and_stat(res, st.session_state.get("run_plan"))
@@ -1201,7 +1230,8 @@ def _render_table_and_download(edges_df, contrast_name, file_suffix, res=None):
     if edges_df is None or edges_df.empty:
         st.info("No significant edges detected at this α.")
         return
-    st.dataframe(edges_df, width="stretch")
+    atlas = _active_atlas(base_atlas) if base_atlas is not None else None
+    st.dataframe(display_roi_table(edges_df, atlas), width="stretch")
 
     csv_data = edges_df.to_csv(index=False).encode('utf-8')
     st.download_button(
@@ -1213,7 +1243,7 @@ def _render_table_and_download(edges_df, contrast_name, file_suffix, res=None):
     )
 
 
-def _components_for_display(table, direction_labels):
+def _components_for_display(table, direction_labels, atlas=None):
     """The component table with reader-facing headers and one-line cells."""
     out = pd.DataFrame({
         "Direction": table["tail"].map(lambda tail: direction_labels.get(tail, tail)),
@@ -1224,7 +1254,10 @@ def _components_for_display(table, direction_labels):
         "p (FWER)": table["p_fwer"],
         "Significant": table["significant"],
     })
-    if "roi_names" in table:
+    if atlas is not None and "nodes" in table:
+        labels = build_atlas_display_labels(atlas)
+        out["ROI names"] = table["nodes"].map(lambda nodes: "; ".join(labels[int(n)] for n in nodes))
+    elif "roi_names" in table:
         out["ROI names"] = table["roi_names"].map("; ".join)
     else:
         out["ROI indices"] = table["nodes"].map(lambda nodes: ", ".join(str(n) for n in nodes))
@@ -1249,6 +1282,7 @@ def _render_components_table(res, base_atlas, method_name, contrast_name, direct
         st.info(f"No edge exceeds the NBS threshold ({threshold:g}), so there is no component to test.")
         return
     shown = _components_for_display(table, direction_labels)
+    display = _components_for_display(table, direction_labels, atlas=atlas)
     n_sig = int(table["significant"].sum())
     st.caption(
         f"A component is a connected set of edges above the threshold ({threshold:g}). Its p-value is "
@@ -1258,7 +1292,7 @@ def _render_components_table(res, base_atlas, method_name, contrast_name, direct
         f"has that p-value. All observed components are listed; {n_sig} of {len(table)} have p ≤ {alpha:g}. "
         "The Component column is the component_id of the edge table below."
     )
-    st.dataframe(shown, width="stretch", hide_index=True)
+    st.dataframe(display, width="stretch", hide_index=True)
     st.download_button(
         f"Download {method_name} Components CSV",
         data=shown.to_csv(index=False).encode("utf-8"),
@@ -1430,10 +1464,10 @@ def _render_single_run_view(res_wrapper, edges_df, method_name, base_atlas, effe
     _render_brain_connectome_graphs(edges_df, base_atlas, method_name, direction_labels, res)
     _render_components_table(res, base_atlas, method_name, contrast_name, direction_labels, slot)
     _render_blocks_table(res, base_atlas, method_name, contrast_name, direction_labels, slot)
-    _render_table_and_download(edges_df, contrast_name, method_name, res=res)
+    _render_table_and_download(edges_df, contrast_name, method_name, res=res, base_atlas=base_atlas)
 
 
-def _render_archive_export(base_atlas, effect_mask):
+def _render_archive_export(base_atlas, effect_mask, *, show_button=True, show_cli=True, button_label="📦 Download Full Analysis Archive (ZIP)"):
     """One download button: the full self-contained analysis archive (ZIP).
 
     Pure export of the finished primary run: the safe result bundle, evidence
@@ -1478,42 +1512,76 @@ def _render_archive_export(base_atlas, effect_mask):
         st.session_state[memo] = zip_bytes
     else:
         zip_bytes = st.session_state[memo]
-    st.download_button(
-        "📦 Download Full Analysis Archive (ZIP)",
-        data=zip_bytes,
-        file_name=archive_filename(
-            current_contrast_name(),
-            str(run_plan.get("method") or "analysis"),
-            run_plan.get("started_at"),
-        ),
-        mime="application/zip",
-        help=(
-            "Self-contained archive of the finished run: result bundle, evidence "
-            "arrays, tables, figures, deterministic methods.md and a CLI replay "
-            "analysis.yaml with its replay status. Contains no subject data; "
-            "result_bundle.zip is a safe ZIP/JSON/NPY ResultBundle (no Python pickle)."
-        ),
-        key="archive_export_download",
-        type="primary",
-    )
+    if show_button:
+        st.download_button(
+            button_label,
+            data=zip_bytes,
+            file_name=archive_filename(
+                current_contrast_name(),
+                str(run_plan.get("method") or "analysis"),
+                run_plan.get("started_at"),
+            ),
+            mime="application/zip",
+            help=(
+                "Self-contained archive of the finished run: result bundle, evidence "
+                "arrays, tables, figures, deterministic methods.md and a CLI replay "
+                "analysis.yaml with its replay status. Contains no subject data; "
+                "result_bundle.zip is a safe ZIP/JSON/NPY ResultBundle (no Python pickle)."
+            ),
+            key="archive_export_download",
+            type="primary",
+        )
 
-    from conninfpy.app.utils.cli_export import build_analyze_export_plan
-    from conninfpy.app.utils.cli_export_ui import render_cli_export_panel
+    if show_cli:
+        from conninfpy.app.utils.cli_export import build_analyze_export_plan
+        from conninfpy.app.utils.cli_export_ui import render_cli_export_panel
 
-    _res_export_plan = build_analyze_export_plan(
-        run_plan,
-        dataset_info,
-        result=result,
-        project_root=PROJECT_ROOT,
-        edge_family_mask=edge_family_mask,
-        public_mode=is_public_mode(),
-    )
-    render_cli_export_panel(
-        _res_export_plan,
-        key_prefix="step3_results",
-        title="CLI & YAML Export",
-        expanded=False,
-    )
+        _res_export_plan = build_analyze_export_plan(
+            run_plan,
+            dataset_info,
+            result=result,
+            project_root=PROJECT_ROOT,
+            edge_family_mask=edge_family_mask,
+            public_mode=is_public_mode(),
+        )
+        render_cli_export_panel(
+            _res_export_plan,
+            key_prefix="step3_results",
+            title="CLI & YAML Export",
+            expanded=False,
+        )
+
+
+def _handoff_state(base_atlas):
+    """Return (handoff_or_None, reason_or_message) for the finished primary run."""
+    from conninfpy.app.utils.visualize_handoff import build_visualize_handoff, handoff_block_reason
+
+    res_wrapper = st.session_state.get("inference_result")
+    if res_wrapper is None:
+        return None, None
+    reason = handoff_block_reason(res_wrapper)
+    if reason is not None:
+        return None, reason
+    res, _param_idx = _select_grid_slice(res_wrapper, "primary")
+    atlas = active_analysis_atlas(base_atlas)
+    try:
+        handoff = build_visualize_handoff(
+            res,
+            atlas=atlas,
+            alpha=float(_run_alpha()),
+            contrast_name=_results_contrast_label(st.session_state.get("run_plan"), {}),
+            method_name=str((st.session_state.get("run_plan") or {}).get("method") or "analysis"),
+            run_id=id(res_wrapper),
+        )
+    except ValueError as exc:
+        return None, str(exc)
+    return handoff, None
+
+
+def _activate_visualize_handoff(handoff):
+    st.session_state["visualize_handoff"] = handoff
+    st.session_state.entry_mode = "Visualize"
+    st.rerun()
 
 
 def _render_visualize_handoff(base_atlas):
@@ -1539,28 +1607,524 @@ def _render_visualize_handoff(base_atlas):
                 res,
                 atlas=atlas,
                 alpha=float(_run_alpha()),
-                contrast_name=current_contrast_name(),
+                contrast_name=_results_contrast_label(st.session_state.get("run_plan"), {}),
                 method_name=str((st.session_state.get("run_plan") or {}).get("method") or "analysis"),
                 run_id=id(res_wrapper),
             )
         except ValueError as exc:
             cols[1].info(str(exc))
             return
-        st.session_state["visualize_handoff"] = handoff
-        st.session_state.entry_mode = "Visualize"
-        st.rerun()
+        _activate_visualize_handoff(handoff)
     if reason:
         cols[1].caption(reason)
 
 
-def render_inference_results_view(base_atlas):
-    """Render the results step (summaries, heatmaps, tables, exports)."""
-    col_t, col_h = st.columns([0.8, 0.2])
-    with col_t:
-        st.markdown("### Inference Results")
-    with col_h:
-        render_help("inference_results")
+def _results_context_pieces():
+    info = dataset_summary()
+    if not info:
+        return []
+    pieces = [str(info.get("name") or "Dataset")]
+    subjects = info.get("subjects")
+    if subjects in (None, "—"):
+        subjects = info.get("observations")
+    if subjects not in (None, "—"):
+        pieces.append(f"{subjects} subjects")
+    atlas = info.get("atlas")
+    if atlas not in (None, "", "—"):
+        pieces.append(str(atlas))
+    return pieces
 
+
+def _results_contrast_label(run_plan, direction_labels):
+    plan = run_plan or {}
+    q = plan.get("question_type")
+    if q == "Group Difference":
+        target = plan.get("target_group", plan.get("target"))
+        reference = plan.get("reference_group", plan.get("reference"))
+        if target is not None and reference is not None:
+            return f"Group {target} − Group {reference}" if str(target).lstrip("-").isdigit() else f"{target} − {reference}"
+    if q == "Paired Condition":
+        target = plan.get("target_condition")
+        baseline = plan.get("baseline_condition")
+        if target is not None and baseline is not None:
+            return f"{target} − {baseline}"
+    if plan.get("interest_var"):
+        return str(plan["interest_var"])
+    return current_contrast_name()
+
+
+def _result_correction_label(res, method_name):
+    inner = unwrap_result(res) if res is not None else None
+    method = str(getattr(inner, "method", None) or method_name or "").strip().lower().replace("-", "_")
+    if method == "cnbs":
+        report = getattr(inner, "block_report", None) or {}
+        correction = str(report.get("correction") or "bonferroni").lower()
+        if correction in ("bh", "bh_fdr", "fdr_bh"):
+            return "Benjamini–Hochberg FDR across blocks"
+        if correction == "bonferroni":
+            return "Bonferroni FWER across blocks"
+        return f"{correction} across blocks"
+    return {
+        "tfnbs": "Max-statistic FWER",
+        "ni_tfnbs": "Max-statistic FWER",
+        "fbc_tfnbs": "Max-statistic FWER",
+        "tstat": "Max-statistic FWER",
+        "nbs": "Max-component FWER",
+        "bh_fdr": "Benjamini–Hochberg FDR",
+        "bh_fdr_perm": "Permutation BH-FDR",
+        "bonferroni": "Bonferroni FWER",
+    }.get(method, "correction not recorded")
+
+
+def _results_summary_line(base_atlas, method_name, direction_labels, *, result=None, run_plan=None):
+    plan = st.session_state.get("run_plan") or {} if run_plan is None else run_plan
+    info = dataset_summary() or {}
+    alpha = _run_alpha()
+    contrast = _results_contrast_label(plan, direction_labels)
+    method = str(plan.get("method") or method_name or "analysis").upper()
+    dataset = str(info.get("name") or "Dataset")
+    correction = _result_correction_label(result, method)
+    return f"Completed run · {dataset} · {method} · {contrast} · {correction} α = {alpha:g}"
+
+
+def _native_tail_counts(res, alpha):
+    """Native detection counts per tail for component/block results when recorded."""
+    inner = unwrap_result(res)
+    unit = getattr(inner, "inference_unit", None)
+    tested = getattr(inner, "tested_tail", None)
+    if unit == "component":
+        report = getattr(inner, "component_report", None)
+        if not isinstance(report, dict) or "components" not in report:
+            return "—", "—"
+        counts = {"positive": 0, "negative": 0}
+        for row in report["components"]:
+            tail = row.get("tail")
+            if tail not in counts or (tested is not None and tail != tested):
+                continue
+            p = row.get("p_fwer", np.nan)
+            if np.isfinite(p) and p <= alpha:
+                counts[tail] += 1
+        return (
+            counts["positive"] if tested in (None, "positive") else "not tested",
+            counts["negative"] if tested in (None, "negative") else "not tested",
+        )
+    if unit == "block":
+        report = getattr(inner, "block_report", None)
+        if not isinstance(report, dict) or "blocks" not in report:
+            return "—", "—"
+        counts = {"positive": 0, "negative": 0}
+        for row in report["blocks"]:
+            if tested == "positive":
+                p = row.get("p_positive", np.nan)
+                if np.isfinite(p) and p <= alpha:
+                    counts["positive"] += 1
+            elif tested == "negative":
+                p = row.get("p_negative", np.nan)
+                if np.isfinite(p) and p <= alpha:
+                    counts["negative"] += 1
+            elif "p_two_sided" in row:
+                p = row.get("p_two_sided", np.nan)
+                if np.isfinite(p) and p <= alpha:
+                    if float(row.get("mean_stat", 0.0)) >= 0:
+                        counts["positive"] += 1
+                    else:
+                        counts["negative"] += 1
+            else:
+                pp = row.get("p_positive", np.nan)
+                pn = row.get("p_negative", np.nan)
+                if np.isfinite(pp) and pp <= alpha:
+                    counts["positive"] += 1
+                if np.isfinite(pn) and pn <= alpha:
+                    counts["negative"] += 1
+        return (
+            counts["positive"] if tested in (None, "positive") else "not tested",
+            counts["negative"] if tested in (None, "negative") else "not tested",
+        )
+    return "—", "—"
+
+
+def _cnbs_tested_block_count(res):
+    report = getattr(unwrap_result(res), "block_report", None)
+    if not isinstance(report, dict):
+        return None
+    recorded = report.get("n_blocks_tested")
+    if recorded is not None:
+        try:
+            count = int(recorded)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return count if count >= 0 and float(recorded) == count else None
+    blocks = report.get("blocks")
+    if not isinstance(blocks, (list, tuple)):
+        return None
+    declared = report.get("n_blocks")
+    declared_count = None
+    if declared is not None:
+        try:
+            declared_count = int(declared)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if declared_count < 0 or float(declared) != declared_count or declared_count != len(blocks):
+            return None
+    if not blocks:
+        return 0 if declared_count == 0 else None
+    tested = report.get("tested_tail") or getattr(unwrap_result(res), "tested_tail", None)
+    count = 0
+    for row in blocks:
+        if not isinstance(row, dict):
+            return None
+        if tested in ("positive", "negative"):
+            stems = (tested,)
+        elif "p_two_sided" in row or "p_two_sided_uncorrected" in row:
+            stems = ("two_sided",)
+        else:
+            stems = ("positive", "negative")
+        keys = [f"p_{stem}{suffix}" for stem in stems for suffix in ("_uncorrected", "")]
+        if not any(key in row for key in keys):
+            return None
+        try:
+            if any(np.isfinite(row.get(key, np.nan)) for key in keys):
+                count += 1
+        except TypeError:
+            return None
+    return count
+
+
+def _overview_counts(res, edges_df, alpha):
+    meta = describe_result_scale_and_stat(res, st.session_state.get("run_plan"))
+    unit = meta["inference_unit"]
+    budget = res.n_permutations if _uses_permutations(res) else "Parametric"
+    if unit in ("component", "block"):
+        total = recorded_native_detection_count(res, alpha)
+        positive, negative = _native_tail_counts(res, alpha)
+        no_testable = unit == "block" and _cnbs_tested_block_count(res) == 0
+        return {
+            "label": "Testable blocks" if no_testable else f"Significant {unit}s",
+            "total": 0 if no_testable else (total if total is not None else "not recorded"),
+            "positive": "—" if no_testable else positive,
+            "negative": "—" if no_testable else negative,
+            "permutations": budget,
+            "unit": unit,
+            "no_testable": no_testable,
+        }
+    if meta["is_omnibus"]:
+        total = res.n_significant(alpha).get("omnibus", 0)
+        return {
+            "label": "Significant edges",
+            "total": int(total),
+            "positive": "—",
+            "negative": "—",
+            "permutations": budget,
+            "unit": unit,
+        }
+    shown = _shown_tail_counts(res, alpha)
+    if edges_df is not None:
+        total = int(len(edges_df))
+    else:
+        total = sum(v for v in shown.values() if isinstance(v, int))
+    return {
+        "label": "Significant edges",
+        "total": total,
+        "positive": shown["positive"],
+        "negative": shown["negative"],
+        "permutations": budget,
+        "unit": unit,
+    }
+
+
+def _render_overview_cards(counts):
+    def card(label, value):
+        return (
+            '<div class="ro-stat">'
+            f'<span class="ro-stat-label">{escape(str(label))}</span>'
+            f'<span class="ro-stat-value">{escape(str(value))}</span>'
+            "</div>"
+        )
+    budget_label = "Test" if counts["permutations"] == "Parametric" else "Permutations"
+    html = (
+        '<div class="ro-stat-row">'
+        + card(counts["label"], counts["total"])
+        + card("Positive", counts["positive"])
+        + card("Negative", counts["negative"])
+        + card(budget_label, f"{int(counts['permutations']):,}" if isinstance(counts["permutations"], (int, np.integer)) else counts["permutations"])
+        + "</div>"
+    )
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def _permutation_floor_note(res, alpha, unit):
+    inner = unwrap_result(res)
+    if not _uses_permutations(inner):
+        return None
+    if getattr(inner, "acceleration", None) not in (None, "", "none", "empirical"):
+        return None
+    report_fn = getattr(inner, "mc_report", None)
+    if report_fn is None:
+        return None
+    report = report_fn()
+    n_perms = int(report.get("n_permutations") or 0)
+    if n_perms <= 0:
+        return None
+    base_resolution = 1.0 / (n_perms + 1.0)
+    method = str(getattr(inner, "method", "")).lower()
+    block_report = getattr(inner, "block_report", None) or {}
+    correction = str(block_report.get("correction") or "bonferroni").lower()
+    if method == "cnbs":
+        n_blocks = _cnbs_tested_block_count(inner)
+        if not n_blocks:
+            return None
+        if correction == "bonferroni":
+            if alpha / n_blocks < base_resolution:
+                return (
+                    f"With B = {n_perms} and {n_blocks} tested blocks, Bonferroni correction requires "
+                    f"an unadjusted block p ≤ {alpha / n_blocks:.3g}, below the attainable grid step "
+                    f"1/(B+1) = {base_resolution:.3g}; no corrected block detection is attainable at this α."
+                )
+            return None
+    resolution = float(report.get("resolution") or base_resolution)
+    if alpha >= resolution:
+        return None
+    return (
+        f"The run's α = {alpha:g} is below the smallest attainable corrected p-value "
+        f"(approximately {resolution:.3g}) for this {unit} family with B = {n_perms}; "
+        "the permutation grid alone cannot yield a detection."
+    )
+
+
+def _zero_detection_message(res, counts):
+    total = counts.get("total")
+    if not isinstance(total, (int, np.integer)) or total != 0:
+        return None
+    alpha = _run_alpha()
+    unit = counts.get("unit", "edge")
+    if unit == "block" and (counts.get("no_testable") or _cnbs_tested_block_count(res) == 0):
+        return (
+            "No testable blocks were recorded for this cNBS run; no block-level hypothesis tests "
+            "or across-block correction were performed. This is not evidence that no effect exists."
+        )
+    tested = getattr(res, "tested_tail", None)
+    direction = f" in the tested {tested} direction" if tested in ("positive", "negative") else ""
+    if unit in ("component", "block"):
+        opening = f"No significant {unit}s were detected{direction} at the completed run's α = {alpha:g}. "
+        unit_note = f" Member edges of non-significant {unit}s are not independent edge-level findings."
+    elif _is_omnibus_result(res):
+        opening = f"No edges passed the omnibus F-test at the completed run's α = {alpha:g}. "
+        unit_note = ""
+    else:
+        opening = f"No significant edges were detected{direction} at the completed run's α = {alpha:g}. "
+        unit_note = " Unthresholded statistic maps are descriptive and are not detections."
+    if not _uses_permutations(res):
+        qualification = (
+            "This is not evidence that no effect exists; the result is limited to the tested "
+            "family, sample, contrast direction, and parametric model assumptions."
+        )
+        return opening + qualification + unit_note
+    correction = _result_correction_label(res, getattr(unwrap_result(res), "method", ""))
+    qualification = (
+        f"This is not evidence that no effect exists; the result is limited to the tested family, "
+        f"{correction}, sample, contrast direction, method parameters, and permutation resolution."
+    )
+    floor_note = _permutation_floor_note(res, alpha, unit)
+    return opening + qualification + (f" {floor_note}" if floor_note else "") + unit_note
+
+
+def _build_overview_figure(res, base_atlas, method_name, alpha):
+    inner = unwrap_result(res)
+    meta = describe_result_scale_and_stat(inner, st.session_state.get("run_plan"))
+    is_omnibus = meta["is_omnibus"]
+    stat_map = getattr(inner, "stat_omnibus", None) if is_omnibus else getattr(inner, "stat_signed", None)
+    if stat_map is None:
+        return None, {}
+    stat_map = np.asarray(stat_map, dtype=float)
+    n = stat_map.shape[0]
+    atlas = _active_atlas(base_atlas)
+    perm, block_starts, block_names, has_nets = resolve_roi_ordering(atlas, n)
+    stat_ord = stat_map[np.ix_(perm, perm)].copy()
+    np.fill_diagonal(stat_ord, 0.0)
+    if is_omnibus:
+        p = np.asarray(inner["omnibus"], dtype=float)
+        sig = np.isfinite(p) & (p <= alpha)
+    else:
+        p_pos = np.asarray(inner["positive"], dtype=float)
+        p_neg = np.asarray(inner["negative"], dtype=float)
+        tested = getattr(inner, "tested_tail", None)
+        if tested == "positive":
+            sig = np.isfinite(p_pos) & (p_pos <= alpha)
+        elif tested == "negative":
+            sig = np.isfinite(p_neg) & (p_neg <= alpha)
+        else:
+            sig = (np.isfinite(p_pos) & (p_pos <= alpha)) | (np.isfinite(p_neg) & (p_neg <= alpha))
+    np.fill_diagonal(sig, False)
+    sig_ord = sig[np.ix_(perm, perm)]
+    finite = stat_ord[np.isfinite(stat_ord)]
+    vmax = float(np.quantile(np.abs(finite), 0.98)) if finite.size else 1.0
+    if not np.isfinite(vmax) or vmax <= 0:
+        vmax = float(np.nanmax(np.abs(finite))) if finite.size and np.nanmax(np.abs(finite)) > 0 else 1.0
+    fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(10.0, 2.7), facecolor="white")
+    im0 = ax0.imshow(stat_ord, cmap="RdBu_r", vmin=-vmax, vmax=vmax, aspect="equal")
+    ax0.set_title(f"Edge {meta['stat_symbol']}-statistics" if not is_omnibus else "Edge F-statistics", fontsize=11)
+    ax0.set_xlabel("ROI display-order index")
+    ax0.set_ylabel("ROI display-order index")
+    fig.colorbar(im0, ax=ax0, fraction=0.046, pad=0.04, label=meta["stat_symbol"])
+    cmap_sig = plt.get_cmap("RdBu_r").with_extremes(bad="white")
+    masked = np.ma.masked_where(~sig_ord, stat_ord)
+    sig_vals = stat_ord[sig_ord]
+    vmax_sig = float(np.max(np.abs(sig_vals))) if sig_vals.size else vmax
+    if not np.isfinite(vmax_sig) or vmax_sig <= 0:
+        vmax_sig = vmax
+    im1 = ax1.imshow(masked, cmap=cmap_sig, vmin=-vmax_sig, vmax=vmax_sig, aspect="equal")
+    unit = meta["inference_unit"]
+    no_testable = unit == "block" and _cnbs_tested_block_count(inner) == 0
+    detected_title = "Significant edges" if unit == "edge" else f"Edges in significant {unit}s"
+    if no_testable:
+        empty_title = "No testable blocks"
+    else:
+        empty_title = f"No significant {unit}s at α = {alpha:g}" if unit != "edge" else f"No significant edges at α = {alpha:g}"
+    ax1.set_title(empty_title if no_testable else (detected_title if sig_ord.any() else empty_title), fontsize=11)
+    ax1.set_xlabel("ROI display-order index")
+    ax1.set_ylabel("ROI display-order index")
+    fig.colorbar(im1, ax=ax1, fraction=0.046, pad=0.04, label=meta["stat_symbol"])
+    fig.tight_layout()
+    if unit != "edge":
+        fig.text(0.5, 0.005, meta["inference_unit_note"], ha="center", fontsize=7, wrap=True)
+        fig.tight_layout(rect=(0, 0.06, 1, 1))
+    return fig, {"n_significant": int(np.triu(sig_ord, 1).sum()), "ordered_by_network": has_nets}
+
+
+def _overview_figure_alt(counts):
+    if counts.get("no_testable"):
+        return "Connectivity statistics; no testable cNBS blocks were recorded"
+    return "Connectivity statistics and corrected detections"
+
+
+def _render_overview_tab(res, edges_df, method_name, base_atlas, effect_mask, contrast_name, direction_labels, slot):
+    alpha = _run_alpha()
+    counts = _overview_counts(res, edges_df, alpha)
+    st.markdown(
+        """<style>
+        .st-key-results_overview [data-testid="stVerticalBlock"] { gap: .35rem; }
+        .st-key-results_overview [data-testid="stCaptionContainer"] p { margin: 0; }
+        .st-key-results_overview [data-testid="stImage"] { margin-inline: auto; }
+        @media (min-width: 1200px) {
+          .st-key-results_overview [data-testid="stImage"],
+          .st-key-results_overview [data-testid="stImage"] img { width: 880px !important; }
+        }
+        </style>""",
+        unsafe_allow_html=True,
+    )
+    with st.container(key="results_overview"):
+        st.markdown(
+            f'<div class="ro-run-line">{escape(_results_summary_line(base_atlas, method_name, direction_labels, result=res))}</div>',
+            unsafe_allow_html=True,
+        )
+        _render_overview_cards(counts)
+        _render_one_sentence_summary(res, edges_df, method_name, direction_labels, compact=True)
+        zero_message = _zero_detection_message(res, counts)
+        if zero_message:
+            st.info(zero_message)
+        fig, _info = _build_overview_figure(res, base_atlas, method_name, alpha)
+        if fig is not None:
+            order_context = "network-grouped display order" if _info.get("ordered_by_network") else "matrix display order"
+            st.caption(
+                f"Overview axes are positions in {order_context}, not canonical atlas IDs. "
+                "See Connectivity for Compact ROI labels in the same order."
+            )
+            with st.container(horizontal_alignment="center"):
+                st.pyplot(fig, width=700, alt=_overview_figure_alt(counts))
+            _download_figure_button(
+                fig,
+                "Download overview figure PNG",
+                f"results_overview_{safe_filename_part(contrast_name)}_{safe_filename_part(method_name)}.png",
+                key=f"overview_png_{slot}_{safe_filename_part(method_name)}",
+            )
+            plt.close(fig)
+        else:
+            st.info("Statistic matrix unavailable on this result.")
+        unit = counts["unit"]
+        if counts.get("no_testable"):
+            table_label = "Block member edges (no testable blocks)"
+        else:
+            table_label = "Significant edge table" if unit == "edge" else f"Member edges of significant {unit}s"
+        with st.expander(table_label, expanded=False):
+            _render_table_and_download(edges_df, contrast_name, method_name, res=res, base_atlas=base_atlas)
+
+
+def _render_results_header(base_atlas, effect_mask):
+    pieces = _results_context_pieces()
+    context_html = ""
+    if pieces:
+        context_html = '<div class="analysis-context">' + "".join(
+            f"<span>{escape(piece)}</span>" for piece in pieces
+        ) + "</div>"
+    cols = st.columns([0.80, 0.20], vertical_alignment="center")
+    with cols[0]:
+        st.markdown(
+            '<div class="step-page-head">'
+            "<h2>Results</h2>"
+            f"{context_html}"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    with cols[1]:
+        _render_archive_export(base_atlas, effect_mask, show_cli=False, button_label="Download archive ↓")
+
+
+def _render_results_actions(base_atlas):
+    handoff, reason = _handoff_state(base_atlas)
+    cols = st.columns([0.24, 0.52, 0.24], vertical_alignment="center")
+    with cols[0]:
+        if st.button("← Back to Analysis", key="results_back_to_analysis", width="stretch"):
+            from conninfpy.app.utils.workspace import ANALYSIS_TAB
+
+            st.session_state.next_tab = ANALYSIS_TAB
+            st.rerun()
+    with cols[2]:
+        if st.button(
+            "Open in Visualize →",
+            key="results_open_in_visualize",
+            width="stretch",
+            type="primary",
+            disabled=handoff is None,
+            help=reason or "Draw the corrected p-values of this run in the Visualize workspace. No statistics are recomputed.",
+        ):
+            if handoff is not None:
+                _activate_visualize_handoff(handoff)
+    if reason:
+        st.caption(reason)
+
+
+def _render_single_run_tabs(res_wrapper, edges_df, method_name, base_atlas, effect_mask, contrast_name, direction_labels, slot):
+    res, param_idx = _select_grid_slice(res_wrapper, slot)
+    if (param_idx is not None and param_idx > 0) or edges_df is None:
+        edges_df = res.significant_edges(atlas=_active_atlas(base_atlas), alpha=_run_alpha())
+    tabs = st.tabs(["Overview", "Connectivity", "Networks", "Anatomy", "Diagnostics"])
+    with tabs[0]:
+        _render_overview_tab(res, edges_df, method_name, base_atlas, effect_mask, contrast_name, direction_labels, slot)
+    with tabs[1]:
+        _render_heatmaps(res, base_atlas, method_name, contrast_name=contrast_name, slot=slot, effect_mask=effect_mask)
+        _render_null_max_distribution(res, method_name, contrast_name, slot)
+        _render_predicted_and_coupling(res, base_atlas, method_name, contrast_name, slot)
+    with tabs[2]:
+        _render_network_and_node_summaries(res, base_atlas, method_name, contrast_name, slot, network=True, node=False)
+        _render_components_table(res, base_atlas, method_name, contrast_name, direction_labels, slot)
+        _render_blocks_table(res, base_atlas, method_name, contrast_name, direction_labels, slot)
+    with tabs[3]:
+        _render_network_and_node_summaries(res, base_atlas, method_name, contrast_name, slot, network=False, node=True)
+        _render_brain_connectome_graphs(edges_df, base_atlas, method_name, direction_labels, res)
+        with st.container(border=True):
+            from conninfpy.app.components.bna_annotation import render_bna_annotation_view
+
+            render_bna_annotation_view(base_atlas, embedded=True)
+    with tabs[4]:
+        _render_summary_metrics(res, edges_df, method_name, direction_labels)
+        _render_analyze_decisions_and_diagnostics(res_wrapper, st.session_state.get("run_plan"), method_name)
+        _render_coverage_report(res_wrapper, st.session_state.get("run_plan"), slot=slot, method_name=method_name)
+        _render_ground_truth_metrics(edges_df, effect_mask, method_name)
+        _render_archive_export(base_atlas, effect_mask, show_button=False, show_cli=True)
+
+
+def render_inference_results_view(base_atlas):
+    """Render the approved Results desktop view: Overview/Connectivity/Networks/Anatomy/Diagnostics."""
     is_stale = result_is_stale()
 
     if not require_analysis_step(key="results"):
@@ -1577,102 +2141,78 @@ def render_inference_results_view(base_atlas):
         )
         return
 
-    st.caption(
-        "Showing the completed run's original settings. Later design drafts do not change "
-        "this result, its exports, or its Visualize handoff."
-    )
-    _render_archive_export(base_atlas, st.session_state.get("_synthetic_effect_mask"))
-    _render_visualize_handoff(base_atlas)
+    effect_mask = st.session_state.get("_synthetic_effect_mask")
+    _render_results_header(base_atlas, effect_mask)
 
     companion_res_wrapper = st.session_state.get("companion_inference_result")
     primary_method = st.session_state.run_plan.get("method", "Primary").upper()
-    effect_mask = st.session_state.get("_synthetic_effect_mask")
     contrast_name = current_contrast_name()
     direction_labels = effect_direction_labels(st.session_state.get("run_plan"))
 
     if companion_res_wrapper is not None:
         companion_method = st.session_state.get("companion_method", "Companion").upper()
-
         view_mode = st.radio(
             "Select Result View Mode:",
             [f"Primary Run ({primary_method})", f"Sensitivity Companion ({companion_method})", "Side-by-Side Comparison"],
             horizontal=True,
             key=persistent_key('results:select_result_view_mode', scope='results', options=[f'Primary Run ({primary_method})', f'Sensitivity Companion ({companion_method})', 'Side-by-Side Comparison']),
         )
-        st.write("")
-
         if view_mode == f"Primary Run ({primary_method})":
-            _render_single_run_view(
-                st.session_state.inference_result,
-                st.session_state.edges_df,
-                primary_method,
-                base_atlas,
-                effect_mask,
-                contrast_name,
-                direction_labels,
-                "primary",
+            _render_single_run_tabs(
+                st.session_state.inference_result, st.session_state.edges_df, primary_method,
+                base_atlas, effect_mask, contrast_name, direction_labels, "primary",
             )
         elif view_mode == f"Sensitivity Companion ({companion_method})":
-            _render_single_run_view(
-                companion_res_wrapper,
-                st.session_state.companion_edges_df,
-                companion_method,
-                base_atlas,
-                effect_mask,
-                contrast_name,
-                direction_labels,
-                "companion",
+            _render_single_run_tabs(
+                companion_res_wrapper, st.session_state.companion_edges_df, companion_method,
+                base_atlas, effect_mask, contrast_name, direction_labels, "companion",
             )
         else:
             primary_res = st.session_state.inference_result
             primary_edges = st.session_state.edges_df
             comp_res = companion_res_wrapper
             comp_edges = st.session_state.companion_edges_df
+            tabs = st.tabs(["Overview", "Connectivity", "Networks", "Anatomy", "Diagnostics"])
+            with tabs[0]:
+                _render_comparative_view(
+                    primary_res, primary_edges, comp_res, comp_edges,
+                    primary_method, companion_method, base_atlas, effect_mask,
+                    direction_labels, contrast_name=contrast_name,
+                )
+            with tabs[1]:
+                st.caption("Connectivity maps for both runs are shown in the Overview comparison.")
+            with tabs[2]:
+                detail_slice, _detail_status = _primary_slice_idx(unwrap_result(primary_res), context="Comparison details tab")
+                p_2d, _ = get_2d_result(primary_res, detail_slice)
+                c_2d, _ = get_2d_result(comp_res, 0)
+                sub_p, sub_c = st.tabs([f"Primary Details ({primary_method})", f"Companion Details ({companion_method})"])
+                with sub_p:
+                    _render_network_and_node_summaries(p_2d, base_atlas, primary_method, contrast_name, "compare_primary", network=True, node=False)
+                    _render_components_table(p_2d, base_atlas, primary_method, contrast_name, direction_labels, 'primary')
+                    _render_blocks_table(p_2d, base_atlas, primary_method, contrast_name, direction_labels, 'primary')
+                    _render_table_and_download(primary_edges, contrast_name, primary_method, res=p_2d, base_atlas=base_atlas)
+                with sub_c:
+                    _render_network_and_node_summaries(c_2d, base_atlas, companion_method, contrast_name, "compare_comp", network=True, node=False)
+                    _render_components_table(c_2d, base_atlas, companion_method, contrast_name, direction_labels, 'companion')
+                    _render_blocks_table(c_2d, base_atlas, companion_method, contrast_name, direction_labels, 'companion')
+                    _render_table_and_download(comp_edges, contrast_name, companion_method, res=c_2d, base_atlas=base_atlas)
+            with tabs[3]:
+                detail_slice, _detail_status = _primary_slice_idx(unwrap_result(primary_res), context="Comparison details tab")
+                p_2d, _ = get_2d_result(primary_res, detail_slice)
+                c_2d, _ = get_2d_result(comp_res, 0)
+                _render_network_and_node_summaries(p_2d, base_atlas, primary_method, contrast_name, "compare_primary", network=False, node=True)
+                _render_network_and_node_summaries(c_2d, base_atlas, companion_method, contrast_name, "compare_comp", network=False, node=True)
+                with st.container(border=True):
+                    from conninfpy.app.components.bna_annotation import render_bna_annotation_view
 
-            _render_comparative_view(
-                primary_res,
-                primary_edges,
-                comp_res,
-                comp_edges,
-                primary_method,
-                companion_method,
-                base_atlas,
-                effect_mask,
-                direction_labels,
-                contrast_name=contrast_name,
-            )
-            _render_analyze_decisions_and_diagnostics(primary_res, st.session_state.get("run_plan"), primary_method)
-
-            detail_slice, _detail_status = _primary_slice_idx(
-                unwrap_result(primary_res), context="Comparison details tab"
-            )
-            p_2d, _ = get_2d_result(primary_res, detail_slice)
-            c_2d, _ = get_2d_result(comp_res, 0)
-            tab_p, tab_c = st.tabs([f"Primary Details ({primary_method})", f"Companion Details ({companion_method})"])
-            with tab_p:
-                _render_network_and_node_summaries(p_2d, base_atlas, primary_method, contrast_name, "compare_primary")
-                _render_components_table(p_2d, base_atlas, primary_method, contrast_name, direction_labels, 'primary')
-                _render_blocks_table(p_2d, base_atlas, primary_method, contrast_name, direction_labels, 'primary')
-                _render_table_and_download(primary_edges, contrast_name, primary_method, res=p_2d)
-            with tab_c:
-                _render_network_and_node_summaries(c_2d, base_atlas, companion_method, contrast_name, "compare_comp")
-                _render_components_table(c_2d, base_atlas, companion_method, contrast_name, direction_labels, 'companion')
-                _render_blocks_table(c_2d, base_atlas, companion_method, contrast_name, direction_labels, 'companion')
-                _render_table_and_download(comp_edges, contrast_name, companion_method, res=c_2d)
+                    render_bna_annotation_view(base_atlas, embedded=True)
+            with tabs[4]:
+                _render_analyze_decisions_and_diagnostics(primary_res, st.session_state.get("run_plan"), primary_method)
+                _render_archive_export(base_atlas, effect_mask, show_button=False, show_cli=True)
     else:
-        _render_single_run_view(
-            st.session_state.inference_result,
-            st.session_state.edges_df,
-            primary_method,
-            base_atlas,
-            effect_mask,
-            contrast_name,
-            direction_labels,
-            "primary",
+        _render_single_run_tabs(
+            st.session_state.inference_result, st.session_state.edges_df, primary_method,
+            base_atlas, effect_mask, contrast_name, direction_labels, "primary",
         )
 
-    st.divider()
-    with st.container(border=True):
-        from conninfpy.app.components.bna_annotation import render_bna_annotation_view
-
-        render_bna_annotation_view(base_atlas, embedded=True)
+    _render_results_actions(base_atlas)

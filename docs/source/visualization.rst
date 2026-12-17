@@ -18,8 +18,10 @@ have the app, start with step 1.
    available locally. Keep private data on your own machine.
 2. In **1 · Matrix** upload **adjacency.csv**. The workspace reads it as binary
    adjacency without asking anything else; the **p threshold** appears only for
-   p-value matrices. Optional **Inference details** (p-value type, inference
-   unit, correction note) stay collapsed and default to *unknown*.
+   p-value matrices. Optional **Inference details** stay collapsed:
+   **Inference unit** uses the visualization default ``edges`` when omitted or
+   blank, while **p-value type** and **Correction / method note** default to
+   *unknown* (and no unit or correction is inferred).
 3. In **2 · Regions** choose **ROI table CSV** and upload **rois.csv**. The
    number of rows and the first IDs are shown so you can compare them with the
    matrix order.
@@ -38,13 +40,16 @@ have the app, start with step 1.
    region, its ID, hemisphere and pair count. Click or tap to pin the
    selection; **Clear** or **Escape** releases it. Arrow keys move between
    parcels and **Enter** pins. Search by name or ID, filter by hemisphere,
-   lobe or network, change the label size, switch to **Connected only** or
-   **All labels**, zoom with **Zoom +** or **Zoom −**, then drag to pan.
-   **Fit circle** restores the whole graph. Scrolling moves the page. **Fullscreen** also expands inside the app when an embedded
+   lobe or network, make fine label-size adjustments (±1 around default on
+   Brainnetome views), switch to **Connected only** or **All labels**, use
+   **Zoom +** and **Zoom −** for small adjustments (~±5%) around the fitted
+   circle with pan clamped inside the frame, and click **Fit circle** to
+   return to the neutral view. Scrolling moves the page. **Fullscreen** also expands inside the app when an embedded
    frame blocks native fullscreen; **Enlarge** opens a wide dialog.
-7. **Theme** switches the same circle between the dark screen default and a
-   light background for printing; printing always uses the light palette,
-   hides the controls and fits the whole circle on the page.
+7. **Theme** switches the same circle between the white default and a dark
+   screen palette. The figure opens white in the app, inside an embedded frame
+   and in the downloaded HTML; printing always uses the light palette, hides
+   the controls and fits the whole circle on the page.
 8. **Downloads and publication export** holds **Interactive HTML** (one
    offline file with the same circle; it needs no network and no other file),
    **Nodes CSV** and **Pairs CSV**. Tick **Prepare the publication figure
@@ -66,12 +71,38 @@ From an analysis
 ----------------
 
 In **Analyze**, the results page offers **Open in Visualize** for a finished
-one-sided edge-level run. The workspace then draws the corrected p-values of
-that run at the run's α, with the method, correction, inference unit and tail
-shown as provenance. Nothing is recomputed and no threshold is applied that the
-run did not use. Runs whose p-values belong to components or blocks, parameter
-grids, omnibus F tests and two-sided families are not offered, because an
-edge-level picture would misstate them.
+one-sided or two-sided edge-level run. The handoff comes from that completed
+run, not from a mutable Design or Analysis draft. It preserves the real signed
+contrast (for example, **Group 1 − Group 0**, **close − open**, or the named
+continuous predictor), method, correction, tested family, inference unit,
+tail policy and original run α as provenance. The p-values are not recomputed.
+
+The display threshold initially equals the original run α but is editable.
+Visualize selects pairs only when their corrected **p < display threshold**;
+changing this control changes only the drawing and does not recalibrate the
+family or rewrite the result. Results uses **p ≤ run α**, so an edge exactly
+equal to the threshold can be a reported detection but omitted from the
+connectogram. For a two-sided run, the original joint family and its α remain
+the provenance for both directions. Both directions are available through a
+direction filter with their pair counts shown together; the circle draws one
+direction at a time because it has no per-edge direction channel, and neither
+direction is reinterpreted as a one-sided family. Runs whose p-values belong
+to components or blocks, parameter grids, and omnibus F tests are not offered,
+because an edge-level picture would misstate them.
+
+Schaefer/Yeo matrix axes and compact Results tables use **Compact** display
+labels that retain hemisphere, network, subregion and informative suffixes,
+with stable ID suffixes for collisions and tick thinning on dense matrices.
+Visualize also offers Original, ROI ID and no-label modes, and hover retains the
+region identity. Compact labels are display-only: stored data, matching and
+canonical CSV/ZIP exports keep the full original ROI names and IDs.
+
+A handed-off run is drawn as native Brainnetome 246 only when its atlas
+metadata matches the packaged Brainnetome 246 IDs, names and hemispheres; then
+the outer gyrus and lobe rings and the lobe filters are restored in the
+matrix's original ROI order. A source label, matrix size, ID range or partial
+name match alone never selects Brainnetome rendering, and if the packaged
+atlas metadata is unavailable the run keeps its original region labels.
 
 Command line
 ------------
@@ -98,7 +129,9 @@ Prepare your own files
 * **Matrix** — a square, symmetric CSV with no header or row names. Use the
   same region order on both axes. Binary 1 means an edge is present and 0
   means absent. For p-values, only pairs with ``p < alpha`` are selected.
-  Supply the original correction and inference unit if known. Drawing
+  Supply the original correction and inference unit if known (when omitted or
+  blank, external visualization defaults the inference unit to ``edges``).
+  Drawing
   performs no statistical correction and assigns no effect direction.
 * **ROI table** — one row per matrix row, with a unique ``roi_id`` and
   ``roi_name`` or ``label``. Optionally add ``group`` and ``hemisphere``.

@@ -1149,7 +1149,7 @@ class TestAppPaths:
     def test_dataset_card_lists_known_and_unknown_facts(self):
         from streamlit.testing.v1 import AppTest
         app = AppTest.from_file(str(REPO / "conninfpy" / "app" / "streamlit_app.py"), default_timeout=180).run()
-        next(rd for rd in app.radio if rd.label == "Select Ingestion Method").set_value("Built-in data").run()
+        next(rd for rd in app.radio if rd.label == "Data source").set_value("Built-in demos").run()
         next(b for b in app.button if b.label == "Load, Preprocess & Validate Data").click().run()
         assert not app.exception
         record = app.session_state.get("dataset_preprocessing")

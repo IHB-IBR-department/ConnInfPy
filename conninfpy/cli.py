@@ -1373,7 +1373,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_conn.add_argument("--radius-mm", type=float, help="sphere radius in mm")
     p_conn.add_argument("--alpha", type=float, default=None, help="strict p < alpha threshold (p-matrix mode; default 0.05)")
     p_conn.add_argument("--p-type", choices=("raw", "adjusted", "unknown"), default=None)
-    p_conn.add_argument("--inference-unit", default="unknown")
+    p_conn.add_argument("--inference-unit", default="edges", help="unit corresponding to each matrix entry (visualization default: edges)")
     p_conn.add_argument("--correction", default="unknown", help="optional multiple-comparison / inference correction label")
     p_conn.add_argument("--dpi", type=int, default=300, help="raster figure DPI (default: 300)")
     p_conn.add_argument("--preview-only", action="store_true", help="print ROI mapping preview without rendering a figure")

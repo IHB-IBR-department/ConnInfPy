@@ -7,21 +7,20 @@ from streamlit.testing.v1 import AppTest
 APP = str(Path(__file__).resolve().parents[1] / "conninfpy" / "app" / "streamlit_app.py")
 
 
-def test_data_tab_three_top_level_sections_and_manifest_shortcut():
+def test_data_tab_source_row_and_manifest_shortcut():
     app = AppTest.from_file(APP, default_timeout=120).run()
     assert not app.exception
-    section = next(r for r in app.radio if r.label == "What would you like to do?")
-    assert section.options == ["Try an example", "ConnInfPy data", "Your data"]
-    mode = next(r for r in app.radio if r.label == "Select Ingestion Method")
-    assert "Generate Synthetic Dataset" in mode.options
-    assert "Built-in data" in mode.options
-    assert "Example manifests (datasets/)" not in mode.options
-    section.set_value("ConnInfPy data").run()
+    source = next(r for r in app.radio if r.label == "Data source")
+    assert source.options == ["Synthetic", "Built-in demos", "Conninfpy Zenodo example", "Import data"]
+    assert not any(r.label in {"What would you like to do?", "Select Ingestion Method"} for r in app.radio)
+    assert "Example manifests (datasets/)" not in source.options
+    source.set_value("Conninfpy Zenodo example").run()
     assert not app.exception
     assert any(s.label == "Select Example Manifest (.yaml)" for s in app.selectbox)
     app.button(key="data_existing_manifest_shortcut").click().run()
     assert not app.exception
     assert not any(r.label == "Select Ingestion Method" for r in app.radio)
+    assert not any(s.label == "Select Example Manifest (.yaml)" for s in app.selectbox)
     path_input = next(t for t in app.text_input if t.label == "Path to your manifest.yaml")
     assert path_input.value == ""
     assert any(b.key == "btn_inspect_folder_manifest" for b in app.button)
@@ -30,7 +29,7 @@ def test_data_tab_three_top_level_sections_and_manifest_shortcut():
 def test_own_data_manifest_path_loads():
     app = AppTest.from_file(APP, default_timeout=300).run()
     assert not app.exception
-    next(r for r in app.radio if r.label == "What would you like to do?").set_value("Your data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Import data").run()
     next(t for t in app.text_input if t.label == "Path to your manifest.yaml").set_value("datasets/nbs_schizophrenia.yaml").run()
     assert not app.exception
     assert not app.error
@@ -42,7 +41,7 @@ def test_own_data_manifest_path_loads():
 
 def test_example_manifest_option_loads():
     app = AppTest.from_file(APP, default_timeout=300).run()
-    next(r for r in app.radio if r.label == "What would you like to do?").set_value("ConnInfPy data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Conninfpy Zenodo example").run()
     assert not app.exception
     picker = next(s for s in app.selectbox if s.label == "Select Example Manifest (.yaml)")
     assert "datasets/nbs_schizophrenia.yaml" in picker.options
@@ -58,15 +57,15 @@ def test_restored_own_data_mode_selects_own_data_section():
     app.session_state["data:select_ingestion_method"] = "Dataset Manifest (data.yaml)"
     app.run()
     assert not app.exception
-    section = next(r for r in app.radio if r.label == "What would you like to do?")
-    assert section.value == "Your data"
+    source = next(r for r in app.radio if r.label == "Data source")
+    assert source.value == "Import data"
     assert any(t.label == "Path to your manifest.yaml" for t in app.text_input)
 
 
 def test_nbs_schizophrenia_example_loads():
     app = AppTest.from_file(APP, default_timeout=300).run()
     assert not app.exception
-    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Built-in demos").run()
     picker = next(s for s in app.selectbox if s.label == "Select Template Structure")
     assert "NBS-Schizophrenia" in picker.options
     picker.set_value("NBS-Schizophrenia").run()

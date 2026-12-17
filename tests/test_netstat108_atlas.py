@@ -72,8 +72,16 @@ def _assert_active_dataset_summary(app: AppTest) -> None:
     )
 
 
+def _select_variant(app: AppTest, variant_key: str) -> None:
+    """Choose the study first: the Atlas control lists only that study's atlases."""
+    next(select for select in app.selectbox if select.label == "Study").set_value(
+        variant_key.split(":")[0]
+    ).run()
+    next(select for select in app.selectbox if select.label == "Atlas").set_value(variant_key).run()
+
+
 def _load_and_reach_analysis(app: AppTest, variant_key: str) -> None:
-    next(select for select in app.selectbox if select.label == "Study and atlas").set_value(variant_key).run()
+    _select_variant(app, variant_key)
     prepare = [button for button in app.button if button.label == "Prepare ABIDE connectivity"]
     if prepare:
         prepare[0].click().run()
@@ -115,7 +123,7 @@ def test_no_sidebar_catalogue_variants_reach_analysis_with_exact_atlas(
     root = _acceptance_bundle(tmp_path / "bundle")
     app = _open_catalog(root)
     assert not app.sidebar.radio
-    next(select for select in app.selectbox if select.label == "Study and atlas").set_value(variant_key).run()
+    _select_variant(app, variant_key)
     if expected_rois is not None:
         assert any(
             f"{expected_rois}/" in item.value and "excluded ROI IDs" in item.value
@@ -233,7 +241,7 @@ def test_missing_brainnetome_blocks_then_unlabeled_and_mock_installation_recover
     root = _acceptance_bundle(tmp_path / "bundle")
     app = _open_catalog(root)
     variant = "china_open_close:Brainnetome-246"
-    next(select for select in app.selectbox if select.label == "Study and atlas").set_value(variant).run()
+    _select_variant(app, variant)
     assert any("unavailable" in item.value for item in app.error)
     assert app.button(key="load_dataset_btn").disabled
     app.radio(key="atlas_mode").set_value("No atlas metadata").run()
@@ -265,7 +273,7 @@ def test_dataset_switching_clears_previous_atlas_and_unlabeled_recovery(
 
     app.button(key="nav_step_1").click().run()
     schaefer = "ihb_open_close:Schaefer-200"
-    next(select for select in app.selectbox if select.label == "Study and atlas").set_value(schaefer).run()
+    _select_variant(app, schaefer)
     assert app.radio(key="atlas_mode").value == "Dataset metadata"
     assert any("182/200 ROIs retained" in item.value for item in app.caption)
     _load_and_reach_analysis(app, schaefer)

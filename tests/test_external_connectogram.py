@@ -596,23 +596,27 @@ def test_bna_group_and_lobe_labels_scale_without_overlaps():
     data = prepare_external_connectogram(adj, matrix_type='adjacency', roi_ids=ids, atlas=atlas)
 
     sizes = {}
-    for fs in (8.0, 16.0):
+    for fs in (14.0, 15.0, 16.0):
         ax = plot_external_connectogram(data, label_fontsize=fs)
         fig = ax.figure
         fig.canvas.draw()
         renderer = fig.canvas.get_renderer()
         # Subregions (first 246), gyri (next ~48), lobes (next 14), footer (last)
-        selected_sub = [t for t in ax.texts[:246] if t.get_visible() and ': ' in t.get_text()]
+        selected_sub = [t for t in ax.texts[:246] if t.get_visible() and t.get_text().strip()]
+        assert all(': ' not in t.get_text() and not t.get_text().endswith(('_L', '_R')) for t in selected_sub)
         scaffold_rest = [t for t in ax.texts[246:-1] if t.get_visible()]
         gyrus_sizes = [t.get_fontsize() for t in scaffold_rest if t.get_fontsize() < max(x.get_fontsize() for x in scaffold_rest)]
         lobe_sizes = [t.get_fontsize() for t in scaffold_rest if t.get_fontsize() == max(x.get_fontsize() for x in scaffold_rest)]
         assert len(selected_sub) == 57
-        assert min(gyrus_sizes) >= 14.0
-        assert min(lobe_sizes) >= 22.0
-        sizes[fs] = (min(gyrus_sizes), min(lobe_sizes))
+        # The selected ROI labels are the readable element: the outer rings only keep a modest
+        # hierarchy above them instead of dwarfing them.
+        sub_size = selected_sub[0].get_fontsize()
+        assert abs(sub_size - fs) < 1e-6
+        assert sub_size < min(gyrus_sizes) < min(lobe_sizes)
+        assert min(lobe_sizes) <= 2.2 * sub_size
+        sizes[fs] = (sub_size, min(gyrus_sizes), min(lobe_sizes))
 
-        # Verify zero overlaps across subregions, gyri, and lobes (at extreme 16pt bold,
-        # adjacent 1/246 inner-ring subregion slots may touch tangentially, never ring-to-ring or group-to-group).
+        # Zero overlaps across subregions, gyri and lobes at every slider setting.
         sub_part = [(t, _text_obb(t, renderer)) for t in ax.texts[:246] if t.get_visible() and t.get_text().strip()]
         agg_part = [(t, _text_obb(t, renderer)) for t in ax.texts[246:-1] if t.get_visible() and t.get_text().strip()]
         for i in range(len(agg_part)):
@@ -625,16 +629,16 @@ def test_bna_group_and_lobe_labels_scale_without_overlaps():
                 assert not _polys_overlap(obb_s, obb_a), (
                     f"Sub-vs-group overlap at fs={fs}: {t_s.get_text()} vs {t_a.get_text()}"
                 )
-        if fs <= 12.0:
-            for i in range(len(sub_part)):
-                for j in range(i + 1, len(sub_part)):
-                    assert not _polys_overlap(sub_part[i][1], sub_part[j][1]), (
-                        f"Sub-vs-sub overlap at fs={fs}: {sub_part[i][0].get_text()} vs {sub_part[j][0].get_text()}"
-                    )
+        for i in range(len(sub_part)):
+            for j in range(i + 1, len(sub_part)):
+                assert not _polys_overlap(sub_part[i][1], sub_part[j][1]), (
+                    f"Sub-vs-sub overlap at fs={fs}: {sub_part[i][0].get_text()} vs {sub_part[j][0].get_text()}"
+                )
         plt.close(fig)
 
-    assert sizes[16.0][0] >= sizes[8.0][0]
-    assert sizes[16.0][1] > sizes[8.0][1]
+    assert sizes[16.0][0] > sizes[14.0][0]
+    assert sizes[16.0][1] >= sizes[14.0][1]
+    assert sizes[16.0][2] > sizes[14.0][2]
 
     # When all 246 regions are selected without explicit label_fontsize, subregion texts are hidden
     # while keeping >= 246 text artists on the axes for scaffold compatibility.
@@ -643,3 +647,97 @@ def test_bna_group_and_lobe_labels_scale_without_overlaps():
     assert len(ax_full.texts) >= 246
     assert sum(1 for t in ax_full.texts[:246] if t.get_visible()) == 0
     plt.close(ax_full.figure)
+
+
+def test_bna_compact_labels_keep_full_table_identities_and_custom_names_untouched():
+    atlas = AtlasInfo.bna_246()
+    ids = ["1", "2", "5"]
+    adj = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], dtype=float)
+    bna_data = prepare_external_connectogram(adj, matrix_type="adjacency", roi_ids=ids, atlas=atlas)
+    # Table / data identities retain full _L/_R names
+    assert all(str(lbl).endswith(("_L", "_R")) for lbl in bna_data.nodes["label"])
+    ax = plot_external_connectogram(bna_data, label_fontsize=15.0)
+    visible_sub = [t.get_text() for t in ax.texts[:246] if t.get_visible() and t.get_text().strip()]
+    assert sorted(visible_sub) == ["A8m", "A8m", "A9l"]
+    lobe_texts = [t.get_text() for t in ax.texts[246:-1] if "-" in t.get_text()]
+    assert "FRO-L" in lobe_texts and "FRO-R" in lobe_texts
+    plt.close(ax.figure)
+
+    # Custom non-BNA names ending in _L / _R are never shortened
+    rois = pd.DataFrame({
+        "roi_id": ["c1", "c2", "c3"],
+        "roi_name": ["CustomSeed_L", "CustomSeed_R", "MyROI_L"],
+        "hemisphere": ["L", "R", "L"],
+        "group": ["G1", "G1", "G2"],
+    })
+    custom_data = prepare_external_connectogram(adj, matrix_type="adjacency", rois=rois)
+    ax_c = plot_external_connectogram(custom_data, label_fontsize=8.0)
+    drawn = "\n".join(t.get_text() for t in ax_c.texts)
+    assert "CustomSeed_L" in drawn and "CustomSeed_R" in drawn and "MyROI_L" in drawn
+    plt.close(ax_c.figure)
+
+
+def test_external_default_inference_unit_edges_and_cli_and_static_no_grey_labels(tmp_path, capsys):
+    from conninfpy.cli import main as cli_main
+
+    adj = np.array([[0, 1, 0], [1, 0, 0], [0, 0, 0]], dtype=float)
+    rois = pd.DataFrame({
+        "roi_id": ["r1", "r2", "r3"],
+        "roi_name": ["ROI 1", "ROI 2", "ROI 3"],
+    })
+    # Omitted, None, and blank default to "edges"; p_type and correction stay untouched
+    for kw in [{}, {"inference_unit": None}, {"inference_unit": ""}, {"inference_unit": "   "}]:
+        d = prepare_external_connectogram(
+            adj, matrix_type="adjacency", rois=rois, correction="NBS FWE", **kw
+        )
+        assert d.inference_unit == "edges"
+        assert d.p_type == "not_applicable"
+        assert d.correction == "NBS FWE"
+
+    pmat = np.array([[1.0, 0.01, 0.5], [0.01, 1.0, 0.5], [0.5, 0.5, 1.0]], dtype=float)
+    d_p = prepare_external_connectogram(pmat, matrix_type="pvalue", rois=rois, alpha=0.05)
+    assert d_p.inference_unit == "edges" and d_p.p_type == "unknown" and d_p.correction == "unknown"
+
+    # Every explicit nonblank unit is preserved verbatim
+    for explicit in ("edge", "component", "block", "unknown"):
+        d_ex = prepare_external_connectogram(adj, matrix_type="adjacency", rois=rois, inference_unit=explicit)
+        assert d_ex.inference_unit == explicit
+
+    # CLI connectogram defaults to "edges" when --inference-unit is omitted or blank, preserves explicit
+    mat_csv = tmp_path / "adj.csv"
+    rois_csv = tmp_path / "rois.csv"
+    np.savetxt(mat_csv, adj, delimiter=",", fmt="%d")
+    rois.to_csv(rois_csv, index=False)
+    out_def = tmp_path / "cli_default.svg"
+    assert cli_main([
+        "plot", "connectogram", "--adjacency-matrix", str(mat_csv), "--rois", str(rois_csv), "--out", str(out_def)
+    ]) == 0
+    assert "Inference unit: edges" in capsys.readouterr().out
+
+    out_blank = tmp_path / "cli_blank.svg"
+    assert cli_main([
+        "plot", "connectogram", "--adjacency-matrix", str(mat_csv), "--rois", str(rois_csv),
+        "--inference-unit", "   ", "--out", str(out_blank),
+    ]) == 0
+    assert "Inference unit: edges" in capsys.readouterr().out
+
+    out_exp = tmp_path / "cli_explicit.svg"
+    assert cli_main([
+        "plot", "connectogram", "--adjacency-matrix", str(mat_csv), "--rois", str(rois_csv),
+        "--inference-unit", "unknown", "--out", str(out_exp),
+    ]) == 0
+    assert "Inference unit: unknown" in capsys.readouterr().out
+
+    # Static BNA figure omits text on non-input atlas sectors even when an input ROI is isolated
+    atlas = AtlasInfo.bna_246()
+    bna_data = prepare_external_connectogram(adj, matrix_type="adjacency", roi_ids=["1", "2", "5"], atlas=atlas)
+    ax = plot_external_connectogram(bna_data, label_fontsize=15.0)
+    non_input_texts = [
+        t for idx, t in enumerate(ax.texts[:246], start=1)
+        if idx not in (1, 2, 5) and (t.get_visible() or t.get_text().strip())
+    ]
+    assert non_input_texts == []
+    # Isolated ROI #5 still keeps its bold label, and lobe/gyrus labels stay drawn
+    visible_sub = [t.get_text() for t in ax.texts[:246] if t.get_visible() and t.get_text().strip()]
+    assert sorted(visible_sub) == ["A8m", "A8m", "A9l"]
+    plt.close(ax.figure)

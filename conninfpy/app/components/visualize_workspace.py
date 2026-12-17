@@ -11,6 +11,8 @@ import hashlib
 import inspect
 import io
 import re
+from dataclasses import replace
+from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -331,19 +333,32 @@ def _render_matrix_panel(handoff: dict[str, Any] | None):
     if handoff is not None:
         tails = handoff["tails"]
         tail = next(iter(tails))
+        two_sided = handoff["provenance"].get("tail_policy") == "two-sided"
         if len(tails) > 1:
             tail = st.selectbox(
-                "Tail of the analysis result",
+                "Direction filter (two-sided family)" if two_sided else "Tail of the analysis result",
                 list(tails),
                 key=_keep_visualize_key("vz_handoff_tail"),
-                help="Each direction is its own family of tests in this run.",
+                help=(
+                    "This two-sided run tested both directions jointly under one α. Each direction keeps "
+                    "its own corrected p-values from the run; switching direction does not change the family."
+                    if two_sided
+                    else "Each direction is its own family of tests in this run."
+                ),
             )
         matrix = np.asarray(tails[tail], dtype=float)
         st.session_state["_visualize_matrix_digest"] = _matrix_digest(matrix)
-        st.caption(
-            f"From Analyze: {handoff['provenance'].get('contrast', 'result')} · "
-            f"{handoff['provenance'].get('method', '')} · {tail} tail. Corrected p-values as computed by the run."
-        )
+        if two_sided:
+            st.caption(
+                f"From Analyze: {handoff['provenance'].get('contrast', 'result')} · "
+                f"{handoff['provenance'].get('method', '')} · two-sided family (joint α = {handoff['alpha']:g}); "
+                f"showing the {tail} direction. Corrected p-values as computed by the run."
+            )
+        else:
+            st.caption(
+                f"From Analyze: {handoff['provenance'].get('contrast', 'result')} · "
+                f"{handoff['provenance'].get('method', '')} · {tail} tail. Corrected p-values as computed by the run."
+            )
         alpha = st.number_input(
             "p threshold (strictly less than)",
             min_value=0.000001,
@@ -351,8 +366,25 @@ def _render_matrix_panel(handoff: dict[str, Any] | None):
             value=float(handoff["alpha"]),
             format="%.6f",
             key=_keep_visualize_key("vz_handoff_alpha"),
-            help=f"The run's α was {handoff['alpha']:g}. Changing it here only selects pairs for drawing.",
+            help=(
+                f"The run's α was {handoff['alpha']:g} and applied jointly to both directions. "
+                "Changing it here only selects pairs for drawing; it does not recompute the family."
+                if two_sided
+                else f"The run's α was {handoff['alpha']:g}. Changing it here only selects pairs for drawing."
+            ),
         )
+        if two_sided:
+            upper = np.triu(np.ones(matrix.shape, dtype=bool), 1)
+            counts = {
+                name: int(np.count_nonzero(np.asarray(values, dtype=float)[upper] < float(alpha)))
+                for name, values in tails.items()
+            }
+            st.caption(
+                f"Both directions are in this two-sided run: pairs with corrected p < {float(alpha):g} are "
+                f"positive {counts.get('positive', 0)} and negative {counts.get('negative', 0)}. "
+                "The circle has one p-value channel per pair, so it draws one direction at a time; "
+                "use the direction filter above. The two directions are not reinterpreted as one-sided families."
+            )
         return {
             "matrix": matrix,
             "matrix_type": "pvalue",
@@ -449,10 +481,11 @@ def _render_matrix_panel(handoff: dict[str, Any] | None):
             st.caption("p-value type: not applicable for binary adjacency.")
         unit = st.text_input(
             "Inference unit",
-            value="unknown",
+            value="edges",
             key=_keep_visualize_key("vz_unit"),
-            help="What one p-value, or one 1, stands for: a single edge (edge), a component of edges "
-            "(component), a block of edges (block). It is printed on the figure and never inferred. Example: edge.",
+            help="What one p-value, or one 1, stands for: edges (visualization default when omitted or blank), "
+            "a single edge (edge), a component of edges (component), or a block of edges (block). "
+            "It is printed on the figure and never inferred from correction.",
         )
         correction = st.text_input(
             "Correction / method note",
@@ -460,8 +493,7 @@ def _render_matrix_panel(handoff: dict[str, Any] | None):
             key=_keep_visualize_key("vz_correction"),
             help="The multiplicity procedure that produced the values, e.g. NBS FWE or FDR. Recorded, never recomputed. Example (pvalues.csv): Threshold-free NBS FWE.",
         )
-    if not unit.strip():
-        unit = "unknown"
+    unit = unit.strip() or "edges"
     if not correction.strip():
         correction = "unknown"
     return {
@@ -973,10 +1005,10 @@ def _render_summary(data) -> None:
         st.info("No pair is selected by this matrix at this threshold, so the views show regions without connections.")
 
 
-def _embed_html(html: str, height: int) -> None:
+def _embed_html(html: str, height: int, *, alt: str = "Interactive connectogram") -> None:
     """Embed the self-contained document; ``st.iframe`` when the Streamlit build has it."""
     if hasattr(st, "iframe"):
-        st.iframe(html, height=int(height))
+        st.iframe(html, height=int(height), alt=alt)
     else:  # older Streamlit without st.iframe
         st_html(html, height=int(height), scrolling=True)
 
@@ -999,9 +1031,9 @@ def _open_explorer_dialog(html: str, height: int) -> None:
 
 def _publication_figure(data, *, label_fontsize: float, connected_only: bool):
     """The existing circular matplotlib connectogram: display image, PNG and SVG."""
-    from conninfpy.plot.external import plot_external_connectogram
+    from conninfpy.plot.external import PUBLICATION_LAYOUT_VERSION, plot_external_connectogram
 
-    key = (id(data), float(label_fontsize), bool(connected_only))
+    key = (id(data), data.mode, float(label_fontsize), bool(connected_only), PUBLICATION_LAYOUT_VERSION)
     cached = st.session_state.get(_FIGURE_KEY)
     if cached is not None and cached[0] == key:
         return cached[1]
@@ -1031,11 +1063,12 @@ def _render_views(data, inputs_signature) -> None:
     if hasattr(st, "dialog") and head[1].button("Enlarge", key="vz_explorer_modal", width="stretch"):
         _open_explorer_dialog(html, _explorer_height(data, compact=False))
     _embed_html(html, _explorer_height(data))
-    st.caption(
-        "Hover a sector or a label to highlight a region, its pairs and its neighbours; click to pin it, "
-        "Clear or Escape to release. Use Zoom + and − to zoom, drag when zoomed, or choose Fit circle. "
-        "The same document downloads as one offline HTML file."
-    )
+    with st.expander("How to read and interact", expanded=False):
+        st.markdown(
+            "- **Inspect**: hover any sector or label to highlight its pairs and neighbours; click to pin it, and press **Escape** or **Clear** to release.\n"
+            "- **Zoom & fullscreen**: use **Zoom +** / **Zoom −** for small adjustments around **Fit circle** (pan stays inside the frame), or **Fullscreen** / **Enlarge** for a full-viewport view.\n"
+            "- **Offline file**: download the self-contained **Interactive HTML** below to open or share this exact figure without a server."
+        )
 
     stem = "connectogram"
     with st.expander("Downloads and publication export", expanded=False):
@@ -1057,11 +1090,32 @@ def _render_views(data, inputs_signature) -> None:
         )
         if prepare:
             c1, c2 = st.columns(2)
-            label_fontsize = c1.slider(
-                "Label size (pt)", min_value=4.0, max_value=16.0, value=8.0, step=0.5,
-                key=_keep_visualize_key("vz_label_size"),
-                help="Label size of the PNG and SVG figure.",
-            )
+            if data.mode in ("native", "projection"):
+                size_key = _keep_visualize_key("vz_bna_label_size")
+                if size_key in st.session_state:
+                    try:
+                        cur_size = float(st.session_state[size_key])
+                    except (TypeError, ValueError):
+                        cur_size = 15.0
+                    st.session_state[size_key] = min(16.0, max(14.0, cur_size))
+                label_fontsize = c1.slider(
+                    "Selected ROI label size (pt)", min_value=14.0, max_value=16.0, value=15.0, step=0.5,
+                    key=size_key,
+                    help="Size in points of the selected ROI labels in the PNG and SVG figure; the gyrus and lobe rings follow it.",
+                )
+            else:
+                size_key = _keep_visualize_key("vz_label_size")
+                if size_key in st.session_state:
+                    try:
+                        cur_size = float(st.session_state[size_key])
+                    except (TypeError, ValueError):
+                        cur_size = 8.0
+                    st.session_state[size_key] = min(16.0, max(4.0, cur_size))
+                label_fontsize = c1.slider(
+                    "Label size (pt)", min_value=4.0, max_value=16.0, value=8.0, step=0.5,
+                    key=size_key,
+                    help="Label size in points in the PNG and SVG figure.",
+                )
             connected_only = c2.checkbox(
                 "Connected regions only",
                 key=_keep_visualize_key("vz_connected_only"),
@@ -1125,21 +1179,338 @@ def _prepare_handoff(matrix_inputs: dict[str, Any], handoff: dict[str, Any]):
     return prepare_external_connectogram(matrix_inputs["matrix"], rois=table, **kwargs)
 
 
+def _visualize_context_pieces(handoff: dict[str, Any]) -> list[str]:
+    from conninfpy.app.utils.workspace import dataset_summary
+
+    info = dataset_summary() or {}
+    pieces = [str(info.get("name") or "Analysis")]
+    atlas = info.get("atlas")
+    if atlas not in (None, "", "—", "Dataset metadata"):
+        pieces.append(str(atlas))
+    method = str((handoff.get("provenance") or {}).get("method") or "")
+    if method:
+        pieces.append(method)
+    return pieces
+
+
+def _render_handoff_header(handoff: dict[str, Any]) -> None:
+    pieces = _visualize_context_pieces(handoff)
+    context_html = ""
+    if pieces:
+        context_html = '<div class="analysis-context">' + "".join(
+            f"<span>{escape(piece)}</span>" for piece in pieces
+        ) + "</div>"
+    cols = st.columns([0.82, 0.18], vertical_alignment="center")
+    with cols[0]:
+        st.markdown(
+            '<div class="step-page-head"><h2>Visualize</h2>' + context_html + "</div>",
+            unsafe_allow_html=True,
+        )
+    with cols[1]:
+        if st.button("Fullscreen", key="vz_fullscreen", width="stretch"):
+            st.session_state["vz_fullscreen_requested"] = True
+            st.rerun()
+
+
+def _reset_handoff_filters(handoff: dict[str, Any]) -> None:
+    tails = list(handoff["tails"])
+    st.session_state["vz_handoff_source"] = "Analysis result"
+    st.session_state["vz_handoff_contrast"] = str((handoff.get("provenance") or {}).get("contrast") or "result")
+    st.session_state["vz_handoff_tail"] = tails[0] if tails else "positive"
+    st.session_state["vz_handoff_alpha"] = float(handoff["alpha"])
+    st.session_state["vz_handoff_network"] = "All networks"
+    st.session_state["vz_handoff_connected_only"] = True
+    st.session_state["vz_handoff_label_mode"] = "Compact"
+    st.session_state["vz_handoff_label_size"] = 11.0
+    st.session_state["vz_handoff_prepare_figure"] = False
+
+
+def _filter_handoff_display_data(data, network: str, connected_only: bool):
+    nodes = data.nodes.copy()
+    edges = data.edges.copy()
+    if network and network != "All networks" and "network" in nodes.columns:
+        net_by_id = dict(zip(nodes["id"].astype(str), nodes["network"].astype(str)))
+        mask = (
+            edges["roi_i"].astype(str).map(net_by_id).eq(network)
+            & edges["roi_j"].astype(str).map(net_by_id).eq(network)
+        )
+        edges = edges[mask].reset_index(drop=True)
+    if connected_only and not edges.empty:
+        connected = set(edges["roi_i"].astype(str)) | set(edges["roi_j"].astype(str))
+        nodes = nodes[nodes["id"].astype(str).isin(connected)].reset_index(drop=True)
+    return replace(data, nodes=nodes, edges=edges)
+
+
+def _render_handoff_filters(handoff: dict[str, Any], network_options: list[str]):
+    source = st.selectbox(
+        "Source",
+        ["Analysis result", "My files"],
+        key=_keep_visualize_key("vz_handoff_source"),
+        help="Analysis result uses the finished Analyze run; My files opens the local upload workspace.",
+    )
+    if source != "Analysis result":
+        st.session_state.pop(_HANDOFF_KEY, None)
+        st.session_state.pop(_RESULT_KEY, None)
+        st.session_state.pop(_SIGNATURE_KEY, None)
+        st.session_state.pop(_HTML_KEY, None)
+        st.session_state.pop(_FIGURE_KEY, None)
+        st.rerun()
+    contrast_label = str((handoff.get("provenance") or {}).get("contrast") or "result")
+    st.selectbox(
+        "Contrast",
+        [contrast_label],
+        key=_keep_visualize_key("vz_handoff_contrast"),
+        help="The completed run's contrast; it is fixed by the analysis provenance.",
+    )
+    tails = handoff["tails"]
+    two_sided = (handoff.get("provenance") or {}).get("tail_policy") == "two-sided"
+    tail_label = "Direction filter (two-sided family)" if two_sided else "Tail of the analysis result"
+    tail = st.selectbox(
+        tail_label,
+        list(tails),
+        key=_keep_visualize_key("vz_handoff_tail"),
+        help=(
+            "This two-sided run tested both directions jointly under one α. Each direction keeps its own corrected "
+            "p-values from the run; switching direction does not change the family."
+            if two_sided
+            else "Each direction is its own family of tests in this run."
+        ),
+    )
+    alpha = float(
+        st.number_input(
+            "Adjusted p threshold",
+            min_value=0.000001,
+            max_value=1.0,
+            value=float(handoff["alpha"]),
+            format="%.4g",
+            key=_keep_visualize_key("vz_handoff_alpha"),
+            help=(
+                f"The run's α was {handoff['alpha']:g} and applied jointly to both directions. Changing it here "
+                "only selects pairs for drawing; it does not recompute the family."
+                if two_sided
+                else f"The run's α was {handoff['alpha']:g}. Changing it here only selects pairs for drawing."
+            ) + " Visualize uses strict p < display threshold and excludes equality; Results uses p ≤ run α.",
+        )
+    )
+    network = st.selectbox(
+        "Network",
+        ["All networks", *network_options],
+        key=_keep_visualize_key("vz_handoff_network"),
+        help="Restrict the drawn pairs to one atlas network (both endpoints in that network).",
+    )
+    connected_only = st.checkbox(
+        "Connected only",
+        value=True,
+        key=_keep_visualize_key("vz_handoff_connected_only"),
+        help="Show only regions with at least one selected pair in the connectogram.",
+    )
+    with st.expander("Run and direction details", expanded=False):
+        if two_sided:
+            st.caption(
+                f"From Analyze: {contrast_label} · {(handoff.get('provenance') or {}).get('method', '')} · "
+                f"two-sided family (joint α = {handoff['alpha']:g}); showing the {tail} direction. "
+                "Corrected p-values as computed by the run."
+            )
+            upper = np.triu(np.ones(np.asarray(tails[tail]).shape, dtype=bool), 1)
+            counts = {
+                name: int(np.count_nonzero(np.asarray(values, dtype=float)[upper] < alpha))
+                for name, values in tails.items()
+            }
+            st.caption(
+                f"Both directions are in this two-sided run: pairs with corrected p < {alpha:g} are "
+                f"positive {counts.get('positive', 0)} and negative {counts.get('negative', 0)}. "
+                "The circle has one p-value channel per pair, so it draws one direction at a time; "
+                "use the direction filter above. The two directions are not reinterpreted as one-sided families."
+            )
+        else:
+            st.caption(
+                f"From Analyze: {contrast_label} · {(handoff.get('provenance') or {}).get('method', '')} · "
+                f"{tail} tail. Corrected p-values as computed by the run."
+            )
+        st.caption("Display only: strict p < threshold; equality is excluded. Results detection uses p ≤ run α.")
+    with st.expander("Labels and appearance", expanded=False):
+        label_mode = st.selectbox(
+            "Region labels",
+            ["Compact", "Original", "ROI ID", "None"],
+            key=_keep_visualize_key("vz_handoff_label_mode"),
+            help="Hover or search still shows the full region identity when labels are shortened or hidden.",
+        )
+        label_size = float(
+            st.slider(
+                "Label size (pt)",
+                min_value=9.0,
+                max_value=20.0,
+                value=11.0,
+                step=0.5,
+                key=_keep_visualize_key("vz_handoff_label_size"),
+            )
+        )
+        prepare_figure = st.checkbox(
+            "Prepare publication figure (PNG / SVG)",
+            key=_keep_visualize_key("vz_handoff_prepare_figure"),
+        )
+        appearance_slot = st.empty()
+    st.button(
+        "Reset filters",
+        key="vz_reset_filters",
+        width="stretch",
+        on_click=_reset_handoff_filters,
+        args=(handoff,),
+    )
+    download_slot = st.empty()
+    matrix = np.asarray(tails[tail], dtype=float)
+    matrix_inputs = {
+        "matrix": matrix,
+        "matrix_type": "pvalue",
+        "alpha": alpha,
+        "p_type": "adjusted",
+        "unit": handoff["inference_unit"],
+        "correction": handoff["correction"],
+        "provenance": dict(handoff["provenance"], tail=tail),
+        "signature": ("handoff", handoff["id"], tail, float(alpha)),
+        "detection": detect_matrix_kind(matrix),
+    }
+    return matrix_inputs, {
+        "tail": tail, "alpha": alpha, "network": network, "connected_only": bool(connected_only),
+        "label_mode": {"Compact": "compact", "Original": "original", "ROI ID": "roi_id", "None": "none"}[label_mode],
+        "label_size": label_size, "prepare_figure": bool(prepare_figure),
+    }, download_slot, appearance_slot
+
+
+def _build_handoff_html(data, *, label_size: float, label_mode: str) -> str:
+    html = build_explorer_html(data, label_size=label_size, label_mode=label_mode)
+    viewport_original = """  if (!h) h = num(window.innerHeight) || num(document.documentElement.clientHeight);
+  return h;
+}"""
+    viewport_fitted = """  if (!h) h = num(window.innerHeight) || num(document.documentElement.clientHeight);
+  try {
+    var hostFrame = window.frameElement;
+    if (window !== window.top && hostFrame && !hostFrame.closest('[role="dialog"], [data-testid="stDialog"]')) {
+      var hostRect = hostFrame.getBoundingClientRect();
+      var minHeight = window.parent.innerHeight <= 800 ? 280 : 380;
+      h = Math.max(minHeight, h - Math.max(0, hostRect.top) - 16);
+    }
+  } catch (e3) {}
+  return h;
+}"""
+    if viewport_original not in html:
+        raise RuntimeError("The explorer viewport hook is unavailable")
+    html = html.replace(viewport_original, viewport_fitted, 1)
+    embedded_only = """<script>
+if (window !== window.top) {
+  ["f-net", "connected", "size", "label-mode", "theme"].forEach(function (id) {
+    var control = document.getElementById(id);
+    if (control && control.closest("label")) control.closest("label").style.display = "none";
+  });
+  var compactStyle = document.createElement("style");
+  compactStyle.textContent = "#controls{gap:4px 8px;margin-bottom:3px}#info{display:none}#legend{margin-bottom:1px}#fs{display:none}details#about{display:none}@media(max-width:700px){#controls{gap:3px 5px}#controls input[type=search]{min-width:80px;width:80px}#legend{display:none}}";
+  document.head.appendChild(compactStyle);
+}
+</script>"""
+    return html.replace("</body>", embedded_only + "\n</body>")
+
+
+def _render_handoff_desktop(handoff: dict[str, Any]) -> None:
+    _render_handoff_header(handoff)
+    network_values = (handoff.get("extra_columns") or {}).get("network") or []
+    network_options = sorted({str(v) for v in network_values if str(v)})
+    left, right = st.columns([0.28, 0.72], gap="large")
+    with left:
+        matrix_inputs, filters, download_slot, appearance_slot = _render_handoff_filters(handoff, network_options)
+    if matrix_inputs is None:
+        return
+    spec = _handoff_inputs(handoff)
+    signature = (matrix_inputs["signature"], spec["signature"])
+    if st.session_state.get(_SIGNATURE_KEY) != signature:
+        st.session_state.pop(_RESULT_KEY, None)
+        st.session_state.pop(_FIGURE_KEY, None)
+        st.session_state.pop(_HTML_KEY, None)
+        st.session_state[_SIGNATURE_KEY] = signature
+        try:
+            st.session_state[_RESULT_KEY] = _prepare_handoff(matrix_inputs, handoff)
+        except (ValueError, OSError) as exc:
+            st.error(f"The analysis result cannot be shown: {exc}")
+            return
+    data = st.session_state[_RESULT_KEY]
+    display_data = _filter_handoff_display_data(data, filters["network"], filters["connected_only"])
+    html_key = (
+        id(data), signature, filters["network"], bool(filters["connected_only"]),
+        filters["label_mode"], float(filters["label_size"]), EXPLORER_VERSION,
+    )
+    cached = st.session_state.get(_HTML_KEY)
+    if cached is None or cached[0] != html_key:
+        html = _build_handoff_html(
+            display_data,
+            label_size=float(filters["label_size"]),
+            label_mode=filters["label_mode"],
+        )
+        st.session_state[_HTML_KEY] = (html_key, html)
+    else:
+        html = cached[1]
+    if st.session_state.pop("vz_fullscreen_requested", False):
+        _open_explorer_dialog(html, _explorer_height(display_data, compact=False))
+    with right:
+        head = st.columns([0.72, 0.28], vertical_alignment="center")
+        with head[0]:
+            st.markdown(f"#### {len(display_data.edges)} selected edges")
+        with head[1]:
+            st.markdown('<span class="da-badge ok">Analysis result</span>', unsafe_allow_html=True)
+        if display_data.edges.empty:
+            st.info("No pair is selected at this display threshold; regions are shown without connections.")
+        _embed_html(html, _explorer_height(display_data), alt=f"Connectogram with {len(display_data.edges)} selected edges")
+    with download_slot.container():
+        st.download_button(
+            "Interactive HTML ↓",
+            html,
+            "connectogram_interactive.html",
+            "text/html",
+            key="vz_handoff_html",
+            help="One offline file with the interactive circle; it needs no network and no other file.",
+        )
+    with appearance_slot.container():
+        d1, d2 = st.columns(2)
+        d1.download_button(
+            "Nodes CSV", data.nodes.to_csv(index=False), "connectogram_nodes.csv", "text/csv",
+            key="vz_handoff_nodes",
+        )
+        d2.download_button(
+            "Pairs CSV", data.edges.to_csv(index=False), "connectogram_pairs.csv", "text/csv",
+            key="vz_handoff_edges",
+        )
+        if filters["prepare_figure"]:
+            figure = _publication_figure(
+                data,
+                label_fontsize=float(filters["label_size"]),
+                connected_only=bool(filters["connected_only"]),
+            )
+            st.image(figure["display"], width="stretch")
+            p1, p2 = st.columns(2)
+            p1.download_button(
+                "PNG", figure["png"], "connectogram.png", "image/png",
+                key="vz_handoff_png",
+            )
+            p2.download_button(
+                "SVG", figure["svg"], "connectogram.svg", "image/svg+xml",
+                key="vz_handoff_svg",
+            )
+
+
 def render_visualize_workspace() -> None:
     """Render the Visualize workspace (matrix, regions, two linked views, exports)."""
     public = is_public_mode()
     handoff = st.session_state.get(_HANDOFF_KEY)
     if handoff is not None:
-        top = st.columns([0.8, 0.2])
-        top[0].success(
-            f"Showing the analysis result “{handoff['provenance'].get('contrast', 'result')}” "
-            f"({handoff['provenance'].get('method', '')}). No statistics are recomputed here."
-        )
-        if top[1].button("Use my own files", key="vz_clear_handoff", width="stretch"):
-            st.session_state.pop(_HANDOFF_KEY, None)
-            st.session_state.pop(_RESULT_KEY, None)
-            st.rerun()
-    elif public:
+        if st.session_state.get("_visualize_handoff_rendered_id") != handoff["id"]:
+            _reset_handoff_filters(handoff)
+            st.session_state["_visualize_handoff_rendered_id"] = handoff["id"]
+        _render_handoff_desktop(handoff)
+        return
+    st.markdown("### Visualize")
+    st.caption(
+        "Draw connectograms from a supplied matrix or a finished Analyze result; "
+        "no statistics are recomputed here. Switch to Analyze for datasets, atlases and inference."
+    )
+    if public:
         st.info(
             "External uploads are disabled in public mode. Run ConnInfPy locally (`conninfpy app`) to draw "
             "connectograms from your own files, or open an Analyze result in Visualize."

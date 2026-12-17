@@ -24,6 +24,7 @@ import io
 import json
 import platform
 import re
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
@@ -47,6 +48,9 @@ from conninfpy.app.utils.result_views import (
 
 ARCHIVE_SCHEMA_VERSION = 1
 ARCHIVE_KIND = "conninfpy-analysis-archive"
+
+# Streamlit may overlap reruns; Matplotlib construction and rendering are not thread-safe.
+_MATPLOTLIB_RENDER_LOCK = threading.RLock()
 
 # Fixed ZIP member timestamp keeps byte-identical archives for identical
 # captured facts (the content itself carries the real run times).
@@ -1506,27 +1510,46 @@ def build_analysis_archive(
     # ---- figures (α-dependent) ----
     if alpha is not None:
         method_name = str(plan.get("method") or inner.method or "analysis").upper()
-        fig, fig_info = build_connectivity_maps_figure(
-            projected, atlas=atlas, alpha=alpha, method_name=method_name,
-            run_plan=plan, effect_mask=effect_mask if effect_mask_available else None)
-        if fig is not None:
-            files["figures/connectivity_maps.png"] = _fig_bytes(fig)
-            plt.close(fig)
-        net_fig = build_network_summary_figure(projected, atlas=atlas, alpha=alpha,
-                                               method_name=method_name)
-        if net_fig is not None:
-            files["figures/network_summary.png"] = _fig_bytes(net_fig)
-            plt.close(net_fig)
-        null_fig, null_info = build_null_max_figure(projected, method_name=method_name)
-        if null_fig is not None:
-            files["figures/null_max.png"] = _fig_bytes(null_fig)
-            plt.close(null_fig)
-        if getattr(projected, "block_report", None) is not None:
-            block_fig = build_cnbs_block_figure(projected, atlas=atlas, alpha=alpha,
-                                                method_name=method_name)
-            if block_fig is not None:
-                files["figures/cnbs_blocks.png"] = _fig_bytes(block_fig)
-                plt.close(block_fig)
+        with _MATPLOTLIB_RENDER_LOCK:
+            fig = None
+            try:
+                fig, fig_info = build_connectivity_maps_figure(
+                    projected, atlas=atlas, alpha=alpha, method_name=method_name,
+                    run_plan=plan, effect_mask=effect_mask if effect_mask_available else None)
+                if fig is not None:
+                    files["figures/connectivity_maps.png"] = _fig_bytes(fig)
+            finally:
+                if fig is not None:
+                    plt.close(fig)
+            net_fig = None
+            try:
+                net_fig = build_network_summary_figure(
+                    projected, atlas=atlas, alpha=alpha, method_name=method_name
+                )
+                if net_fig is not None:
+                    files["figures/network_summary.png"] = _fig_bytes(net_fig)
+            finally:
+                if net_fig is not None:
+                    plt.close(net_fig)
+            null_fig = None
+            try:
+                null_fig, null_info = build_null_max_figure(projected, method_name=method_name)
+                if null_fig is not None:
+                    files["figures/null_max.png"] = _fig_bytes(null_fig)
+            finally:
+                if null_fig is not None:
+                    plt.close(null_fig)
+            if getattr(projected, "block_report", None) is not None:
+                block_fig = None
+                try:
+                    block_fig = build_cnbs_block_figure(
+                        projected, atlas=atlas, alpha=alpha, method_name=method_name
+                    )
+                    if block_fig is not None:
+                        files["figures/cnbs_blocks.png"] = _fig_bytes(block_fig)
+                finally:
+                    if block_fig is not None:
+                        plt.close(block_fig)
 
     # ---- manifest ----
     manifest: Dict[str, Any] = {

@@ -16,8 +16,9 @@ import numpy as np
 import pandas as pd
 
 from conninfpy.app.utils.helpers import atlas_has_networks
-from conninfpy.plot.matrices import _network_order, plot_null_max_distribution
+from conninfpy.plot.matrices import _network_order, apply_roi_tick_labels, plot_null_max_distribution
 from conninfpy.plot.networks import plot_network_summary
+from conninfpy.plot.roi_labels import build_atlas_display_labels
 from conninfpy.results import OmnibusInferenceResult
 from conninfpy.stats._estimates import COUPLING_CLASSES
 
@@ -233,21 +234,46 @@ def resolve_roi_ordering(atlas: Any, n_nodes: int) -> Tuple[np.ndarray, List[int
     return np.arange(n_nodes, dtype=int), [], [], False
 
 
+def ordered_display_labels(atlas: Any, n_nodes: int, perm: Sequence[int]) -> Optional[List[str]]:
+    """Map atlas-wide stable display labels through the matrix's display permutation."""
+    if atlas is None or len(atlas) != n_nodes:
+        return None
+    labels = build_atlas_display_labels(atlas)
+    return [labels[int(i)] for i in perm]
+
+
+def display_roi_table(frame: pd.DataFrame, atlas: Any) -> pd.DataFrame:
+    """Return a compact display copy; the canonical input/export frame is untouched."""
+    shown = frame.copy()
+    if atlas is None or shown.empty:
+        return shown
+    labels = build_atlas_display_labels(atlas)
+    for index_column, name_column in (("roi", "roi_name"), ("roi_i", "roi_i_name"), ("roi_j", "roi_j_name")):
+        if index_column in shown and name_column in shown:
+            shown[name_column] = shown[index_column].map(lambda i: labels[int(i)])
+    return shown
+
+
 def _draw_network_guides(
     ax: Any,
     n_nodes: int,
     block_starts: Sequence[int],
     block_names: Sequence[str],
     has_nets: bool,
+    roi_labels: Optional[Sequence[str]] = None,
 ) -> None:
-    """Draw matching network block separator lines and midpoint ticks when usable."""
+    """Draw network separators and either thinned ROI labels or network midpoint ticks."""
+    if has_nets and block_starts:
+        for s in block_starts[1:]:
+            ax.axvline(s - 0.5, color="dimgrey", linewidth=0.6, alpha=0.8)
+            ax.axhline(s - 0.5, color="dimgrey", linewidth=0.6, alpha=0.8)
+    if roi_labels is not None:
+        apply_roi_tick_labels(ax, roi_labels)
+        return
     if not has_nets or not block_starts:
         ax.set_xlabel("ROI (matrix index)")
         ax.set_ylabel("ROI (matrix index)")
         return
-    for s in block_starts[1:]:
-        ax.axvline(s - 0.5, color="dimgrey", linewidth=0.6, alpha=0.8)
-        ax.axhline(s - 0.5, color="dimgrey", linewidth=0.6, alpha=0.8)
     ends = list(block_starts[1:]) + [n_nodes]
     mids = [0.5 * (s + e - 1) for s, e in zip(block_starts, ends, strict=True)]
     if len(block_names) <= 24:
@@ -317,8 +343,9 @@ def build_connectivity_maps_figure(
     method_name: str = "",
     run_plan: Optional[Dict[str, Any]] = None,
     effect_mask: Optional[np.ndarray] = None,
+    screen_layout: bool = False,
 ) -> Tuple[Optional[plt.Figure], Dict[str, Any]]:
-    """Build aligned stat map, signed -log10(p) map, optional native c'beta, and optional truth mask."""
+    """Build aligned maps, optionally arranging more than two panels for readable screen display."""
     inner = unwrap_result(res_2d)
     meta = describe_result_scale_and_stat(inner, run_plan=run_plan)
     is_omnibus = meta["is_omnibus"]
@@ -353,9 +380,15 @@ def build_connectivity_maps_figure(
         panels.append("truth")
 
     n_panels = len(panels)
-    fig, axes = plt.subplots(1, n_panels, figsize=(5.2 * n_panels, 4.8), facecolor="white")
-    if n_panels == 1:
-        axes = [axes]
+    use_screen_grid = screen_layout and n_panels > 2
+    n_cols = 2 if use_screen_grid else n_panels
+    n_rows = int(np.ceil(n_panels / n_cols))
+    figsize = (12.0, 10.0) if use_screen_grid else (5.2 * n_panels, 4.8)
+    fig, axes_grid = plt.subplots(n_rows, n_cols, figsize=figsize, facecolor="white", squeeze=False)
+    axes = list(axes_grid.ravel())
+    for unused_ax in axes[n_panels:]:
+        unused_ax.remove()
+    axes = axes[:n_panels]
 
     prefix = f"{method_name}: " if method_name else ""
     stat_ord = stat_map[np.ix_(perm, perm)]
@@ -411,7 +444,11 @@ def build_connectivity_maps_figure(
             cbar.set_label("Planted effect (0 / 1)", fontsize=8)
             ax.set_title("Synthetic Ground-Truth Mask", fontsize=9)
 
-        _draw_network_guides(ax, n_nodes, block_starts, block_names, has_nets)
+        roi_labels = ordered_display_labels(atlas, n_nodes, perm)
+        _draw_network_guides(ax, n_nodes, block_starts, block_names, has_nets, roi_labels)
+        if use_screen_grid and roi_labels is not None:
+            apply_roi_tick_labels(ax, roi_labels, max_labels=16)
+            ax.tick_params(axis="both", labelsize=8)
 
     fig.tight_layout()
     if meta["inference_unit"] != "edge":
@@ -1275,7 +1312,10 @@ def build_companion_agreement_figure(
     im = ax.imshow(cat_ord, cmap=cmap, norm=norm, aspect="equal")
     cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, ticks=[-1, 0, 1, 2, 3])
     cbar.ax.set_yticklabels(["Not tested", "Neither", f"{primary_name} only", f"{comp_name} only", "Both"], fontsize=7)
-    _draw_network_guides(ax, n_nodes, block_starts, block_names, has_nets)
+    _draw_network_guides(
+        ax, n_nodes, block_starts, block_names, has_nets,
+        ordered_display_labels(atlas, n_nodes, perm),
+    )
     jacc = compat_info["summary"]["jaccard"]
     unit = compat_info.get("inference_unit", "edge")
     ax.set_title(f"{unit.capitalize()} Detection Agreement (Jaccard = {jacc:.2f})", fontsize=9)

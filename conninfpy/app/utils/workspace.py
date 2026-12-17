@@ -19,14 +19,15 @@ ANALYZE_TABS = [DATA_TAB, DESIGN_TAB, ANALYSIS_TAB, RESULTS_TAB]
 
 @st.cache_data(show_spinner=False)
 def _workflow_banner_data():
-    path = Path(__file__).resolve().parents[1] / "assets" / "conninf_workflow_banner_v2.png"
+    path = Path(__file__).resolve().parents[1] / "assets" / "conninf_workflow_banner_strip.png"
     return base64.b64encode(path.read_bytes()).decode("ascii")
 
 
 def render_workspace_banner():
     alt = (
-        "ConnInfPy: time series, connectivity matrices, model and contrast, parallel "
-        "TFNBS(+), NBS(+), t-stat (max perm), BH-FDR, and diffuse-block cNBS/FBC methods, then a connectogram."
+        "ConnInfPy workflow illustration: a brain with three coloured regional signals leads to "
+        "stacked connectivity matrices, a group design and contrast, an inference distribution "
+        "with a shaded tail, and a circular connectogram."
     )
     st.markdown(
         '<header class="workspace-banner">'
@@ -135,23 +136,42 @@ def dataset_summary():
     return info
 
 
-def render_dataset_card():
+def render_dataset_card(*, include_details: bool = True):
     info = dataset_summary()
     if info is None:
         return
-    st.markdown(f"**Active dataset: {info['name']}**")
-    cols = st.columns(3)
-    cols[0].metric("Observations", info["observations"])
-    cols[1].metric("ROIs", info["n_rois"])
-    cols[2].metric("Subjects", info.get("subjects") or "—")
-    if st.session_state.get("connectivity_data") is None and st.session_state.get("inference_result") is not None:
-        status_note = "Restored workspace (results only)"
-    else:
-        status_note = "Validated"
-    st.caption(f"{info['source']} · {info['atlas']} · {status_note}")
+    results_only = (
+        st.session_state.get("connectivity_data") is None
+        and st.session_state.get("inference_result") is not None
+    )
+    status_label = "Restored workspace (results only)" if results_only else "Validated"
+    status_class = "warn" if results_only else "ok"
+    subjects = info.get("subjects")
+    subject_text = f"<span>{escape(str(subjects))} subjects</span>" if subjects not in (None, "—") else ""
+    st.markdown(
+        f'<div class="dataset-title">Active dataset: {escape(str(info["name"]))}</div>'
+        '<div class="dataset-summary">'
+        f'<span class="dataset-badge {status_class}">{"!" if results_only else "✓"} {escape(status_label)}</span>'
+        f'<span>{escape(str(info["observations"]))} observations</span>'
+        f'<span>{escape(str(info["n_rois"]))} ROIs</span>'
+        f'{subject_text}'
+        f'<span>{escape(str(info["atlas"]))}</span>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+    if include_details:
+        render_dataset_preprocessing_details(info)
+
+
+def render_dataset_preprocessing_details(info=None):
+    """Render provenance and known/unknown preprocessing facts for the active dataset."""
+    info = dataset_summary() if info is None else info
+    if info is None:
+        return
     record = st.session_state.get("dataset_preprocessing")
     from conninfpy.app.utils.helpers import describe_per_site_facts, describe_preprocessing_facts
-    with st.expander("Preprocessing facts (known / unknown)", expanded=False):
+    with st.expander("Preprocessing details (known / unknown)", expanded=False):
+        st.caption(f"Source: {info['source']}")
         for label, value, source in describe_preprocessing_facts(record):
             st.markdown(f"- **{label}:** {value} — *{source}*")
         per_site = describe_per_site_facts(record)
@@ -249,17 +269,17 @@ def render_progress(tabs):
     for index, (tab, (_title, _status, done)) in enumerate(zip(tabs[:n_steps], step_meta[:n_steps], strict=True), start=1):
         selector = f".st-key-workspace_navigation .st-key-nav_step_{index} button"
         if done:
-            styles.append(f"{selector} {{ background: #edf8f0; border-color: #8dc5a0; color: #166534; }}")
+            styles.append(f"{selector} {{ color: #166534; border-bottom-color: #86efac; }}")
         elif running and index == 3:
-            styles.append(f"{selector} {{ background: #fff6dd; border-color: #d5b65a; color: #795800; }}")
+            styles.append(f"{selector} {{ color: #795800; border-bottom-color: #d5b65a; }}")
         if state.active_tab == tab:
-            styles.append(f"{selector} {{ border-color: #376fa6; box-shadow: inset 0 0 0 1px #376fa6; font-weight: 650; }}")
+            styles.append(f"{selector} {{ color: #1d4ed8; box-shadow: inset 0 -2px 0 #2563eb; font-weight: 700; }}")
     # Style-only HTML uses Streamlit's event container, adding no visible row.
     st.html("<style>" + "\n".join(styles) + "</style>")
     for index, (col, (title, status, done), tab) in enumerate(zip(st.columns(n_steps), step_meta[:n_steps], tabs[:n_steps], strict=True), start=1):
         with col:
             label = f"{'✓ ' if done else ''}{index}. {title}"
-            if st.button(label, key=f"nav_step_{index}", width="stretch", help=status):
+            if st.button(label, key=f"nav_step_{index}", width="content", help=status):
                 state.entry_mode = "Analyze"
                 state.next_tab = tab
                 st.rerun()

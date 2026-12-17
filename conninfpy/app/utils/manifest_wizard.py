@@ -274,7 +274,7 @@ def _check_bna_cache(use_builtin_bna: bool, checklist: list[ChecklistItem]) -> N
                 "are not in the atlas cache."
             ),
             guidance=(
-                "Prepare it in the app sidebar (Atlas metadata → Prepare BNA-246 atlas) or run "
+                "Prepare it in Data (Atlas metadata → Prepare BNA-246 atlas) or run "
                 "`conninfpy download-atlases --accept-licenses`. The manual is in the Workspace "
                 "Documentation tab."
             ),

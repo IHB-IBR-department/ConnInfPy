@@ -23,7 +23,7 @@ class TestManifestSettingsHash(unittest.TestCase):
     def test_switching_manifest_changes_settings_hash(self):
         at = AppTest.from_file(str(APP), default_timeout=120).run()
         self.assertFalse(at.exception)
-        next(r for r in at.radio if r.label == "What would you like to do?").set_value("ConnInfPy data").run()
+        next(r for r in at.radio if r.label == "Data source").set_value("Conninfpy Zenodo example").run()
         manifest = next(s for s in at.selectbox if s.label == "Select Example Manifest (.yaml)")
         first = manifest.value
         before = at.session_state["current_settings_hash"]
@@ -40,7 +40,7 @@ class TestBuiltinAbideMini(unittest.TestCase):
 
     def test_builtin_demo_loads_without_the_subject_with_missing_connectivity(self):
         at = AppTest.from_file(str(APP), default_timeout=300).run()
-        next(r for r in at.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+        next(r for r in at.radio if r.label == "Data source").set_value("Built-in demos").run()
         picker = next(s for s in at.selectbox if s.label == "Select Template Structure")
         self.assertEqual(picker.value, "ABIDE-mini")
         self.assertEqual(picker.options, ["ABIDE-mini", "OpenClose", "NBS-Schizophrenia"])

@@ -73,11 +73,11 @@ def test_ui_fresh_basic_and_advanced_tfnbs_defaults():
     app = _design_page()
     assert not app.exception
 
-    assert _by_label(app.selectbox, "Select method profile:").value == "Balanced default (TFNBS)"
-    assert _by_label(app.number_input, "Extent exponent (E)").value == pytest.approx(
+    assert _by_label(app.selectbox, "Method").value == "Balanced default (TFNBS)"
+    assert _by_label(app.number_input, "E").value == pytest.approx(
         defaults.DEFAULT_EXTENT_EXPONENT
     )
-    assert _by_label(app.number_input, "Height exponent (H)").value == pytest.approx(
+    assert _by_label(app.number_input, "H").value == pytest.approx(
         defaults.DEFAULT_HEIGHT_EXPONENT
     )
     expected_integration = (
@@ -88,7 +88,7 @@ def test_ui_fresh_basic_and_advanced_tfnbs_defaults():
         defaults.DEFAULT_START_THRESHOLD
     )
     assert (
-        _by_label(app.radio, "Permutation Budget Preset:").value
+        _by_label(app.radio, "Permutation budget").value
         == f"Exploratory ({defaults.DEFAULT_N_PERMUTATIONS} permutations)"
     )
     expected_accel = (
@@ -96,7 +96,7 @@ def test_ui_fresh_basic_and_advanced_tfnbs_defaults():
     )
     assert _by_label(app.selectbox, "Tail Acceleration").value == expected_accel
 
-    _by_label(app.radio, "Permutation Budget Preset:").set_value("Custom")
+    _by_label(app.radio, "Permutation budget").set_value("Custom")
     app = app.run()
     assert not app.exception
     assert _by_label(app.number_input, "Number of Permutations (B)").value == (
@@ -108,7 +108,7 @@ def test_ui_fbc_tfnbs_and_nbs_defaults_and_bounds():
     app = _design_page()
     assert not app.exception
 
-    _by_label(app.selectbox, "Select method profile:").set_value(
+    _by_label(app.selectbox, "Method").set_value(
         "Diffuse block effect (FBC-TFNBS/cNBS)"
     )
     app = app.run()
@@ -125,7 +125,7 @@ def test_ui_fbc_tfnbs_and_nbs_defaults_and_bounds():
     assert not app.exception
     assert _by_label(app.number_input, "Minimum block size (m_min)").value == 2
 
-    _by_label(app.selectbox, "Select method profile:").set_value(
+    _by_label(app.selectbox, "Method").set_value(
         "Classical connected component (NBS)"
     )
     app = app.run()
@@ -174,12 +174,12 @@ def test_ui_companion_defaults_and_explicit_overrides():
 
     # Explicit overrides persist across reruns.
     _by_label(app.selectbox, "Tail Acceleration").set_value("gpd")
-    _by_label(app.number_input, "Extent exponent (E)").set_value(0.5)
+    _by_label(app.number_input, "E").set_value(0.5)
     _by_label(app.number_input, "Companion Cluster-forming threshold (tau)").set_value(3.2)
     app = app.run()
     assert not app.exception
     assert _by_label(app.selectbox, "Tail Acceleration").value == "gpd"
-    assert _by_label(app.number_input, "Extent exponent (E)").value == pytest.approx(0.5)
+    assert _by_label(app.number_input, "E").value == pytest.approx(0.5)
     assert _by_label(
         app.number_input, "Companion Cluster-forming threshold (tau)"
     ).value == pytest.approx(3.2)

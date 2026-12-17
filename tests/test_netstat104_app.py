@@ -39,7 +39,7 @@ def _study(tmp_path: Path) -> Path:
 
 def _open_your_data() -> AppTest:
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(r for r in app.radio if r.label == "What would you like to do?").set_value("Your data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Import data").run()
     return app
 
 
@@ -163,7 +163,7 @@ def test_picker_discloses_transient_staging_cleans_replacement_and_redacts_paths
 def test_public_your_data_has_no_study_picker_or_server_paths(monkeypatch) -> None:
     monkeypatch.setenv("CONNINFPY_PUBLIC_MODE", "1")
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(r for r in app.radio if r.label == "What would you like to do?").set_value("Your data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Import data").run()
     assert not app.exception
     assert not any(r.label == "Study input" for r in app.radio)
     assert not any("Study folder" in t.label or "phenotype file path" in t.label for t in app.text_input)

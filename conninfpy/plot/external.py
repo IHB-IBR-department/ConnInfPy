@@ -8,6 +8,25 @@ from typing import Any, Sequence
 import numpy as np
 import pandas as pd
 
+# Publication layout of the Brainnetome circle (``_plot_bna_external``).
+# ``label_fontsize`` is the size in points of the selected ROI labels on the 28-inch
+# reference figure (clamped to a readable band); the outer rings keep only a modest
+# hierarchy above it so the inner labels stay the readable element. All values are
+# multiplied by the figure scale.
+_SUB_DEFAULT = 15.0
+_SUB_MIN = 10.0
+_SUB_MAX = 22.0
+_GYRUS_GAIN = 1.3
+_GYRUS_MIN = 14.0
+_GYRUS_MAX = 30.0
+_LOBE_GAIN = 1.65
+_LOBE_MIN = 22.0
+_LOBE_MAX = 38.0
+_SUB_STAGGER_STEP = 0.03
+_SUB_STAGGER_MAX_STEPS = 6
+# Bump when the static layout changes so cached publication images are not reused.
+PUBLICATION_LAYOUT_VERSION = 3
+
 
 @dataclass
 class ExternalConnectogram:
@@ -148,18 +167,25 @@ def _strip_nii_suffix(path_or_name: Any, fallback: str) -> str:
     return Path(name).stem or fallback
 
 
+def _normalize_external_inference_unit(inference_unit: Any) -> str:
+    """Return an explicit nonblank inference unit, defaulting omitted/blank to ``'edges'``."""
+    if inference_unit is None:
+        return "edges"
+    text = str(inference_unit).strip()
+    return text or "edges"
+
+
 def _validate_matrix(
     matrix: Any,
     *,
     matrix_type: str,
     alpha: float | None,
     p_type: str,
-    inference_unit: str,
+    inference_unit: str | None,
 ) -> tuple[np.ndarray, float | None, str]:
     if matrix_type not in ("pvalue", "adjacency"):
         raise ValueError("matrix_type must be 'pvalue' or 'adjacency'")
-    if not str(inference_unit).strip():
-        raise ValueError("inference_unit must not be empty")
+    _ = _normalize_external_inference_unit(inference_unit)
     label = "p matrix" if matrix_type == "pvalue" else "adjacency matrix"
     try:
         arr = np.asarray(matrix, dtype=float)
@@ -378,7 +404,7 @@ def prepare_external_connectogram(
     radius_mm=None,
     alpha=0.05,
     p_type="unknown",
-    inference_unit="unknown",
+    inference_unit="edges",
     correction="unknown",
     reference=None,
     rois=None,
@@ -733,7 +759,7 @@ def prepare_external_connectogram(
         edges=edges,
         alpha=eff_alpha,
         p_type=eff_p_type,
-        inference_unit=str(inference_unit),
+        inference_unit=_normalize_external_inference_unit(inference_unit),
         mode=mode,
         regions=regions,
         projection_method=projection_method,
@@ -862,8 +888,22 @@ def _text_obb_px(artist, renderer) -> np.ndarray | None:
     return np.column_stack([cx + dx * c - dy * s, cy + dx * s + dy * c])
 
 
+def _aabb(poly: np.ndarray, pad: float) -> tuple[float, float, float, float]:
+    return (
+        float(poly[:, 0].min()) - pad,
+        float(poly[:, 0].max()) + pad,
+        float(poly[:, 1].min()) - pad,
+        float(poly[:, 1].max()) + pad,
+    )
+
+
 def _obbs_overlap(p1: np.ndarray, p2: np.ndarray, pad: float = 1.5) -> bool:
     """Separating-axis overlap test for two 4x2 oriented rectangles (in px)."""
+    # Cheap axis-aligned broad phase first: most candidate pairs are far apart.
+    a0, a1, b0, b1 = _aabb(p1, pad)
+    c0, c1, d0, d1 = _aabb(p2, 0.0)
+    if a1 <= c0 or c1 <= a0 or b1 <= d0 or d1 <= b0:
+        return False
     for poly in (p1, p2):
         for i in range(4):
             edge = poly[(i + 1) % 4] - poly[i]
@@ -881,9 +921,7 @@ def _obbs_overlap(p1: np.ndarray, p2: np.ndarray, pad: float = 1.5) -> bool:
 
 def _max_radial_reach(ax, texts, default_r: float) -> float:
     """Measure max true oriented radial reach (in data units) of visible text artists."""
-    fig = ax.figure
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
+    renderer = ax.figure.canvas.get_renderer()
     inv = ax.transData.inverted()
     reach = default_r
     for artist in texts:
@@ -911,9 +949,7 @@ def _set_text_radius(texts, r_target: float) -> None:
 
 
 def _ring_radial_reach(ax, texts, default_r: float, *, quantile: float = 1.0) -> float:
-    fig = ax.figure
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
+    renderer = ax.figure.canvas.get_renderer()
     inv = ax.transData.inverted()
     reaches = []
     for artist in texts:
@@ -927,6 +963,75 @@ def _ring_radial_reach(ax, texts, default_r: float, *, quantile: float = 1.0) ->
     return max(default_r, float(np.quantile(reaches, quantile)))
 
 
+def _pava_nondecreasing(y: np.ndarray) -> np.ndarray:
+    """Closest non-decreasing sequence to ``y`` in least squares (pool adjacent violators)."""
+    vals: list[float] = []
+    counts: list[int] = []
+    members: list[list[int]] = []
+    for i, v in enumerate(np.asarray(y, dtype=float)):
+        vals.append(float(v))
+        counts.append(1)
+        members.append([i])
+        while len(vals) >= 2 and vals[-2] > vals[-1]:
+            total = counts[-2] + counts[-1]
+            vals[-2] = (vals[-2] * counts[-2] + vals[-1] * counts[-1]) / total
+            counts[-2] = total
+            members[-2] = members[-2] + members[-1]
+            vals.pop()
+            counts.pop()
+            members.pop()
+    out = np.empty(len(y), dtype=float)
+    for v, ids in zip(vals, members, strict=True):
+        for i in ids:
+            out[i] = v
+    return out
+
+
+def _spread_ring_angles(ax, meta, r_ring: float, *, pad_px: float = 3.0, rotate: bool = True):
+    """Give radial labels a uniform minimum angular separation, using the free space next to them.
+
+    ``meta`` is a list of ``(artist, original_angle_rad, on_right)``. The labels stay on one
+    ring (no radial drift); each anchor angle moves as little as possible so that no two
+    neighbours touch, and the caller draws a short leader back to the original angle.
+    """
+    renderer = ax.figure.canvas.get_renderer()
+    trans = ax.transData
+    px_per_unit = float(np.hypot(*(np.asarray(trans.transform((1.0, 0.0))) - np.asarray(trans.transform((0.0, 0.0))))))
+    items = []
+    for artist, ang, on_right in meta:
+        obb = _text_obb_px(artist, renderer)
+        thick = 0.0
+        if obb is not None:
+            thick = min(
+                float(np.hypot(*(obb[1] - obb[0]))),
+                float(np.hypot(*(obb[2] - obb[1]))),
+            )
+        a = float(np.degrees(ang))
+        if a < -90.0:
+            a += 360.0
+        items.append((np.deg2rad(a), thick, artist, on_right))
+    if not items:
+        return []
+    items.sort(key=lambda it: it[0])
+    angs = np.array([it[0] for it in items])
+    thick = np.array([it[1] for it in items])
+    if len(items) > 1 and px_per_unit > 0:
+        gaps = ((thick[:-1] + thick[1:]) / 2.0 + pad_px) / (r_ring * px_per_unit)
+        cum = np.concatenate([[0.0], np.cumsum(gaps)])
+        new = _pava_nondecreasing(angs - cum) + cum
+    else:
+        new = angs
+    leaders: list[tuple[float, float]] = []
+    for (ang, _thick, artist, on_right), q in zip(items, new, strict=True):
+        deg = float(np.degrees(q))
+        artist.set_position((r_ring * np.cos(q), r_ring * np.sin(q)))
+        if rotate:
+            artist.set_rotation(deg if on_right else deg - 180.0)
+        if abs(q - ang) > 1e-6:
+            leaders.append((ang, float(q)))
+    return leaders
+
+
 def _stagger_ring_collisions(
     ax,
     texts,
@@ -938,10 +1043,13 @@ def _stagger_ring_collisions(
     pad: float = 3.5,
     draw_leaders: bool = False,
 ) -> list[tuple[float, float, float]]:
-    """Nudge colliding adjacent labels radially outward so enlarged group/lobe labels stay readable."""
-    fig = ax.figure
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
+    """Nudge colliding adjacent labels radially outward so enlarged labels stay readable.
+
+    The transform is fixed while this runs, so each artist's oriented box is measured once and
+    then translated analytically; no canvas draw happens per step.
+    """
+    renderer = ax.figure.canvas.get_renderer()
+    trans = ax.transData
     placed: list[np.ndarray] = [
         obb for obs in obstacles if (obb := _text_obb_px(obs, renderer)) is not None
     ]
@@ -956,17 +1064,16 @@ def _stagger_ring_collisions(
             placed.append(obb)
             continue
         ux, uy = x0 / r0, y0 / r0
+        p0 = np.asarray(trans.transform((x0, y0)), dtype=float)
         steps = 0
         while any(_obbs_overlap(obb, prev, pad=pad) for prev in placed) and steps < max_steps:
             steps += 1
             r_new = r0 + steps * step
-            artist.set_position((ux * r_new, uy * r_new))
-            fig.canvas.draw()
-            renderer = fig.canvas.get_renderer()
-            obb = _text_obb_px(artist, renderer)
-            if obb is None:
-                break
+            p_new = np.asarray(trans.transform((ux * r_new, uy * r_new)), dtype=float)
+            obb = obb + (p_new - p0)
+            p0 = p_new
         if steps > 0:
+            artist.set_position((ux * (r0 + steps * step), uy * (r0 + steps * step)))
             leaders.append((ux, uy, r0 + steps * step))
         if obb is not None:
             placed.append(obb)
@@ -980,6 +1087,21 @@ def _stagger_ring_collisions(
                 zorder=1,
             )
     return leaders
+
+
+def _short_bna_label(name: str, hemisphere: str = "") -> str:
+    """Compact Brainnetome label without numeric ID prefix or trailing _L/_R."""
+    text = str(name).strip()
+    if ": " in text:
+        head, rest = text.split(": ", 1)
+        if head.strip().isdigit():
+            text = rest.strip()
+    hemi = str(hemisphere).strip().upper()
+    if hemi in ("L", "R") and text.endswith("_" + hemi):
+        return text[:-2]
+    if text.endswith(("_L", "_R")):
+        return text[:-2]
+    return text
 
 
 def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=None, connected_only=False):
@@ -1001,21 +1123,17 @@ def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=No
     ax.set_aspect("equal")
     ax.axis("off")
     scale = max(0.32, float(min(ax.figure.get_size_inches())) / 28.0)
-    base_fs = float(label_fontsize) if label_fontsize is not None else 8.0
-    sub_base = (
-        6.5
-        if label_fontsize is None
-        else (float(label_fontsize) * 0.88 if float(label_fontsize) > 7.2 else float(label_fontsize))
-    )
-    sub_fs = sub_base * scale
-    unselected_fs = max(3.2 * scale, min(5.0 * scale, sub_fs * 0.45))
-    # Scale gyrus (2nd aggregation level) and lobe (outer ring) sizes for legibility on both
-    # 500-750px screen columns and exported PNG/SVG; narrow colliding gyri stagger radially.
-    gyrus_fs = min(34.0 * scale, max(24.0 * scale, (base_fs * 1.15 + 19.0) * scale))
-    lobe_fs = min(52.0 * scale, max(36.0 * scale, (base_fs * 1.7 + 28.0) * scale))
-    title_fs = min(42.0 * scale, max(26.0 * scale, (base_fs * 1.1 + 22.0) * scale))
-    legend_fs = min(25.0 * scale, max(16.0 * scale, (base_fs * 0.7 + 13.5) * scale))
-    footer_fs = min(22.0 * scale, max(14.0 * scale, (base_fs * 0.65 + 11.5) * scale))
+    base_fs = float(label_fontsize) if label_fontsize is not None else _SUB_DEFAULT
+    # The selected ROI labels are the primary readable element of the publication figure, so
+    # ``label_fontsize`` is their size in points on the reference figure (no discount). Gyri and
+    # lobes keep only a modest hierarchy above them; narrow colliding rings stagger radially.
+    sub_fs = float(np.clip(base_fs, _SUB_MIN, _SUB_MAX)) * scale
+    unselected_fs = max(3.2 * scale, min(5.0 * scale, sub_fs * 0.28))
+    gyrus_fs = float(np.clip(sub_fs / scale * _GYRUS_GAIN, _GYRUS_MIN, _GYRUS_MAX)) * scale
+    lobe_fs = float(np.clip(sub_fs / scale * _LOBE_GAIN, _LOBE_MIN, _LOBE_MAX)) * scale
+    title_fs = float(np.clip(base_fs * 0.9 + 8.0, 16.0, 26.0)) * scale
+    legend_fs = float(np.clip(base_fs * 0.6 + 8.0, 12.0, 20.0)) * scale
+    footer_fs = float(np.clip(base_fs * 0.55 + 8.0, 11.0, 16.0)) * scale
 
     lay = _connectogram_layout(data.regions)
     selected = np.zeros(len(lay), dtype=bool)
@@ -1027,8 +1145,8 @@ def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=No
     for value in draw_nodes["bna_id"]:
         selected[int(value) - 1] = True
 
-    r_gyrus_init = 1.24
-    r_lobe_init = 1.56
+    r_gyrus_init = 1.09
+    r_lobe_init = 1.24
     _draw_bna_scaffold(
         ax,
         lay,
@@ -1056,61 +1174,161 @@ def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=No
     # without one the historical rule applies (labels only for at most 20 regions).
     n_selected = int(selected.sum())
     show_labels = n_selected <= 20 or (label_fontsize is not None and n_selected <= 80)
+    sub_meta = []
     if show_labels:
         for label, (rid, region) in zip(sub_texts, lay.iterrows(), strict=True):
             if selected[int(rid) - 1]:
-                label.set_text(f"{rid}: {region['name']}")
+                label.set_text(_short_bna_label(region["name"], region["hemisphere"]))
                 label.set_fontsize(sub_fs)
                 label.set_fontweight("bold")
                 label.set_color("#111111")
+                x, y = label.get_position()
+                sub_meta.append((label, float(np.arctan2(y, x)), label.get_ha() == "left"))
             else:
-                label.set_color("#A0A0A0")
-                label.set_fontsize(unselected_fs)
+                # Non-input atlas sectors keep only their pale sector, never grey text labels.
+                label.set_text("")
+                label.set_visible(False)
     else:
         for label in sub_texts:
+            label.set_text("")
             label.set_visible(False)
+    r_sub = 1.015
+    gyrus_meta = []
+    for t in gyrus_texts:
+        x, y = t.get_position()
+        gyrus_meta.append((t, float(np.arctan2(y, x)), t.get_ha() == "left"))
+    lobe_meta = []
+    for t in lobe_texts:
+        x, y = t.get_position()
+        lobe_meta.append((t, float(np.arctan2(y, x)), True))
+    _ = lobe_meta
 
-    lim = 2.05
-    gyrus_leaders: list[tuple[float, float, float]] = []
-    r_gyrus = 1.16
-    for _ in range(6):
-        ax.set_xlim(-lim, lim)
-        ax.set_ylim(-lim - 0.34, lim + 0.04)
-        max_sub_r = _max_radial_reach(ax, sub_texts, 1.03) if show_labels else 1.02
-        r_gyrus = max(1.16, max_sub_r + 0.045)
-        _set_text_radius(gyrus_texts, r_gyrus)
-        gyrus_leaders = _stagger_ring_collisions(
-            ax,
-            gyrus_texts,
-            r_gyrus,
-            obstacles=[t for t in sub_texts if t.get_visible()] if show_labels else (),
-            step=0.14,
-            max_steps=8,
-            draw_leaders=False,
+    # Node positions, the footer note and its padding do not depend on the label rings, so they
+    # are settled first: the label layout then runs with the final axes geometry and cannot be
+    # invalidated by the footer changing the data scale afterwards.
+    positions = {}
+    grouped = draw_nodes.groupby("bna_id", sort=False)
+    for bid, group in grouped:
+        region = lay.loc[int(bid)]
+        for k, rid in enumerate(group["id"]):
+            fraction = (k + 1) / (len(group) + 1)
+            angle = np.deg2rad(_side_angle(region.s0 + (region.s1 - region.s0) * fraction, region.hemisphere))
+            positions[rid] = np.array([0.85 * np.cos(angle), 0.85 * np.sin(angle)])
+    visible = sum(
+        1
+        for row in data.edges.itertuples(index=False)
+        if row.roi_i in positions and row.roi_j in positions
+    )
+    note = f"{visible} of {len(data.edges)} selected source pairs drawn; each line is one input pair.\nNo aggregation or new statistical test."
+    if connected_only:
+        note += f"\nConnected-only view: {len(draw_nodes)} of {int(valid.sum())} placed regions have at least one pair."
+    if not show_labels:
+        note += "\nRegion labels are omitted above 80 selected regions; the node table lists every region."
+    if data.mode == "projection":
+        cov = data.nodes["coverage"].to_numpy(dtype=float)
+        if "label overlap" in data.projection_method:
+            method = "Label sampling at source voxel centres"
+        elif "mask overlap" in data.projection_method:
+            method = "Mask sampling at source voxel centres"
+        else:
+            method = data.projection_method
+        note += (
+            f"\n{method}: {int(valid.sum())}/{len(data.nodes)} ROIs placed; "
+            f"mean coverage {cov.mean():.1%}; {int(data.nodes['ambiguous'].sum())} ambiguous/unassigned."
+            "\nDominant BNA region shown; coincident projections may overlap. See node/edge tables."
         )
-        # Anchor the lobe ring just outside the main gyrus band, then push only
-        # individual lobe labels that meet a staggered gyrus.
-        main_gyrus_r = _ring_radial_reach(ax, gyrus_texts, r_gyrus + 0.08, quantile=0.92)
-        r_lobe = max(1.36, main_gyrus_r + 0.09)
+    else:
+        note += f"\n{int(valid.sum())} input BNA regions selected; pale regions were not selected."
+    n_lines = note.count("\n") + 1
+    footer_pad = max(0.24, 0.14 + 0.045 * n_lines * (footer_fs / 14.0))
+
+    lim = 1.25
+    state: dict[str, Any] = {}
+
+    def _layout_pass(lim: float) -> float:
+        """Place every ring for the given half-extent and return the half-extent it needs."""
+        ax.set_xlim(-lim, lim)
+        ax.set_ylim(-lim - footer_pad, lim + 0.02)
+        # Equal aspect adjusts the axes box at draw time; apply it now so every extent measured
+        # in this pass uses the same data scale as the rendered figure.
+        ax.apply_aspect()
+        for artist, ang, on_right in sub_meta:
+            artist.set_position((r_sub * np.cos(ang), r_sub * np.sin(ang)))
+            deg = float(np.degrees(ang))
+            artist.set_rotation(deg if on_right else deg - 180.0)
+        state["sub_leaders"] = _spread_ring_angles(ax, sub_meta, r_sub) if show_labels else []
+        q_sub_r = _ring_radial_reach(ax, sub_texts, 1.02, quantile=0.88) if show_labels else 1.015
+        r_gyrus = max(1.06, q_sub_r + 0.035)
+        _set_text_radius(gyrus_texts, r_gyrus)
+        for artist, ang, on_right in gyrus_meta:
+            deg = float(np.degrees(ang))
+            artist.set_rotation(deg if on_right else deg - 180.0)
+        state["gyrus_leaders"] = _spread_ring_angles(ax, gyrus_meta, r_gyrus, pad_px=4.0)
+        if show_labels:
+            _stagger_ring_collisions(
+                ax,
+                gyrus_texts,
+                r_gyrus,
+                obstacles=[t for t in sub_texts if t.get_visible()],
+                step=0.07,
+                max_steps=6,
+                draw_leaders=False,
+            )
+        # Anchor the lobe ring just outside the main gyrus band; the gyrus ring spreads its
+        # anchor angles, the lobe ring still steps outward when a lobe meets a gyrus.
+        main_gyrus_r = _ring_radial_reach(ax, gyrus_texts, r_gyrus + 0.04, quantile=0.90)
+        r_lobe = max(1.18, main_gyrus_r + 0.05)
         _set_text_radius(lobe_texts, r_lobe)
-        _stagger_ring_collisions(
+        state["lobe_leaders"] = _stagger_ring_collisions(
             ax,
             lobe_texts,
             r_lobe,
             obstacles=gyrus_texts,
-            step=0.14,
-            max_steps=8,
+            step=0.12,
+            max_steps=14,
             draw_leaders=False,
         )
-        max_lobe_r = _max_radial_reach(ax, lobe_texts, r_lobe + 0.08)
-        new_lim = max(r_lobe + 0.12, max_lobe_r + 0.06)
-        if new_lim <= lim + 0.005:
+        state["r_gyrus"] = r_gyrus
+        state["r_lobe"] = r_lobe
+        max_lobe_r = _max_radial_reach(ax, lobe_texts, r_lobe + 0.04)
+        return max(r_lobe + 0.06, max_lobe_r + 0.03)
+
+    settled = False
+    for _ in range(8):
+        new_lim = _layout_pass(lim)
+        if abs(new_lim - lim) <= 0.005:
+            settled = True
             break
         lim = new_lim
-    for ux, uy, r_final in gyrus_leaders:
+    if not settled:
+        # The extent was still moving: re-run once so the final geometry is the one that was
+        # measured, otherwise the last change would invalidate the placement.
+        _layout_pass(lim)
+    sub_leaders = state["sub_leaders"]
+    gyrus_leaders = state["gyrus_leaders"]
+    lobe_leaders = state["lobe_leaders"]
+    r_gyrus = state["r_gyrus"]
+    r_lobe = state["r_lobe"]
+    for ang, q in sub_leaders:
         ax.plot(
-            [ux * (r_gyrus - 0.012), ux * (r_final - 0.015)],
-            [uy * (r_gyrus - 0.012), uy * (r_final - 0.015)],
+            [1.0 * np.cos(ang), r_sub * np.cos(q)],
+            [1.0 * np.sin(ang), r_sub * np.sin(q)],
+            color="#BEBEBE",
+            lw=0.6,
+            zorder=1,
+        )
+    for ang, q in gyrus_leaders:
+        ax.plot(
+            [0.945 * np.cos(ang), (r_gyrus - 0.006) * np.cos(q)],
+            [0.945 * np.sin(ang), (r_gyrus - 0.006) * np.sin(q)],
+            color="#B0B0B0",
+            lw=0.75,
+            zorder=1,
+        )
+    for ux, uy, r_final in lobe_leaders:
+        ax.plot(
+            [ux * (r_lobe - 0.012), ux * (r_final - 0.015)],
+            [uy * (r_lobe - 0.012), uy * (r_final - 0.015)],
             color="#B0B0B0",
             lw=0.75,
             zorder=1,
@@ -1136,18 +1354,9 @@ def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=No
                 alpha=1 if selected[int(rid) - 1] else 0.30,
             )
         )
-    positions = {}
-    grouped = draw_nodes.groupby("bna_id", sort=False)
-    for bid, group in grouped:
-        region = lay.loc[int(bid)]
-        for k, rid in enumerate(group["id"]):
-            fraction = (k + 1) / (len(group) + 1)
-            angle = np.deg2rad(_side_angle(region.s0 + (region.s1 - region.s0) * fraction, region.hemisphere))
-            positions[rid] = np.array([0.85 * np.cos(angle), 0.85 * np.sin(angle)])
     for rid, point in positions.items():
         marker = ax.plot(point[0], point[1], "o", color="#1b1b1b", markersize=3.2, zorder=5)[0]
         marker.set_gid(f"node:{rid}")
-    visible = 0
     for row in data.edges.itertuples(index=False):
         if row.roi_i not in positions or row.roi_j not in positions:
             continue
@@ -1165,7 +1374,6 @@ def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=No
         )
         patch.set_gid(f"edge:{row.roi_i}|{row.roi_j}")
         ax.add_patch(patch)
-        visible += 1
     ax.set_title(_header_text(data), fontsize=title_fs, pad=18 * scale)
     handles = [Line2D([0], [0], color=_YEO7_COLORS.get(n, "#9A9A9A"), lw=4.5 * scale) for n in present]
     ax.legend(
@@ -1178,29 +1386,7 @@ def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=No
         title="BNA network division",
         title_fontsize=legend_fs + 1.5 * scale,
     )
-    note = f"{visible} of {len(data.edges)} selected source pairs drawn; each line is one input pair.\nNo aggregation or new statistical test."
-    if connected_only:
-        note += f"\nConnected-only view: {len(draw_nodes)} of {int(valid.sum())} placed regions have at least one pair."
-    if not show_labels:
-        note += "\nRegion labels are omitted above 80 selected regions; the node table lists every region."
-    if data.mode == "projection":
-        cov = data.nodes["coverage"].to_numpy(dtype=float)
-        if "label overlap" in data.projection_method:
-            method = "Label sampling at source voxel centres"
-        elif "mask overlap" in data.projection_method:
-            method = "Mask sampling at source voxel centres"
-        else:
-            method = data.projection_method
-        note += (
-            f"\n{method}: {int(valid.sum())}/{len(data.nodes)} ROIs placed; "
-            f"mean coverage {cov.mean():.1%}; {int(data.nodes['ambiguous'].sum())} ambiguous/unassigned."
-            "\nDominant BNA region shown; coincident projections may overlap. See node/edge tables."
-        )
-    else:
-        note += f"\n{int(valid.sum())} input BNA regions selected; pale regions were not selected."
-    n_lines = note.count("\n") + 1
-    footer_pad = max(0.24, 0.14 + 0.045 * n_lines * (footer_fs / 14.0))
-    ax.set_ylim(-lim - footer_pad, lim + 0.04)
+    ax.set_ylim(-lim - footer_pad, lim + 0.02)
     ax.text(0, -lim - footer_pad * 0.52, note, ha="center", va="center", fontsize=footer_fs, color="#444")
     return ax
 

@@ -282,7 +282,7 @@ def render_atlas_controls(loader=None, *, source_key: str = "synthetic"):
                     if item.guidance and item.status != "ok":
                         st.caption(item.guidance)
         if palette:
-            st.image(str(Path(__file__).resolve().parent.parent / "assets" / palette), width="stretch")
+            st.image(str(Path(__file__).resolve().parent.parent / "assets" / palette), width=360)
         render_atlas_prepare_ui()
 
     st.session_state.active_atlas_signature = "|".join([

@@ -337,6 +337,20 @@ def _edge_result(method="tfnbs", **kwargs):
     return InferenceResult(p, q, method=method, n_permutations=100, **kwargs)
 
 
+def _two_sided_edge_result():
+    from conninfpy.results import InferenceResult
+
+    n = 6
+    positive = np.ones((n, n))
+    positive[0, 1] = positive[1, 0] = 0.004
+    positive[2, 3] = positive[3, 2] = 0.02
+    negative = np.ones((n, n))
+    negative[1, 2] = negative[2, 1] = 0.01
+    return InferenceResult(
+        positive, negative, method="tfnbs", n_permutations=100, two_tailed=True, tested_tail=None
+    )
+
+
 def test_handoff_carries_provenance_and_refuses_misleading_statistics():
     res = _edge_result()
     handoff = build_visualize_handoff(
@@ -354,8 +368,8 @@ def test_handoff_carries_provenance_and_refuses_misleading_statistics():
         build_visualize_handoff(
             component, atlas=None, alpha=0.05, contrast_name="c", method_name="cnbs", run_id=2
         )
-    two_sided = _edge_result(two_tailed=True, tested_tail=None)
-    assert "two-sided" in handoff_block_reason(two_sided)
+    two_sided = _two_sided_edge_result()
+    assert handoff_block_reason(two_sided) is None
 
 
 def test_analyze_handoff_renders_in_visualize_with_inference_facts():
@@ -369,11 +383,92 @@ def test_analyze_handoff_renders_in_visualize_with_inference_facts():
     assert len(data.nodes) == 6 and len(data.edges) == 1
     assert data.matrix_type == "pvalue" and data.p_type == "adjusted"
     assert data.provenance["source"] == "Analyze" and data.provenance["tail"] == "positive"
-    assert any("Showing the analysis result" in s.value for s in at.success)
-    assert any("p < 0.05 (adjusted)" in t for t in _texts(at))
-    at.button(key="vz_clear_handoff").click().run()
+    assert any("From Analyze: two_sample_tfnbs" in t for t in _texts(at))
+    details = next(item for item in at.expander if item.label == "Run and direction details")
+    assert any("Corrected p-values as computed by the run." in t for t in _texts(details))
+    at.selectbox(key="vz_handoff_source").set_value("My files").run()
     assert not at.exception
     assert "visualize_handoff" not in at.session_state
+
+
+def test_two_sided_handoff_keeps_joint_alpha_both_directions_and_original_p_values():
+    res = _two_sided_edge_result()
+    handoff = build_visualize_handoff(
+        res, atlas=None, alpha=0.05, contrast_name="two_sample_tfnbs", method_name="tfnbs", run_id=11
+    )
+    assert set(handoff["tails"]) == {"positive", "negative"}
+    np.testing.assert_array_equal(handoff["tails"]["positive"], res["positive"])
+    np.testing.assert_array_equal(handoff["tails"]["negative"], res["negative"])
+    assert handoff["alpha"] == 0.05
+    assert handoff["provenance"]["contrast"] == "two_sample_tfnbs"
+    assert handoff["provenance"]["alpha"] == 0.05
+    assert handoff["provenance"]["tail_policy"] == "two-sided"
+    assert handoff["provenance"]["tested_tail"] is None
+    expected_counts = res.n_significant(alpha=0.05)
+    assert expected_counts == {"positive": 2, "negative": 1}
+
+    at = _run(_app(visualize_handoff=handoff))
+    assert [e.value for e in at.error] == []
+    positive = at.session_state["visualize_result"]
+    assert len(positive.edges) == expected_counts["positive"]
+    assert sorted(positive.edges["p"].tolist()) == [0.004, 0.02]
+    assert positive.provenance["tail"] == "positive"
+    assert positive.provenance["tail_policy"] == "two-sided"
+    assert positive.alpha == 0.05 and positive.p_type == "adjusted"
+    texts = _texts(at)
+    assert any("joint α = 0.05" in t and "two-sided family" in t for t in texts)
+    assert any("positive 2 and negative 1" in t and "one direction at a time" in t for t in texts)
+
+    direction = [s for s in at.selectbox if s.key == "vz_handoff_tail"][0]
+    assert direction.label == "Direction filter (two-sided family)"
+    assert direction.options == ["positive", "negative"]
+    direction.set_value("negative").run()
+    assert not at.exception
+    negative = at.session_state["visualize_result"]
+    assert len(negative.edges) == expected_counts["negative"]
+    assert negative.edges["p"].tolist() == [0.01]
+    assert negative.provenance["tail"] == "negative"
+    assert negative.provenance["tail_policy"] == "two-sided"
+    assert negative.alpha == 0.05
+    assert np.array_equal(handoff["tails"]["positive"], res["positive"])
+    assert np.array_equal(handoff["tails"]["negative"], res["negative"])
+
+
+def test_results_page_offers_two_sided_handoff_without_one_sided_reinterpretation():
+    from streamlit.testing.v1 import AppTest as _AppTest
+
+    def _page():
+        import numpy as np
+        import streamlit as st
+        from conninfpy.app.components.inference_results import _render_visualize_handoff
+        from conninfpy.results import InferenceResult
+
+        positive = np.ones((6, 6))
+        positive[0, 1] = positive[1, 0] = 0.004
+        negative = np.ones((6, 6))
+        negative[1, 2] = negative[2, 1] = 0.01
+        st.session_state["inference_result"] = InferenceResult(
+            positive,
+            negative,
+            method="tfnbs",
+            n_permutations=100,
+            two_tailed=True,
+            tested_tail=None,
+        )
+        st.session_state["run_plan"] = {"alpha": 0.05, "method": "tfnbs"}
+        _render_visualize_handoff(None)
+
+    at = _AppTest.from_function(_page).run()
+    assert not at.exception
+    button = at.button(key="results_open_in_visualize")
+    assert button.disabled is False
+    button.click().run()
+    assert not at.exception
+    assert at.session_state["entry_mode"] == "Visualize"
+    handoff = at.session_state["visualize_handoff"]
+    assert set(handoff["tails"]) == {"positive", "negative"}
+    assert handoff["provenance"]["tail_policy"] == "two-sided"
+    assert handoff["provenance"]["method"] == "TFNBS" and handoff["alpha"] == 0.05
 
 
 def test_results_page_offers_the_handoff_button_and_switches_mode():
@@ -599,7 +694,10 @@ def test_single_circle_is_full_width_and_can_be_enlarged():
     assert any(b.label == "Enlarge" for b in at.button)
     # the interactive document is built once for the current inputs
     assert at.session_state["_visualize_explorer_html"][0][0] == id(at.session_state["visualize_result"])
-    assert any("Hover a sector" in c.value for c in at.caption)
+    assert not any("Hover a sector" in c.value for c in at.caption)
+    help_expanders = [e for e in at.expander if e.label == "How to read and interact"]
+    assert len(help_expanders) == 1
+    assert any("hover any sector" in m.value.lower() for m in help_expanders[0].markdown)
     # connected-only belongs to the publication export and keeps every region in the exported tables
     at.checkbox(key="vz_prepare_figure").set_value(True).run()
     at.checkbox(key="vz_connected_only").set_value(True).run()
@@ -670,3 +768,327 @@ def test_walkthrough_example_hints_appear_in_help_tooltips():
     parcel_helps = [u.proto.help for u in at.get("file_uploader")]
     assert any("parcellation.nii.gz" in h for h in parcel_helps)
     assert any("rois.csv" in h for h in parcel_helps)
+
+
+def test_publication_label_slider_depends_on_mode_and_clamps_stale_state():
+    from conninfpy.atlas.resources import atlas_resource_available
+
+    adj, _pvals, ids, rois = _example()
+    # Generic custom mode: 4-16 default 8 step 0.5, key vz_label_size, neutral help
+    at = _run(_app({"vz_matrix": _matrix_bytes(adj, "adjacency.csv"), "vz_rois": _csv_bytes(rois)}))
+    at.selectbox(key="vz_source").set_value(_SOURCE_ROI_TABLE).run()
+    at.checkbox(key="vz_prepare_figure").set_value(True).run()
+    assert not at.exception
+    slider_custom = [s for s in at.slider if s.key == "vz_label_size"][0]
+    assert slider_custom.label == "Label size (pt)"
+    assert slider_custom.proto.min == 4.0 and slider_custom.proto.max == 16.0
+    assert slider_custom.value == 8.0 and slider_custom.proto.step == 0.5
+    assert "selected ROI" not in slider_custom.proto.help
+
+    if not atlas_resource_available("bna246_hierarchy.csv"):
+        pytest.skip("Brainnetome hierarchy not in the local atlas cache")
+
+    # Switch to native Brainnetome mode with pre-seeded stale out-of-range state on vz_bna_label_size
+    ids_file = NamedBytes(("\n".join(ids) + "\n").encode("utf-8"), "brainnetome_ids.txt")
+    at.session_state["vz_bna_label_size"] = 20.0
+    at.session_state["_visualize_uploads"] = {
+        "vz_matrix": _matrix_bytes(adj, "adjacency.csv"),
+        "vz_ids": ids_file,
+    }
+    at.selectbox(key="vz_source").set_value(_SOURCE_ATLAS_IDS).run()
+    assert not at.exception
+    slider_bna = [s for s in at.slider if s.key == "vz_bna_label_size"][0]
+    assert slider_bna.label == "Selected ROI label size (pt)"
+    assert slider_bna.proto.min == 14.0 and slider_bna.proto.max == 16.0
+    assert slider_bna.value == 16.0  # clamped cleanly instead of crashing or keeping 20.0
+    assert at.session_state["_visualize_publication_figure"][0][1] == "native"
+
+
+def test_upload_ui_defaults_inference_unit_to_edges_and_preserves_explicit():
+    adj, _pvals, _ids, rois = _example()
+    at = _run(_app({"vz_matrix": _matrix_bytes(adj), "vz_rois": _csv_bytes(rois)}))
+    at.selectbox(key="vz_source").set_value(_SOURCE_ROI_TABLE).run()
+    assert not at.exception
+    assert at.text_input(key="vz_unit").value == "edges"
+    assert at.session_state["visualize_result"].inference_unit == "edges"
+    assert at.session_state["visualize_result"].correction == "unknown"
+
+    # Setting correction note must never infer inference_unit; blank unit still defaults to "edges"
+    at.text_input(key="vz_correction").set_value("NBS FWE").run()
+    at.text_input(key="vz_unit").set_value("   ").run()
+    assert at.session_state["visualize_result"].inference_unit == "edges"
+    assert at.session_state["visualize_result"].correction == "NBS FWE"
+
+    # Every explicit nonblank unit including "unknown" and "edge" is preserved verbatim
+    for explicit in ("edge", "component", "block", "unknown"):
+        at.text_input(key="vz_unit").set_value(explicit).run()
+        assert at.session_state["visualize_result"].inference_unit == explicit
+
+
+def _bna_handoff_setup(atlas=None, *, n=246):
+    from conninfpy.atlas import AtlasInfo
+    from conninfpy.results import InferenceResult
+
+    if atlas is None:
+        atlas = AtlasInfo.bna_246()
+    positive = np.ones((n, n), dtype=float)
+    positive[0, 1] = positive[1, 0] = 0.004
+    negative = np.ones((n, n), dtype=float)
+    if n > 3:
+        negative[2, 3] = negative[3, 2] = 0.01
+    elif n > 1:
+        negative[0, 1] = negative[1, 0] = 0.01
+    result = InferenceResult(
+        positive, negative, method="tfnbs", n_permutations=100, two_tailed=True, tested_tail=None
+    )
+    return result, positive, negative
+
+
+def test_handoff_recognizes_verified_bna_metadata_in_matrix_order_with_both_directions():
+    import dataclasses
+
+    from conninfpy.atlas import AtlasInfo, atlas_resource_available
+    from conninfpy.app.components.visualize_workspace import _prepare_handoff
+    from conninfpy.plot.explorer import explorer_payload
+
+    if not atlas_resource_available("bna246_hierarchy.csv"):
+        pytest.skip("Brainnetome hierarchy not in the local atlas cache")
+    base = AtlasInfo.bna_246()
+    order = np.random.default_rng(13).permutation(len(base))
+    atlas = dataclasses.replace(
+        base,
+        labels=[base.labels[i] for i in order],
+        networks=[base.networks[i] for i in order],
+        hemisphere=[base.hemisphere[i] for i in order],
+        label_ids=base.label_ids[order],
+        source="local/cache/rois.csv",  # no "brainnetome" in the source string
+    )
+    result, positive, negative = _bna_handoff_setup(atlas)
+    handoff = build_visualize_handoff(
+        result, atlas=atlas, alpha=0.05, contrast_name="two_sample_tfnbs", method_name="tfnbs", run_id=21
+    )
+    expected_ids = [str(int(v)) for v in base.label_ids[order]]
+    expected_labels = [base.labels[i] for i in order]
+    assert handoff["native"] is True
+    assert handoff["roi_ids"] == expected_ids
+    assert handoff["roi_labels"] == expected_labels
+    assert set(handoff["tails"]) == {"positive", "negative"}
+    np.testing.assert_array_equal(handoff["tails"]["positive"], positive)
+    np.testing.assert_array_equal(handoff["tails"]["negative"], negative)
+    assert handoff["alpha"] == 0.05
+    assert handoff["provenance"]["tail_policy"] == "two-sided"
+
+    matrices = {}
+    for tail in ("positive", "negative"):
+        matrix_inputs = {
+            "matrix": handoff["tails"][tail],
+            "alpha": handoff["alpha"],
+            "unit": handoff["inference_unit"],
+            "correction": handoff["correction"],
+            "provenance": dict(handoff["provenance"], tail=tail),
+        }
+        data = _prepare_handoff(matrix_inputs, handoff)
+        assert data.mode == "native"
+        assert data.nodes["id"].tolist() == expected_ids
+        assert data.nodes["label"].tolist() == expected_labels
+        assert data.alpha == 0.05
+        matrices[tail] = data
+    assert matrices["positive"].edges["p"].tolist() == [0.004]
+    assert matrices["negative"].edges["p"].tolist() == [0.01]
+
+    payload = explorer_payload(matrices["positive"])
+    assert payload["scaffold"] is True
+    assert [node["id"] for node in payload["nodes"]] == expected_ids
+    assert [node["full"] for node in payload["nodes"]] == expected_labels
+    lobes = {node["lobe"] for node in payload["nodes"]}
+    assert lobes == {"Frontal", "Insular", "Limbic", "Occipital", "Parietal", "Subcortical", "Temporal"}
+    assert not any(parcel["kind"] == "atlas" for parcel in payload["parcels"])
+    assert all(parcel.get("gyrus") for parcel in payload["parcels"])
+    assert all(parcel.get("gyrus_name") for parcel in payload["parcels"])
+
+
+def test_handoff_recognizes_names_only_bna_metadata_by_package_names():
+    import dataclasses
+
+    from conninfpy.atlas import AtlasInfo, atlas_resource_available
+
+    if not atlas_resource_available("bna246_hierarchy.csv"):
+        pytest.skip("Brainnetome hierarchy not in the local atlas cache")
+    base = AtlasInfo.bna_246()
+    order = np.arange(len(base))[::-1]
+    atlas = dataclasses.replace(
+        base,
+        labels=[base.labels[i] for i in order],
+        networks=[base.networks[i] for i in order],
+        hemisphere=[base.hemisphere[i] for i in order],
+        label_ids=None,
+        source="custom.csv",
+    )
+    result, _positive, _negative = _bna_handoff_setup(atlas)
+    handoff = build_visualize_handoff(
+        result, atlas=atlas, alpha=0.05, contrast_name="two_sample_tfnbs", method_name="tfnbs", run_id=22
+    )
+    assert handoff["native"] is True
+    assert handoff["roi_ids"] == [str(int(v)) for v in base.label_ids[order]]
+    assert handoff["roi_labels"] == [base.labels[i] for i in order]
+
+
+def test_handoff_recognizes_packaged_bna_csv_with_default_source():
+    import dataclasses
+
+    from conninfpy.atlas import AtlasInfo, atlas_resource_available, atlas_resource_path
+
+    if not atlas_resource_available("bna246.csv") or not atlas_resource_available("bna246_hierarchy.csv"):
+        pytest.skip("Brainnetome resources not in the local atlas cache")
+    atlas = AtlasInfo.from_csv(atlas_resource_path("bna246.csv"))
+    assert "brainnetome" not in str(atlas.source).lower()
+    result, _positive, _negative = _bna_handoff_setup(atlas, n=len(atlas))
+    handoff = build_visualize_handoff(
+        result, atlas=atlas, alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=29
+    )
+    assert handoff["native"] is True
+    assert handoff["roi_ids"] == [str(int(v)) for v in atlas.label_ids]
+    assert handoff["roi_labels"] == atlas.labels
+
+    order = [200, 1, 56, 246]
+    subset = dataclasses.replace(
+        atlas,
+        labels=[atlas.labels[i - 1] for i in order],
+        networks=[atlas.networks[i - 1] for i in order],
+        hemisphere=[atlas.hemisphere[i - 1] for i in order],
+        coords=atlas.coords[[i - 1 for i in order]],
+        label_ids=atlas.label_ids[[i - 1 for i in order]],
+        source="subset.csv",
+    )
+    sub_result, _p, _q = _bna_handoff_setup(subset, n=len(order))
+    handoff = build_visualize_handoff(
+        sub_result, atlas=subset, alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=30
+    )
+    assert handoff["native"] is True
+    assert handoff["roi_ids"] == [str(i) for i in order]
+    assert handoff["roi_labels"] == subset.labels
+    from conninfpy.app.components.visualize_workspace import _prepare_handoff
+    from conninfpy.plot.explorer import explorer_payload
+
+    matrix_inputs = {
+        "matrix": handoff["tails"]["positive"],
+        "alpha": handoff["alpha"],
+        "unit": handoff["inference_unit"],
+        "correction": handoff["correction"],
+        "provenance": dict(handoff["provenance"], tail="positive"),
+    }
+    data = _prepare_handoff(matrix_inputs, handoff)
+    payload = explorer_payload(data)
+    assert payload["scaffold"] is True
+    assert [node["id"] for node in payload["nodes"]] == [str(i) for i in order]
+    assert sum(1 for parcel in payload["parcels"] if parcel["kind"] == "atlas") == 242
+
+
+def test_handoff_rejects_fractional_bna_id_truncation():
+    from conninfpy.atlas import atlas_resource_available
+
+    if not atlas_resource_available("bna246_hierarchy.csv"):
+        pytest.skip("Brainnetome hierarchy not in the local atlas cache")
+
+    class FakeAtlas:
+        def __init__(self, label_ids):
+            self.labels = ["A8m_L", "A8m_R"]
+            self.networks = ["Frontal", "Frontal"]
+            self.hemisphere = ["L", "R"]
+            self.label_ids = np.asarray(label_ids, dtype=object)
+            self.source = "Brainnetome Atlas"
+
+        def __len__(self):
+            return len(self.labels)
+
+    result, _p, _q = _bna_handoff_setup(FakeAtlas([1, 2]), n=2)
+    for bad_ids in ([1.5, 2], ["1.5", 2], [1.2, 2]):
+        handoff = build_visualize_handoff(
+            result, atlas=FakeAtlas(bad_ids), alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=31
+        )
+        assert handoff["native"] is False
+    good = build_visualize_handoff(
+        result, atlas=FakeAtlas([1, 2]), alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=32
+    )
+    assert good["native"] is True
+
+
+def test_handoff_never_infers_bna_from_size_source_or_partial_matching_metadata():
+    import dataclasses
+
+    from conninfpy.atlas import AtlasInfo, atlas_resource_available
+
+    if not atlas_resource_available("bna246_hierarchy.csv"):
+        pytest.skip("Brainnetome hierarchy not in the local atlas cache")
+    base = AtlasInfo.bna_246()
+    result, _positive, _negative = _bna_handoff_setup(base, n=len(base))
+
+    generic = dataclasses.replace(
+        base,
+        labels=[f"Region_{i + 1}" for i in range(len(base))],
+        source="Brainnetome Atlas 246",  # loose source alone is not evidence
+    )
+    handoff = build_visualize_handoff(
+        result, atlas=generic, alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=23
+    )
+    assert handoff["native"] is False
+
+    swapped = list(base.labels)
+    swapped[0], swapped[1] = swapped[1], swapped[0]
+    mismatched = dataclasses.replace(base, labels=swapped, source="Fan et al. Brainnetome Atlas")
+    handoff = build_visualize_handoff(
+        result, atlas=mismatched, alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=24
+    )
+    assert handoff["native"] is False
+
+    wrong_hemi = list(base.hemisphere)
+    wrong_hemi[0], wrong_hemi[1] = wrong_hemi[1], wrong_hemi[0]
+    bad_hemi = dataclasses.replace(base, hemisphere=wrong_hemi)
+    handoff = build_visualize_handoff(
+        result, atlas=bad_hemi, alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=25
+    )
+    assert handoff["native"] is False
+
+    # Names-only partial rows are still only a partial name match.
+    subset = dataclasses.replace(
+        base,
+        labels=base.labels[:57],
+        networks=base.networks[:57],
+        hemisphere=base.hemisphere[:57],
+        coords=base.coords[:57],
+        label_ids=None,
+        source="Brainnetome Atlas",
+    )
+    sub_result, _p, _q = _bna_handoff_setup(subset, n=57)
+    handoff = build_visualize_handoff(
+        sub_result, atlas=subset, alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=26
+    )
+    assert handoff["native"] is False
+
+
+def test_handoff_missing_bna_resources_fall_back_safely(monkeypatch):
+    from conninfpy.atlas import AtlasInfo, atlas_resource_available
+
+    if not atlas_resource_available("bna246_hierarchy.csv"):
+        pytest.skip("Brainnetome hierarchy not in the local atlas cache")
+    base = AtlasInfo.bna_246()
+    result, _positive, _negative = _bna_handoff_setup(base)
+
+    monkeypatch.setattr("conninfpy.atlas.atlas_resource_available", lambda name: False)
+    handoff = build_visualize_handoff(
+        result, atlas=base, alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=27
+    )
+    assert handoff["native"] is False
+    assert handoff["roi_ids"] == [str(int(v)) for v in base.label_ids]
+    assert handoff["roi_labels"] == base.labels
+
+    monkeypatch.setattr("conninfpy.atlas.atlas_resource_available", lambda name: True)
+
+    def _fail():
+        raise OSError("missing packaged hierarchy")
+
+    monkeypatch.setattr("conninfpy.atlas.read_bna_hierarchy", _fail)
+    handoff = build_visualize_handoff(
+        result, atlas=base, alpha=0.05, contrast_name="c", method_name="tfnbs", run_id=28
+    )
+    assert handoff["native"] is False

@@ -159,7 +159,7 @@ def _bundle(root: Path) -> Path:
 
 def _open_catalog(path: Path) -> AppTest:
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(radio for radio in app.radio if radio.label == "What would you like to do?").set_value("ConnInfPy data").run()
+    next(radio for radio in app.radio if radio.label == "Data source").set_value("Conninfpy Zenodo example").run()
     next(
         field for field in app.text_input
         if field.label == "Extracted ConnInfPy bundle root or study folder"
@@ -365,7 +365,8 @@ def test_abide_app_prepares_and_applies_diagnosis_age_then_clean_custom(tmp_path
 def test_china_app_preview_load_uses_ec1_and_close_minus_open(tmp_path: Path) -> None:
     root = _bundle(tmp_path / "bundle")
     app = _open_catalog(root)
-    next(select for select in app.selectbox if select.label == "Study and atlas").set_value(
+    next(select for select in app.selectbox if select.label == "Study").set_value("china_open_close").run()
+    next(select for select in app.selectbox if select.label == "Atlas").set_value(
         "china_open_close:Brainnetome-246"
     ).run()
     text = "\n".join(item.value for item in app.markdown)
@@ -398,12 +399,11 @@ def test_china_app_preview_load_uses_ec1_and_close_minus_open(tmp_path: Path) ->
 def test_cloud_catalogue_guides_to_local_import_without_server_paths(monkeypatch) -> None:
     monkeypatch.setenv("CONNINFPY_PUBLIC_MODE", "1")
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(radio for radio in app.radio if radio.label == "What would you like to do?").set_value("ConnInfPy data").run()
+    next(radio for radio in app.radio if radio.label == "Data source").set_value("Conninfpy Zenodo example").run()
     assert not app.exception
     assert any("available only in the local app" in info.value for info in app.info)
     assert not any(field.label == "Extracted ConnInfPy bundle root or study folder" for field in app.text_input)
-    assert not any(select.label in {"Study and atlas", "Analysis"} for select in app.selectbox)
-    next(radio for radio in app.radio if radio.label == "What would you like to do?").set_value("Try an example").run()
-    next(radio for radio in app.radio if radio.label == "Select Ingestion Method").set_value("Built-in data").run()
+    assert not any(select.label in {"Study", "Atlas", "Analysis"} for select in app.selectbox)
+    next(radio for radio in app.radio if radio.label == "Data source").set_value("Built-in demos").run()
     template = next(select for select in app.selectbox if select.label == "Select Template Structure")
     assert set(template.options) == {"ABIDE-mini", "OpenClose"}

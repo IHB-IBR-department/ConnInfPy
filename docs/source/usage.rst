@@ -909,29 +909,37 @@ The guided application (Streamlit)
 ----------------------------------
 
 Analyze follows *Data → Design → Analysis → Results*. The compact dataset
-summary stays visible across these steps. Design drafts and an existing
-completed result are separate: returning to Design and changing controls does
-not rewrite the completed run's settings, exports, or Visualize handoff. A new
-result is published only after an explicit run; results whose loaded dataset or
-atlas no longer matches are not presented as current.
+summary stays visible across these steps. *Design* defines the scientific
+question, contrast and run settings; *Analysis* reviews that draft and starts
+the run. *Results* reports the completed run, and *Visualize* is a separate
+drawing workspace for eligible handed-off results. Design and Analysis drafts
+are separate from an existing completed result: returning to either step and
+changing controls does not rewrite the completed run's settings, exports, or
+Visualize handoff. A new result is published only after an explicit run;
+results whose loaded dataset or atlas no longer matches are not presented as
+current.
 
-The Data step has three routes. *Try an example* contains the synthetic
-generator and bundled examples. *ConnInfPy data* opens downloaded study
-catalogues and the example manifests shipped with a checkout. *Your data*
-accepts uploads in public mode and manifest imports locally, with a direct
-shortcut for an existing manifest. Cloud built-ins are limited to ABIDE-mini
-and OpenClose; downloaded catalogues and full studies require the local app.
-Custom lab templates are not public dataset choices in either local or Cloud
-mode. Locally they require the explicit ``CONNINFPY_ENABLE_LOCAL_TEMPLATES``
-opt-in and appear only under *Your data* → *Internal lab access*. Loader
-classes remain available to explicit manifests.
+The Data step has one *Data source* row with four routes. *Synthetic* holds
+the synthetic generator. *Built-in demos* loads the bundled examples and is
+offered only where the demo files exist. *Conninfpy Zenodo example* opens
+downloaded study catalogues and the example manifests shipped with a checkout.
+*Import data* accepts uploads in public mode and manifest imports locally, and
+*Open manifest* at the end of the row jumps there for an existing manifest.
+Cloud built-ins are limited to ABIDE-mini and OpenClose; downloaded catalogues
+and full studies require the local app. Custom lab templates are not public
+dataset choices in either local or Cloud mode. Locally they require the
+explicit ``CONNINFPY_ENABLE_LOCAL_TEMPLATES`` opt-in and appear only under
+*Import data* → *Internal lab access*. Loader classes remain available to
+explicit manifests.
 
-Locally, *ConnInfPy data* accepts either the extracted bundle root or one of its
-study folders. Discovery recognizes ABIDE I CC200, China Open–Close
-(Brainnetome), and IHB Open–Close (Brainnetome and Schaefer-200). It offers only
+Locally, *Conninfpy Zenodo example* accepts either the extracted bundle root or
+one of its study folders. Discovery recognizes ABIDE I CC200, China Open–Close
+(Brainnetome), and IHB Open–Close (Brainnetome and Schaefer-200). Separate
+*Study* and *Atlas* selections followed by *Analysis* offer only the
 atlas/analysis combinations whose bundled manifest and preset are present and
-valid. Every combination uses the same manifest loader as an explicitly entered
-manifest. Presets populate editable Design controls after the new dataset resets
+valid. The selected source, study, atlas and analysis are kept in a saved
+workspace. Every combination uses the same manifest loader as an explicitly
+entered manifest. Presets populate editable Design controls after the new dataset resets
 old controls; *Custom design* starts without values from an earlier preset.
 The ABIDE diagnosis preset tests **ASD − HC**; the age preset uses a continuous
 age GLM with sex, mean FD and site. Open–Close presets test **close − open**.
@@ -975,7 +983,7 @@ inputs, invalid existing output and preparation errors name the action required.
 Public/Cloud mode instead directs catalogue users to this local-import workflow;
 it does not accept server paths.
 
-*Your data* also has expandable input guidance and four downloadable **synthetic
+*Import data* also has expandable input guidance and four downloadable **synthetic
 format examples**, whose values have no scientific meaning. The packaged ZIPs
 are available from an installed wheel as well as a source checkout. Each archive
 contains a participant table and atlas metadata; the NIfTI examples also contain
@@ -987,7 +995,7 @@ decision, and the fMRIPrep example also needs BOLD–confound pairing review. It
 confound pairs are complete, so no unregressed-extraction choice is needed.
 These downloads do not enable server paths or study pickers in public/Cloud mode.
 
-Locally, *Your data* → *Import a study folder or file* can inspect a folder of
+Locally, *Import data* → *Import a study folder or file* can inspect a folder of
 connectivity matrices or regional time series, a 3D NumPy stack, preprocessed
 NIfTI images, or fMRIPrep derivatives. A direct path is read in place: NumPy
 stacks use memory maps where possible and NIfTI inspection reads image headers.
@@ -1015,7 +1023,7 @@ view, edit, revalidate, and download the YAML; any YAML or review change makes
 the previous validation stale. Changed review decisions must be applied before
 revalidation. For a direct-path import, save the downloaded
 manifest at the displayed source root or adjust its relative paths before
-reuse. Public/Cloud mode retains upload-only *Your data* import and does not
+reuse. Public/Cloud mode retains upload-only *Import data* import and does not
 offer server-side study paths or pickers.
 
 The *Design* step exposes four package capabilities that are otherwise
@@ -1079,6 +1087,22 @@ conclusion for a cell chosen after the data were seen, no p-value based
 automatic best-cell selection exists, and browsing does not rewrite the
 declared primary cell in the run plan or in an export. Grid values and the
 declared cell appear in the replay facts of the archive.
+
+*Results* reports the signed contrast direction from the completed run plan,
+not from a later editable draft. Its detections use corrected **p ≤ run α**;
+NBS components and cNBS blocks retain their native inference units rather
+than presenting member edges as independent findings. Schaefer/Yeo matrix
+axes and compact tables use display-only Compact labels, with hemisphere,
+network, subregion and stable collision suffixes and thinned ticks on dense
+matrices. Full original ROI names and IDs remain the stored and canonical
+CSV/ZIP export representation.
+
+For eligible edge-level results, *Open in Visualize* hands off the completed
+run without re-testing. Visualize starts at the original α but its editable
+drawing threshold is strict (**p < display threshold**), so equality can be a
+Results detection yet be omitted from the drawing. The original two-sided
+joint α and correction remain provenance; display filtering does not change
+the completed result. See :doc:`visualization` for the handoff and label modes.
 
 Designs the guided interface deliberately does not offer — arbitrary F
 contrasts, multi-row contrasts, interaction terms and EEG-style data — remain

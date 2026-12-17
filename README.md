@@ -359,10 +359,10 @@ built-in demos, and the repository's example `datasets/*.yaml` manifests) from
 with **Build / inspect manifest from a data folder or 3D array file**, which
 checks an fMRIPrep, connectivity, or time-series directory — or a single
 `.npy`/`.npz` stack — for missing files, validates the phenotype table's
-subject ID column, and generates `manifest.yaml`; use **Custom atlas** in the
-sidebar to load a custom ROI CSV
-or 3D integer NIfTI mask, and **Prepare BNA-246 atlas** to download and verify
-the third-party Brainnetome atlas in the app (no CLI needed). The **Brainnetome
+subject ID column, and generates `manifest.yaml`; in **Data → Atlas metadata**
+you can load a custom ROI CSV or 3D integer NIfTI mask, or select
+**Prepare BNA-246 atlas** to download and verify the third-party Brainnetome
+atlas in the app (no CLI needed). The **Brainnetome
 Annotation** step exports descriptive tables, an evidence packet and
 connectograms offline.
 The repository-root `requirements.txt` mirrors `requirements/gui.txt` for

@@ -22,11 +22,6 @@ def handoff_block_reason(result: Any) -> str | None:
             "Visualize draws edge-level p-values only."
         )
     policy = str(getattr(inner, "tail_policy", ""))
-    if policy == "two-sided":
-        return (
-            "This run used a two-sided family: α covers both directions jointly, so no single-tail threshold "
-            "can be shown without changing the family. Hand off a one-sided run."
-        )
     if policy == "omnibus":
         return "This run used an omnibus F family; hand off a one-sided edge-level run."
     return None
@@ -37,6 +32,89 @@ def available_tails(result: Any) -> list[str]:
     if tested in ("positive", "negative"):
         return [tested]
     return ["positive", "negative"]
+
+
+def _canonical_bna_id(value: Any) -> int | None:
+    if isinstance(value, (bool, np.bool_)):
+        return None
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        number = float(value)
+        if not np.isfinite(number) or not number.is_integer():
+            return None
+        return int(number)
+    if isinstance(value, (str, np.str_)):
+        text = str(value).strip()
+        return int(text) if text.isdigit() else None
+    return None
+
+
+def _verified_bna_246_ids(atlas: Any, n: int) -> list[int] | None:
+    """Canonical BNA IDs in matrix order when atlas metadata is verified.
+
+    Explicit canonical IDs and names must agree pairwise for every region, so
+    verified subsets keep working. Names alone are accepted only for the
+    complete 246-region set. Hemispheres, when present, must agree with the
+    packaged table. A source string, matrix size, ID range or partial name
+    match is never enough.
+    """
+    if atlas is None or n < 1 or n > 246 or len(atlas) != n:
+        return None
+    labels = getattr(atlas, "labels", None)
+    if labels is None or len(labels) != n:
+        return None
+    try:
+        from conninfpy.atlas import atlas_resource_available, read_bna_hierarchy
+
+        if not (
+            atlas_resource_available("bna246.csv")
+            and atlas_resource_available("bna246_hierarchy.csv")
+        ):
+            return None
+        hierarchy = read_bna_hierarchy()
+    except (ImportError, OSError, ValueError, KeyError):
+        return None
+    if len(hierarchy) != 246:
+        return None
+    if "name" not in hierarchy or "hemisphere" not in hierarchy:
+        return None
+    canonical = {int(key): str(value) for key, value in hierarchy["name"].items()}
+    canonical_hemi = {
+        int(key): str(value).strip().upper() for key, value in hierarchy["hemisphere"].items()
+    }
+    if len(canonical) != 246 or len(canonical_hemi) != 246:
+        return None
+    label_ids = getattr(atlas, "label_ids", None)
+    if label_ids is not None:
+        if len(label_ids) != n:
+            return None
+        parsed = [_canonical_bna_id(v) for v in label_ids]
+        if any(i is None or i not in canonical for i in parsed):
+            return None
+        ids = [int(i) for i in parsed]
+        if len(set(ids)) != n:
+            return None
+        if any(str(label) != canonical[i] for i, label in zip(ids, labels, strict=True)):
+            return None
+    else:
+        if n != 246:
+            return None
+        by_name = {name: i for i, name in canonical.items()}
+        names = [str(label) for label in labels]
+        if len(set(names)) != 246 or any(name not in by_name for name in names):
+            return None
+        ids = [by_name[name] for name in names]
+    hemisphere = getattr(atlas, "hemisphere", None)
+    if hemisphere is not None:
+        if len(hemisphere) != n:
+            return None
+        if any(
+            str(h).strip().upper() != canonical_hemi[i]
+            for i, h in zip(ids, hemisphere, strict=True)
+        ):
+            return None
+    return ids
 
 
 def build_visualize_handoff(
@@ -56,7 +134,11 @@ def build_visualize_handoff(
         raise ValueError(reason)
     inner = unwrap_result(result)
     n = int(np.asarray(inner["positive"]).shape[0])
-    tails = {tail: np.array(inner[tail], dtype=float) for tail in available_tails(inner)}
+    tails: dict[str, np.ndarray] = {}
+    for tail in available_tails(inner):
+        if tail not in inner:
+            raise ValueError(f"the {tail} direction is missing from this result")
+        tails[tail] = np.array(inner[tail], dtype=float)
     for tail, matrix in tails.items():
         if matrix.shape != (n, n):
             raise ValueError(f"the {tail} p-value map is not a square {n}×{n} matrix")
@@ -67,9 +149,12 @@ def build_visualize_handoff(
     if atlas is not None and len(atlas) == n:
         label_ids = getattr(atlas, "label_ids", None)
         labels = [str(v) for v in getattr(atlas, "labels", [])]
-        if label_ids is not None and len(label_ids) == n:
+        verified_ids = _verified_bna_246_ids(atlas, n)
+        if verified_ids is not None:
+            roi_ids = [str(v) for v in verified_ids]
+            native = True
+        elif label_ids is not None and len(label_ids) == n:
             roi_ids = [str(v) for v in label_ids]
-            native = "brainnetome" in str(getattr(atlas, "source", "") or "").lower()
         if len(labels) == n:
             roi_labels = labels
         for column, values in (
@@ -85,7 +170,13 @@ def build_visualize_handoff(
         "alpha": float(alpha),
         "correction": str(getattr(inner, "correction", "unknown")),
         "inference_unit": str(getattr(inner, "inference_unit", "edge")),
-        "note": "Corrected p-values of the finished run; threshold selects pairs for drawing only.",
+        "tail_policy": str(getattr(inner, "tail_policy", "") or ""),
+        "tested_tail": getattr(inner, "tested_tail", None),
+        "tail_selection": getattr(inner, "tail_selection", None),
+        "note": (
+            "Corrected p-values of the finished run; the display threshold selects pairs for drawing only. "
+            "Visualize uses strict p < display threshold and excludes equality; Results uses p ≤ run α."
+        ),
     }
     return {
         "id": int(run_id),
