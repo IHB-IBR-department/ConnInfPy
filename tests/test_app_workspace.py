@@ -114,7 +114,7 @@ def test_design_top_actions_show_running_and_completed_states():
     app.session_state.inference_task.status = "success"
     app.run()
     assert not app.exception
-    assert app.button(key="run_inf_new_button").label == "🚀 Configure & Run New Inference"
+    assert app.button(key="run_inf_new_button").label == "Configure new run"
     assert app.button(key="design_continue_results").label == "Continue to Results →"
 
 

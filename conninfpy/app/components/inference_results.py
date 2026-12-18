@@ -2071,26 +2071,27 @@ def _render_results_header(base_atlas, effect_mask):
 
 def _render_results_actions(base_atlas):
     handoff, reason = _handoff_state(base_atlas)
-    cols = st.columns([0.24, 0.52, 0.24], vertical_alignment="center")
-    with cols[0]:
-        if st.button("← Back to Analysis", key="results_back_to_analysis", width="stretch"):
-            from conninfpy.app.utils.workspace import ANALYSIS_TAB
+    with st.container(key="results_actions"):
+        cols = st.columns([0.24, 0.52, 0.24], vertical_alignment="center")
+        with cols[0]:
+            if st.button("← Back to Analysis", key="results_back_to_analysis", width="stretch"):
+                from conninfpy.app.utils.workspace import ANALYSIS_TAB
 
-            st.session_state.next_tab = ANALYSIS_TAB
-            st.rerun()
-    with cols[2]:
-        if st.button(
-            "Open in Visualize →",
-            key="results_open_in_visualize",
-            width="stretch",
-            type="primary",
-            disabled=handoff is None,
-            help=reason or "Draw the corrected p-values of this run in the Visualize workspace. No statistics are recomputed.",
-        ):
-            if handoff is not None:
-                _activate_visualize_handoff(handoff)
-    if reason:
-        st.caption(reason)
+                st.session_state.next_tab = ANALYSIS_TAB
+                st.rerun()
+        with cols[2]:
+            if st.button(
+                "Open in Visualize →",
+                key="results_open_in_visualize",
+                width="stretch",
+                type="primary",
+                disabled=handoff is None,
+                help=reason or "Draw the corrected p-values of this run in the Visualize workspace. No statistics are recomputed.",
+            ):
+                if handoff is not None:
+                    _activate_visualize_handoff(handoff)
+        if reason:
+            st.caption(reason)
 
 
 def _render_single_run_tabs(res_wrapper, edges_df, method_name, base_atlas, effect_mask, contrast_name, direction_labels, slot):

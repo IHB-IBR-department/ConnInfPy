@@ -299,10 +299,31 @@ def _render_page_header(title):
     )
 
 
+def _dataset_load_note_summary(note):
+    text = str(note)
+    if "this is descriptive, not a significance test" in text:
+        subject = text.removeprefix("Observed empirical distributions of ").split(" (", 1)[0]
+        return f"Descriptive diagnostic, not a significance test: {subject}."
+    if text.startswith("Removed ") and " with missing connectivity" in text:
+        return text.split(" (", 1)[0] + "."
+    return text
+
+
 def _render_dataset_load_notes():
-    """Keep dataset load/cleanup notices visible before design and inference."""
-    for note in st.session_state.get("dataset_load_notes") or []:
-        st.info(str(note))
+    """Keep advisory conclusions visible and retain complete diagnostic details."""
+    notes = [str(note) for note in st.session_state.get("dataset_load_notes") or []]
+    if not notes:
+        return
+    with st.container(key="dataset_load_advisories"):
+        for note in notes:
+            summary = _dataset_load_note_summary(note)
+            st.markdown(
+                f'<div class="dataset-advisory-summary">{escape(summary)}</div>',
+                unsafe_allow_html=True,
+            )
+        with st.expander("Dataset diagnostic details", expanded=False):
+            for note in notes:
+                st.info(note)
 
 
 def _format_value(value):
@@ -1955,7 +1976,7 @@ def _render_design_view(base_atlas, tabs_list):
         return
 
     pheno_df = st.session_state.pheno_df
-    col_left, col_right = st.columns([0.42, 0.58], gap="large")
+    col_left, col_right = st.columns([0.42, 0.58], gap="medium")
     with col_left:
         cfg = _model_config(pheno_df, render=True)
     with col_right:
@@ -2205,7 +2226,7 @@ def _render_analysis_view(base_atlas, tabs_list):
     alpha = 0.05
     profile_choice = _PROFILE_OPTIONS[0]
 
-    col_left, col_right = st.columns([0.47, 0.53], gap="large")
+    col_left, col_right = st.columns([0.47, 0.53], gap="medium")
     with col_left:
         st.markdown('<div class="da-section-title">Inference settings</div>', unsafe_allow_html=True)
         profile_choice = st.selectbox(
@@ -2867,7 +2888,7 @@ def _render_analysis_view(base_atlas, tabs_list):
                     st.success("Fisher r-to-z transform applied to dataset in-memory!")
                     st.rerun()
 
-        summary_head_slot = st.empty()
+        summary_head_slot = st.container()
         summary_body_slot = st.container()
         validation_box = st.container()
 
@@ -3325,6 +3346,9 @@ def _render_analysis_view(base_atlas, tabs_list):
                 ).split('<div class="run-summary-body">')[0],
                 unsafe_allow_html=True,
             )
+            for message in preview.get("warnings") or []:
+                if "collinearity" in message.lower():
+                    summary_head_slot.caption(f"⚠ {message}")
             body_html = _render_run_summary_html(
                 cfg,
                 ready=run_enabled,
@@ -3346,18 +3370,17 @@ def _render_analysis_view(base_atlas, tabs_list):
             if preview.get("inference_df_note"):
                 summary_body_slot.caption(f"Degrees of freedom: {preview['inference_df_note']}")
 
-        # Task state / status area and continue slot inside the right column.
         status_area = st.container()
-        results_action = st.container()
 
-    # Bottom action row: Back to Design and Run analysis.
+    # Persistent action row: Back, Run and completed-results navigation.
     with st.container(key="analysis_actions"):
-        back_col, spacer_col, run_col = st.columns([0.20, 0.54, 0.26])
+        back_col, spacer_col, run_col, results_col = st.columns([0.20, 0.36, 0.22, 0.22])
         with back_col:
             if st.button("← Back to Design", key="analysis_back_to_design", width="stretch"):
                 st.session_state.next_tab = tabs_list[1]
                 st.rerun()
         run_action = run_col
+        results_action = results_col
 
     # ------------------------------------------------------------------
     # Task status, export/run handlers (copied launch semantics)
@@ -3424,7 +3447,7 @@ def _render_analysis_view(base_atlas, tabs_list):
             "was cleared when this run started and is not restored."
         )
         if run_action.button(
-            "🚀 Configure & Run New Inference",
+            "Configure new run",
             key="run_inf_new_button",
             width="stretch",
         ):
@@ -3440,7 +3463,7 @@ def _render_analysis_view(base_atlas, tabs_list):
                 task.status = "idle"
                 st.rerun()
         if run_action.button(
-            "🚀 Configure & Run New Inference",
+            "Configure new run",
             key="run_inf_new_button",
             width="stretch",
         ):
@@ -3468,6 +3491,7 @@ def _render_analysis_view(base_atlas, tabs_list):
             disabled=not run_enabled,
             key="run_inference_btn",
             width="stretch",
+            help=None if run_enabled else "Review the highlighted design, atlas or method settings before running inference.",
         ):
             try:
                 Y = st.session_state.connectivity_data.copy()

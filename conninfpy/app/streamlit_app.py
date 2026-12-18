@@ -224,8 +224,8 @@ st.markdown("""
     .st-key-data_view .st-key-data_source_bar [data-testid="stElementContainer"] { margin: 0 !important; }
     .st-key-data_view .st-key-data_source_bar [data-testid="stWidgetLabel"] { margin-bottom: 0 !important; padding-bottom: 0 !important; min-height: 0; }
     .st-key-data_view .st-key-data_source_bar [data-testid="stRadio"] { margin: 0 !important; }
-    .st-key-data_view .st-key-data_source_bar [role="radiogroup"] { margin-bottom: 0 !important; gap: .05rem; }
-    .st-key-data_view [role="radiogroup"] { margin-bottom: 0; gap: .05rem; }
+    .st-key-data_view .st-key-data_source_bar [role="radiogroup"] { margin-bottom: 0 !important; }
+    .st-key-data_view [role="radiogroup"] { margin-bottom: 0; flex-wrap: wrap; }
     .st-key-data_view [data-testid="stRadio"] { margin-bottom: .1rem; }
     .st-key-data_view .st-key-data_source_bar [data-testid="stRadio"] > div { padding-bottom: 0; }
     .st-key-data_view [data-testid="stExpander"] { margin: 0; }
@@ -346,7 +346,7 @@ st.markdown("""
     .st-key-design_view [data-testid="stVerticalBlock"] {
         gap: .28rem;
     }
-    .st-key-analysis_view [data-testid="stVerticalBlock"] { gap: .48rem; }
+    .st-key-analysis_view [data-testid="stVerticalBlock"] { gap: .3rem; }
     .st-key-design_view label p, .st-key-analysis_view label p {
         font-size: .88rem; font-weight: 600; color: #0f172a; margin-bottom: .1rem;
     }
@@ -356,7 +356,7 @@ st.markdown("""
     }
     .step-page-head {
         display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
-        margin: .15rem 0 .35rem;
+        margin: .05rem 0 .2rem;
     }
     .step-page-head h2 {
         font-size: 1.65rem; font-weight: 800; letter-spacing: -.015em;
@@ -371,10 +371,10 @@ st.markdown("""
         border-left: 1px solid #cbd5e1; padding-left: .85rem;
     }
     .da-section-title {
-        font-size: 1.25rem; font-weight: 750; color: #0f172a; margin: .2rem 0 .3rem;
+        font-size: 1.25rem; font-weight: 750; color: #0f172a; margin: .05rem 0 .15rem;
     }
     .design-preview-head, .run-summary-head {
-        display: flex; align-items: center; gap: .7rem; margin: .15rem 0 .3rem;
+        display: flex; align-items: center; gap: .7rem; margin: .05rem 0 .2rem;
     }
     .dp-title, .rs-title { font-size: 1.25rem; font-weight: 750; color: #0f172a; }
     .da-badge {
@@ -473,10 +473,10 @@ st.markdown("""
         margin-top: .45rem; flex-wrap: nowrap;
     }
     .contrast-label { font-size: .92rem; font-weight: 650; color: #0f172a; }
-    .run-summary-body { border-top: 1px solid #e2e8f0; margin-top: .15rem; }
+    .run-summary-body { border-top: 1px solid #e2e8f0; margin-top: .05rem; }
     .rs-row {
         display: grid; grid-template-columns: 38% 62%; gap: .5rem;
-        padding: .4rem 0; border-bottom: 1px solid #e2e8f0; font-size: .9rem;
+        padding: .24rem 0; border-bottom: 1px solid #e2e8f0; font-size: .9rem;
     }
     .rs-label { color: #334155; font-weight: 650; }
     .rs-value { color: #0f172a; }
@@ -506,6 +506,36 @@ st.markdown("""
         background: #167345; color: #ffffff; border: 1px solid #167345;
         border-radius: .45rem; min-height: 2.25rem; font-weight: 650;
     }
+    [data-testid="stLayoutWrapper"]:has(> .st-key-workspace_navigation) {
+        position: sticky; top: 0; z-index: 70; background: #ffffff;
+    }
+    .st-key-workspace_navigation { background: #ffffff; }
+    .dataset-advisory-summary {
+        color: #334155; font-size: .88rem; line-height: 1.4; padding: .12rem 0;
+    }
+    .st-key-dataset_load_advisories [data-testid="stVerticalBlock"] { gap: .1rem; }
+    .st-key-dataset_load_advisories [data-testid="stExpander"] summary {
+        min-height: 1.9rem; padding: .2rem .45rem;
+    }
+    [data-testid="stAppViewContainer"]:has(:is(.st-key-data_actions, .st-key-design_actions, .st-key-analysis_actions, .st-key-results_actions)) [data-testid="stMain"] {
+        height: calc(100vh - 4rem); height: calc(100dvh - 4rem);
+    }
+    :is(.st-key-data_actions, .st-key-design_actions, .st-key-analysis_actions, .st-key-results_actions) {
+        position: fixed; left: 50%; bottom: 0; transform: translateX(-50%);
+        width: min(calc(100vw - 3.5rem), 1504px); height: 4rem; box-sizing: border-box; z-index: 80;
+        padding: .45rem .65rem; background: rgba(255, 255, 255, .98);
+        border: 1px solid #cbd5e1; border-radius: .55rem .55rem 0 0;
+        box-shadow: 0 -3px 12px rgba(15, 23, 42, .08);
+    }
+    :is(.st-key-data_actions, .st-key-design_actions, .st-key-analysis_actions, .st-key-results_actions) [data-testid="stVerticalBlock"] {
+        gap: .15rem;
+    }
+    [data-testid="stMainBlockContainer"]:has(:is(.st-key-data_view, .st-key-design_view, .st-key-analysis_view, .st-key-results_view)) {
+        padding-bottom: 1rem; scroll-padding-bottom: 1rem; scroll-padding-top: 3rem;
+    }
+    [data-testid="stMainBlockContainer"] :is(input, button, select, textarea, [tabindex]) {
+        scroll-margin-bottom: 1rem; scroll-margin-top: 3rem;
+    }
     @media (max-width: 1200px) {
         .st-key-data_view .st-key-synthetic_output_options [data-testid="stHorizontalBlock"] {
             flex-direction: column;
@@ -526,7 +556,17 @@ st.markdown("""
         }
     }
     @media (max-width: 900px) {
+        [data-testid="stAppViewContainer"]:has(:is(.st-key-data_actions, .st-key-design_actions, .st-key-analysis_actions, .st-key-results_actions)) [data-testid="stMain"] {
+            height: 100%;
+        }
         [data-testid="stMainBlockContainer"] { padding: .75rem .75rem 1.5rem; }
+        [data-testid="stMainBlockContainer"]:has(:is(.st-key-data_view, .st-key-design_view, .st-key-analysis_view, .st-key-results_view)) {
+            padding-bottom: 1.5rem;
+        }
+        :is(.st-key-data_actions, .st-key-design_actions, .st-key-analysis_actions, .st-key-results_actions) {
+            position: static; transform: none; width: auto; height: auto; padding: .35rem 0;
+            border: 0; border-top: 1px solid #e2e8f0; border-radius: 0; box-shadow: none;
+        }
         .st-key-app_toolbar button { padding: .25rem .4rem; font-size: .85rem; }
         .app-brand { font-size: 1.2rem; }
         .workspace-banner-art { display: none; }
@@ -670,7 +710,13 @@ if st.session_state.get("_workspace_restore_banner"):
 base_atlas = None
 atlas_choice = "No atlas metadata"
 
-render_workspace_banner()
+if (
+    st.session_state.entry_mode == "Analyze"
+    and st.session_state.get("active_tab") == DATA_TAB
+    and st.session_state.get("connectivity_data") is None
+    and st.session_state.get("inference_result") is None
+):
+    render_workspace_banner()
 if st.session_state.entry_mode == "Analyze" and st.session_state.get("active_tab") not in (DESIGN_TAB, ANALYSIS_TAB, RESULTS_TAB):
     render_analysis_context()
 

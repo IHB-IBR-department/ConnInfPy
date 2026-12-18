@@ -772,20 +772,14 @@ def _paired_preview_note(meta):
 
 
 def _render_active_dataset_actions():
-    """Active dataset above a reserved action slot; the optional details follow the slot.
-
-    The slot is returned for ``Continue to Design``, which is rendered once the settings
-    hash is known at the end of the script.
-    """
+    """Render active-dataset facts and their optional details."""
     render_dataset_card(include_details=False)
     for note in st.session_state.get("dataset_load_notes") or []:
         st.info(note)
     meta = _render_active_paired_preview()
-    slot = st.empty()
     if meta is not None:
         _paired_preview_note(meta)
     render_dataset_preprocessing_details()
-    return slot
 
 
 def _catalog_summary_caption(variant) -> str:
@@ -995,9 +989,6 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 if use_internal_templates:
                     ingest_mode = "Built-in data"
 
-    if section_mode == _SECTION_IMPORT:
-        _render_study_example_guidance()
-
     # Legacy mirrors of the selected source for workspace restoration.
     st.session_state["data:select_data_section"] = section_mode
     if section_mode == _SECTION_EXAMPLES:
@@ -1010,7 +1001,12 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
     drop_missing_subjects = False
     # Action slots and catalogue state, filled while the view renders.
     load_block = None
-    continue_slot = None
+    with st.container(key="data_actions"):
+        primary_col, _action_spacer, continue_col = st.columns([0.30, 0.45, 0.25])
+        with primary_col:
+            primary_action = st.empty()
+        with continue_col:
+            continue_slot = st.empty()
     catalog_path = ""
     catalog_variant = None
     catalog_preset = None
@@ -1111,10 +1107,9 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 else:
                     generate_label = "Generate Synthetic Dataset"
                     draft_note = "Successful generation replaces any active dataset and clears results."
-                # Keep the generation action below every setting in the left panel.
                 with st.container(key="generate_action_row"):
                     st.caption(draft_note)
-                    generate_clicked = st.button(generate_label, type="primary", width="stretch", disabled=not atlas_valid, key="generate_dataset_btn", help="Generate a dataset with the current settings. A successful generation replaces the active dataset and clears its analysis results.")
+                generate_clicked = primary_action.button(generate_label, type="primary", width="stretch", disabled=not atlas_valid, key="generate_dataset_btn", help="Generate a dataset with the current settings. A successful generation replaces the active dataset and clears its analysis results.")
                 if generate_clicked:
                     # Use atlas dimensions when metadata is active; otherwise use explicit synthetic controls.
                     n_nodes = int(manual_n_nodes)
@@ -1422,12 +1417,6 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                                 if np.any(c_mask_triu):
                                     mean_in_c = np.mean(overall_mean[c_mask_triu])
                                     st.write(f"- **Mean Conn (Confound Edges):** `{mean_in_c:.4f}`")
-                    if st.session_state.get("loaded_settings_hash") == draft_signature:
-                        _lead, _continue = st.columns([0.58, 0.42], vertical_alignment="bottom")
-                        with _continue:
-                            if st.button("Continue to Design →", key="btn_continue_to_design", width="stretch"):
-                                st.session_state.next_tab = tabs_list[1]
-                                st.rerun()
                 else:
                     st.info("**Active dataset** — No synthetic dataset generated yet. Configure draft settings on the left and click Generate Synthetic Dataset.")
 
@@ -1720,6 +1709,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                         "Relative paths resolve from the working directory or the repository root; "
                         "paths inside the manifest resolve from the manifest's own folder."
                     )
+                    _render_study_example_guidance()
                 else:
                     catalog_path = st.text_input(
                         "Extracted ConnInfPy bundle root or study folder",
@@ -1889,7 +1879,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 if loader_instance is not None:
                     is_active_loaded_dataset = st.session_state.connectivity_data is not None
                     if is_active_loaded_dataset:
-                        continue_slot = _render_active_dataset_actions()
+                        _render_active_dataset_actions()
 
                     with st.expander("Preview of the next load", expanded=not is_active_loaded_dataset):
                         preview = loader_instance.preview()
@@ -1943,7 +1933,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     group_col_name = next((c for c in ["group", "group_interest", "dx", "diagnosis"] if c in pheno_df.columns), None)
                     if group_col_name:
                         st.caption(f"Conditions/Groups: `{pheno_df[group_col_name].unique().tolist()}`")
-                    continue_slot = _render_active_dataset_actions()
+                    _render_active_dataset_actions()
                 else:
                     st.info("No data source loaded. Configure ingestion settings on the left to preview.")
 
@@ -2113,7 +2103,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     apply_fisher = st.checkbox("Fisher r-to-z transform", value=False,
                         key=persistent_key(f'data:fisher_precomputed:{ingest_mode}', scope='data'))
 
-        # The reserved action slot: the unchanged handler below renders the button and its messages into it.
+        # Loading and validation messages stay with the settings; only the action is persistent.
         with (load_block if load_block is not None else col_left):
             # Check cache status beforehand to inform the user
             is_cached = False
@@ -2125,7 +2115,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 except Exception:
                     pass
 
-            if st.button("Load, Preprocess & Validate Data", type="primary", width="stretch", disabled=not (roi_selection_valid and atlas_valid), key="load_dataset_btn", help="Load the selected source. A successful load replaces the active dataset and clears its analysis results."):
+            if primary_action.button("Load, Preprocess & Validate Data", type="primary", width="stretch", disabled=not (roi_selection_valid and atlas_valid), key="load_dataset_btn", help="Load the selected source. A successful load replaces the active dataset and clears its analysis results."):
                 spinner_msg = "Loading dataset from cache..." if is_cached else "Executing loader & validation pipeline (extracting and caching)..."
                 with st.spinner(spinner_msg):
                     try:
@@ -2494,9 +2484,13 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
         st.info("You have changed the settings for the next load. The active dataset and its results are unchanged.")
 
     if loader_instance is None and ingest_mode not in (None, "Generate Synthetic Dataset"):
-        # The reserved slot keeps the disabled action where the enabled button appears.
-        with (load_block if load_block is not None else st.container()):
-            st.button("Load, Preprocess & Validate Data", disabled=True, width="stretch", key="load_dataset_btn")
+        primary_action.button(
+            "Load, Preprocess & Validate Data",
+            disabled=True,
+            width="stretch",
+            key="load_dataset_btn",
+            help="Select a valid data source and resolve any validation errors before loading.",
+        )
     if continue_slot is not None and st.session_state.connectivity_data is not None and st.session_state.get("loaded_settings_hash") == current_settings_hash:
         # Once the selected data are ready, guide the user to the next step.
         if continue_slot.button("Continue to Design →", key="btn_continue_to_design", width="stretch"):
