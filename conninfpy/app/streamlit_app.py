@@ -529,6 +529,14 @@ st.markdown("""
         border: 1px solid #cbd5e1; border-radius: .55rem .55rem 0 0;
         box-shadow: 0 -3px 12px rgba(15, 23, 42, .08);
     }
+    /* While a run is in progress the run column stacks the status and the cancel button: the bar
+       needs a second row and the main area gives up the same space (desktop layout only). */
+    @media (min-width: 901px) {
+        [data-testid="stAppViewContainer"]:has(.st-key-analysis_actions .st-key-cancel_inference_btn) [data-testid="stMain"] {
+            height: calc(100vh - 6.5rem); height: calc(100dvh - 6.5rem);
+        }
+        .st-key-analysis_actions:has(.st-key-cancel_inference_btn) { height: 6.5rem; }
+    }
     :is(.st-key-data_actions, .st-key-design_actions, .st-key-analysis_actions, .st-key-results_actions) [data-testid="stVerticalBlock"] {
         gap: .15rem;
     }

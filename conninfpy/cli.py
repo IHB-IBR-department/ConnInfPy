@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import numbers
 import os
 import platform
 import sys
@@ -572,6 +573,79 @@ def _atlas(
     return atlas
 
 
+def _validate_inference_options(
+    inference: Mapping[str, Any], design_kind: Optional[str], *, n_permutations_given: bool
+) -> None:
+    """Reject option values the engines would only refuse after the data are loaded.
+
+    Applies to ``--dry-run`` and to real runs alike, so a dry run really validates the options.
+    """
+    method = inference.get("method")
+    if method is not None:
+        from conninfpy.stats._types import StatMethod
+
+        try:
+            method_enum = StatMethod(str(method))
+        except ValueError:
+            raise ConfigError(
+                f"method {method!r} is not a ConnInfPy method; choose one of: "
+                f"{[m.value for m in StatMethod]}."
+            ) from None
+        if design_kind == "glm":
+            from conninfpy.stats.glm import _ENHANCE_MAP
+
+            if method_enum not in _ENHANCE_MAP:
+                raise ConfigError(
+                    f"method {method!r} is not supported in the GLM pipeline "
+                    "(design.type: glm); use one of "
+                    f"{[m.value for m in _ENHANCE_MAP]}, or compute_p_val() for the "
+                    "parametric baselines."
+                )
+    n_perm = inference.get("n_permutations")
+    if n_perm is None:
+        return
+    if isinstance(n_perm, bool) or not isinstance(n_perm, numbers.Integral) or n_perm < 1:
+        source = "--n-permutations" if n_permutations_given else "inference.n_permutations"
+        raise ConfigError(f"{source} must be an integer >= 1; got {n_perm!r}.")
+
+
+def _dataset_atlas_reference(atlas: Any) -> Optional[Dict[str, Any]]:
+    """A reloadable reference to an atlas that came with the dataset (its manifest).
+
+    ``interpret`` reads an analysis file's ``atlas:`` back from provenance; an atlas supplied by
+    the dataset manifest was invisible to it. Only a reference that reloads to the same ROI
+    labels in the same order is returned, so a filtered atlas never points at the full table.
+    """
+    from conninfpy.atlas.metadata import AtlasInfo
+
+    labels = getattr(atlas, "labels", None)
+    if atlas is None or labels is None:
+        return None
+    labels = list(labels)
+    candidates: List[Dict[str, str]] = []
+    get_filename = getattr(getattr(atlas, "image", None), "get_filename", None)
+    image_name = get_filename() if callable(get_filename) else None
+    if image_name:
+        candidates.append({"kind": "nifti", "path": str(image_name)})
+    source = getattr(atlas, "source", None)
+    if source and Path(str(source)).is_file():
+        candidates.append({"kind": "csv", "path": str(source)})
+    candidates.extend({"kind": "builtin", "name": name} for name in _BUILTIN_ATLASES)
+    for candidate in candidates:
+        try:
+            if candidate["kind"] == "builtin":
+                reloaded: Any = getattr(AtlasInfo, candidate["name"])()
+            elif candidate["kind"] == "nifti":
+                reloaded = AtlasInfo.from_nifti(candidate["path"])
+            else:
+                reloaded = AtlasInfo.from_csv(candidate["path"])
+        except Exception:
+            continue
+        if list(reloaded.labels) == labels:
+            return candidate
+    return None
+
+
 def _resolve_cli_net_labels(
     inference: Dict[str, Any],
     atlas: Any,
@@ -918,12 +992,22 @@ def run(
         inference["method"] = str(method)
     if seed is not None:
         inference["rng"] = int(seed)
+    _validate_inference_options(
+        inference,
+        summary["design"],
+        n_permutations_given=n_permutations is not None,
+    )
     atlas_obj = _atlas(
         cfg.get("atlas"),
         dataset,
         base,
         summary["n_regions"],
         lut_spec=cfg.get("atlas_lut"),
+    )
+    # An atlas that came with the dataset is not in the analysis file; record how to reload it
+    # so that `interpret` can annotate without a second --atlas.
+    dataset_atlas_ref = (
+        None if cfg.get("atlas") is not None else _dataset_atlas_reference(atlas_obj)
     )
     from conninfpy._shared.preflight import preflight_facts
     preflight = preflight_facts(dataset, {**cfg, "inference": inference}, summary, atlas_obj)
@@ -1193,6 +1277,9 @@ def run(
         "wall_time_s": round(wall, 3),
         "analysis_file": str(config_path),
         "config": cfg,
+        # How to reload an atlas supplied by the dataset manifest (None when the analysis
+        # file names the atlas itself or the dataset carries none).
+        "resolved_atlas": dataset_atlas_ref,
         "data": {"manifest": str((base / cfg["data"]).resolve()), **summary},
         "alpha": resolved_alpha,
         "bundles": bundle_files,

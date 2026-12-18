@@ -1024,6 +1024,28 @@ def _resolve_atlas_for_interpret(
         except Exception:
             pass
 
+    # An atlas supplied by the dataset manifest is not in the config block; the run recorded how
+    # to reload it, and only when the reload reproduces the run's ROI labels.
+    if atlas is None and provenance_path is not None and provenance_path.is_file():
+        recorded_atlas = None
+        try:
+            recorded_atlas = json.loads(provenance_path.read_text(encoding="utf-8")).get("resolved_atlas")
+        except Exception:
+            recorded_atlas = None
+        if isinstance(recorded_atlas, Mapping):
+            try:
+                if recorded_atlas.get("kind") == "builtin":
+                    atlas = getattr(AtlasInfo, str(recorded_atlas["name"]))()
+                elif recorded_atlas.get("path"):
+                    atlas = _load_file_atlas(Path(str(recorded_atlas["path"])), None)
+            except Exception:
+                atlas = None
+            if atlas is not None:
+                if len(atlas) != n_regions:
+                    raise ValueError(f"atlas has {len(atlas)} regions but the data has {n_regions}.")
+                _validate_atlas_roi_ids(atlas, bundle_roi_ids)
+                return atlas
+
     if isinstance(cfg_atlas, str):
         msg = (
             f"conninfpy interpret: atlas {cfg_atlas!r} from provenance.json was not found; "
@@ -1218,6 +1240,7 @@ def interpret_outputs(
 
     cb_arg = None if cerebellum in (None, "none") else cerebellum
     ref = None
+    cerebellum_without_atlas_noted = False
 
     for bp in bundle_paths:
         stem = bp.stem  # "bundle" or "bundle_<contrast>"
@@ -1232,6 +1255,14 @@ def interpret_outputs(
             bundle_roi_ids=bundle.roi_ids,
             bundle_groupings=bundle.groupings,
         )
+        if atlas is None and cb_arg is not None and not cerebellum_without_atlas_noted:
+            # Say so instead of writing an output set that silently lacks the companion.
+            cerebellum_without_atlas_noted = True
+            print(
+                "conninfpy interpret: --cerebellum needs a Brainnetome atlas and none was "
+                "resolved, so the SUIT cerebellar companion is skipped (pass --atlas to add it).",
+                file=sys.stderr,
+            )
         pvals_path = base_dir / f"pvals{suffix}.npz"
         inf_res = _reconstruct_inference_result(bundle, pvals_path if pvals_path.is_file() else None)
         is_grid = getattr(inf_res, "is_grid", False)
