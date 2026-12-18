@@ -503,6 +503,17 @@ def prepare_abide_connectivity(
     temporary = Path(handle.name)
     handle.close()
     messages: list[str] = []
+    stack: np.memmap | None = None
+
+    def _release() -> None:
+        # Windows refuses to unlink an open file, so the mapping must be gone before the cleanup.
+        nonlocal stack
+        if stack is not None:
+            mapping = getattr(stack, "_mmap", None)  # private in numpy's stubs, stable since numpy 1.x
+            if mapping is not None:
+                mapping.close()
+            stack = None
+
     try:
         stack = np.lib.format.open_memmap(
             temporary,
@@ -530,9 +541,10 @@ def prepare_abide_connectivity(
             if progress is not None:
                 progress(index + 1, len(ids))
         stack.flush()
-        del stack
+        _release()
         os.link(temporary, output)
     finally:
+        _release()
         temporary.unlink(missing_ok=True)
     unique_messages = tuple(dict.fromkeys(messages))
     return PreparationResult(output, len(ids), n_rois, unique_messages)
