@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from conninfpy.atlas import AtlasInfo
+from conninfpy.atlas.resources import atlas_resource_available
 from conninfpy.cli import main
 from conninfpy.plot import (
     plot_external_connectogram,
@@ -21,6 +22,12 @@ from conninfpy.plot import (
 P = np.array([[999, 0, .05, np.nan], [0, -9, .02, .7],
               [.05, .02, np.nan, .8], [np.nan, .7, .8, 2]])
 IDS = ['3', '1', '7', '2']
+
+
+def _require_bna_246_table():
+    # BNA-246 is an on-demand download (conninfpy download-atlases), absent on CI machines.
+    if not atlas_resource_available('bna246.csv'):
+        pytest.skip('local Brainnetome BNA-246 table unavailable')
 
 
 def _make_nifti(arr, affine=None):
@@ -36,6 +43,8 @@ def _make_nifti(arr, affine=None):
 
 @pytest.mark.parametrize('atlas_fn', [AtlasInfo.bna_246, AtlasInfo.schaefer_200_yeo7])
 def test_ids_permutation_and_figure(atlas_fn):
+    if getattr(atlas_fn, '__name__', '') == 'bna_246':
+        _require_bna_246_table()
     atlas = atlas_fn()
     data = prepare_external_connectogram(P, roi_ids=IDS, atlas=atlas, p_type='adjusted', inference_unit='component')
     assert list(data.edges.itertuples(index=False, name=None)) == [('3', '1', 0), ('1', '7', .02)]
@@ -341,6 +350,7 @@ def test_large_circle_uses_radial_mapped_labels(tmp_path):
 
 
 def test_native_bna_circle_draws_246_scaffold(tmp_path):
+    _require_bna_246_table()
     atlas = AtlasInfo.bna_246()
     n = len(atlas.label_ids)
     ids = [str(x) for x in atlas.label_ids]
@@ -508,6 +518,7 @@ def test_read_only_local_fixture_cli_and_projection_modes(tmp_path):
 
 def test_netstat95_control_order_17_3_42(tmp_path):
     """AC #7: verify pair 17-42 under order 17, 3, 42 in native BNA mode."""
+    _require_bna_246_table()
     ids = ['17', '3', '42']
     p_mat = np.array([
         [0.0, 0.2, 0.01],
@@ -587,6 +598,7 @@ def _polys_overlap(p1, p2):
 
 
 def test_bna_group_and_lobe_labels_scale_without_overlaps():
+    _require_bna_246_table()
     atlas = AtlasInfo.bna_246()
     rng = np.random.default_rng(11)
     ids = [str(v) for v in rng.permutation(np.arange(1, 247))[:57]]
@@ -650,6 +662,7 @@ def test_bna_group_and_lobe_labels_scale_without_overlaps():
 
 
 def test_bna_compact_labels_keep_full_table_identities_and_custom_names_untouched():
+    _require_bna_246_table()
     atlas = AtlasInfo.bna_246()
     ids = ["1", "2", "5"]
     adj = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], dtype=float)
@@ -729,6 +742,7 @@ def test_external_default_inference_unit_edges_and_cli_and_static_no_grey_labels
     assert "Inference unit: unknown" in capsys.readouterr().out
 
     # Static BNA figure omits text on non-input atlas sectors even when an input ROI is isolated
+    _require_bna_246_table()
     atlas = AtlasInfo.bna_246()
     bna_data = prepare_external_connectogram(adj, matrix_type="adjacency", roi_ids=["1", "2", "5"], atlas=atlas)
     ax = plot_external_connectogram(bna_data, label_fontsize=15.0)

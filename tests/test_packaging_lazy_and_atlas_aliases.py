@@ -252,7 +252,12 @@ class TestUnifiedAtlasAliases:
 
     def test_external_connectogram_accepts_canonical_and_short_aliases(self):
         import io
+        from conninfpy.atlas.resources import atlas_resource_available
         from conninfpy.plot.external import read_external_files
+
+        # BNA-246 is an on-demand download (conninfpy download-atlases), absent on CI machines.
+        if not atlas_resource_available("bna246.csv"):
+            pytest.skip("local Brainnetome BNA-246 table unavailable")
 
         csv_buf = io.StringIO("\n".join(",".join(["0.5"] * 246) for _ in range(246)))
         _, _, _, atlas_short = read_external_files(csv_buf, atlas_spec="bna")
