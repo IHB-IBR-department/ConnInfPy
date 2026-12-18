@@ -83,6 +83,9 @@ def load_config(path: "str | os.PathLike[str]") -> Dict[str, Any]:
     """Read and minimally validate an analysis file."""
     import yaml
 
+    # Checked explicitly: opening a directory raises IsADirectoryError on Unix but PermissionError on Windows.
+    if os.path.isdir(path):
+        raise ConfigError(f"{path}: Is a directory, expected an analysis file.")
     with open(path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     if not isinstance(cfg, dict):

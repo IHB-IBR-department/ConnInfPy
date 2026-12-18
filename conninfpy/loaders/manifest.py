@@ -104,6 +104,9 @@ def load_manifest(path: str) -> DatasetManifest:
     """Parse a dataset manifest YAML into a ``DatasetManifest``."""
     if not os.path.exists(path):
         raise FileNotFoundError(f"Manifest file not found: {path}")
+    # Checked explicitly: opening a directory raises IsADirectoryError on Unix but PermissionError on Windows.
+    if os.path.isdir(path):
+        raise IsADirectoryError(f"Is a directory, expected a manifest file: {path}")
     with open(path, "r") as f:
         data = yaml.safe_load(f)
     return DatasetManifest(data, path)
