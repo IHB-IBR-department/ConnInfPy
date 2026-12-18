@@ -55,6 +55,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
+from conninfpy._version import __version__
+
 if TYPE_CHECKING:  # only needed for the type checker (keep CLI startup lightweight)
     import numpy as np
     import pandas as pd
@@ -518,6 +520,19 @@ def _is_nifti_path(spec: str) -> bool:
     return lower.endswith(".nii") or lower.endswith(".nii.gz")
 
 
+def _resolve_config_path(spec: str, base: Path) -> Path:
+    """Resolve a configured path against the analysis file's directory, then the working directory.
+
+    The analysis file's directory stays the first choice so configs remain portable; the
+    working-directory fallback serves CLI paths typed relative to where the user runs.
+    """
+    candidate = (base / spec).resolve()
+    if candidate.exists() or Path(spec).is_absolute():
+        return candidate
+    from_cwd = (Path.cwd() / spec).resolve()
+    return from_cwd if from_cwd.exists() else candidate
+
+
 def _atlas(
     spec: Any,
     dataset: Any,
@@ -531,15 +546,27 @@ def _atlas(
     if spec is None:
         atlas = getattr(dataset, "atlas", None)
     else:
-        spec_path = (base / str(spec)).resolve()
+        spec_path = _resolve_config_path(str(spec), base)
         canonical = None if spec_path.exists() else resolve_builtin_atlas_name(str(spec))
         if canonical is not None:
             atlas = getattr(AtlasInfo, canonical)()
-        elif _is_nifti_path(str(spec_path)):
-            lut_path = str((base / str(lut_spec)).resolve()) if lut_spec else None
-            atlas = AtlasInfo.from_nifti(str(spec_path), lut=lut_path)
         else:
-            atlas = AtlasInfo.from_csv(str(spec_path))
+            unknown = ConfigError(
+                f"atlas {spec!r} is neither a built-in atlas nor an existing file. Built-in names: "
+                f"{', '.join(_BUILTIN_ATLASES)}. Relative paths are resolved from the analysis "
+                f"file's directory ({base}) and then from the working directory."
+            )
+            if _is_nifti_path(str(spec_path)):
+                lut_path = str(_resolve_config_path(str(lut_spec), base)) if lut_spec else None
+                try:
+                    atlas = AtlasInfo.from_nifti(str(spec_path), lut=lut_path)
+                except FileNotFoundError as exc:
+                    raise unknown from exc
+            else:
+                try:
+                    atlas = AtlasInfo.from_csv(str(spec_path))
+                except FileNotFoundError as exc:
+                    raise unknown from exc
     if atlas is not None and len(atlas) != n_regions:
         raise ConfigError(f"atlas has {len(atlas)} regions but the data has {n_regions}.")
     return atlas
@@ -913,11 +940,15 @@ def run(
 
     out = Path(out_dir) if out_dir else base / cfg.get("output", "conninfpy_results")
     if dry_run:
-        from conninfpy._cli_tools import _design_matrix_for_qc, _format_model_summary
+        from conninfpy._cli_tools import (
+            _design_matrix_for_qc,
+            _format_model_summary,
+            _without_spurious_duplicate_warning,
+        )
         from conninfpy.harmonize.diagnostics import design_diagnostics
 
         X_qc, col_names_qc, balance_qc = _design_matrix_for_qc(dataset, cfg, kwargs)
-        preflight['warnings'].extend(validation.warnings)
+        preflight['warnings'].extend(_without_spurious_duplicate_warning(validation.warnings, dataset, cfg))
         preflight['warnings'].extend(w for w in (summary.get('loader_warnings') or []) if not w.startswith('Removed '))
         preflight['warnings'].extend(balance_qc.get('warnings', []))
         preflight['errors'].extend(validation.errors)
@@ -1353,6 +1384,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         prog="conninfpy",
         description="Permutation-based inference on brain connectivity networks.",
     )
+    parser.add_argument("--version", action="version", version=f"conninfpy {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     p_plot = sub.add_parser("plot", help="plot external p-values or binary adjacency matrices")
     plot_sub = p_plot.add_subparsers(dest="plot_command", required=True)
@@ -1732,7 +1764,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             dry_run=args.dry_run,
             motion_qc=args.motion_qc,
         )
-    except (ConfigError, FileNotFoundError, FileExistsError, ValueError) as exc:
+    except (ConfigError, FileNotFoundError, FileExistsError, IsADirectoryError,
+            NotADirectoryError, ValueError) as exc:
         print(f"conninfpy: error: {exc}", file=sys.stderr)
         return 1
     return 0

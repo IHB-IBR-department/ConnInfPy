@@ -234,7 +234,7 @@ def resolve_roi_ordering(atlas: Any, n_nodes: int) -> Tuple[np.ndarray, List[int
     return np.arange(n_nodes, dtype=int), [], [], False
 
 
-def ordered_display_labels(atlas: Any, n_nodes: int, perm: Sequence[int]) -> Optional[List[str]]:
+def ordered_display_labels(atlas: Any, n_nodes: int, perm: Sequence[int] | np.ndarray) -> Optional[List[str]]:
     """Map atlas-wide stable display labels through the matrix's display permutation."""
     if atlas is None or len(atlas) != n_nodes:
         return None

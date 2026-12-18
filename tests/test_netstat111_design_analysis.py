@@ -489,7 +489,8 @@ def test_contrast_reversal_and_pairing_in_design_ui():
     )
     assert not app.exception
     preview_md = "\n".join(m.value for m in app.markdown)
-    assert '<div class="mx-col-label">Intercept</div>' in preview_md
+    # Long labels carry a balanced hyphenated break hint instead of an arbitrary mid-word split.
+    assert '<div class="mx-col-label">Inter-\u200bcept</div>' in preview_md
     assert '<div class="mx-col-label">age</div>' in preview_md
     assert '<div class="mx-col-label">Group</div>' in preview_md
     model_box = next(

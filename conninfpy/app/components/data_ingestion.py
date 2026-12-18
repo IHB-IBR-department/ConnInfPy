@@ -1062,13 +1062,13 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     st.caption("Signal is introduced in Group 1 relative to Group 0 on the selected connections. The confound can also affect group differences.")
                     confound_effect_sz = st.slider("Confound Effect Size", 0.0, 1.0, 0.15, 0.05, key=persistent_key('data:confound_effect_size', scope='data'))
                     interest_confound_corr = st.slider("Correlation (Signal vs Confound)", -0.9, 0.9, 0.3, 0.1, key=persistent_key('data:correlation_signal_vs_confound', scope='data'))
-                    confound_scenario = st.selectbox("Confound Topology Scenario", scenarios, index=scenarios.index("between_modules_dense") if "between_modules_dense" in scenarios else 0, key=persistent_key('data:confound_topology_scenario', scope='data', options=scenarios))
+                    confound_scenario = st.selectbox("Confound Topology Scenario", scenarios, format_func=lambda name: name.replace("_", " ").capitalize(), index=scenarios.index("between_modules_dense") if "between_modules_dense" in scenarios else 0, key=persistent_key('data:confound_topology_scenario', scope='data', options=scenarios))
                 else:
                     n_subjects = st.number_input("Total Subjects", 20, 400, 60, 10, key=persistent_key('data:total_subjects', scope='data'))
                     effect_sz = st.slider("Signal of Interest (0.0 = Null)", 0.0, 1.0, 0.20, 0.05, key=persistent_key('data:signal_of_interest_0_0_null_3', scope='data'))
                     confound_effect_sz = st.slider("Confound Effect Size", 0.0, 1.0, 0.15, 0.05, key=persistent_key('data:confound_effect_size_2', scope='data'))
                     interest_confound_corr = st.slider("Correlation (Signal vs Confound)", -0.9, 0.9, 0.3, 0.1, key=persistent_key('data:correlation_signal_vs_confound_2', scope='data'))
-                    confound_scenario = st.selectbox("Confound Topology Scenario", scenarios, index=scenarios.index("between_modules_dense") if "between_modules_dense" in scenarios else 0, key=persistent_key('data:confound_topology_scenario_2', scope='data', options=scenarios))
+                    confound_scenario = st.selectbox("Confound Topology Scenario", scenarios, format_func=lambda name: name.replace("_", " ").capitalize(), index=scenarios.index("between_modules_dense") if "between_modules_dense" in scenarios else 0, key=persistent_key('data:confound_topology_scenario_2', scope='data', options=scenarios))
 
                 with st.container(key="synthetic_output_options"):
                     synthetic_fisher_col, synthetic_seed_col = st.columns([0.52, 0.48], vertical_alignment="bottom")
@@ -1686,6 +1686,8 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     except (ValueError, TypeError, OSError) as exc:
                         loader_instance = None
                         st.error(f"Could not read uploaded data: {exc}")
+                # The format examples are bundled assets: they stay available in the cloud too.
+                _render_study_example_guidance()
 
             # ----------------- INGESTION MODE: DATASET MANIFEST -----------------
             elif ingest_mode == "Dataset Manifest (data.yaml)":
@@ -1938,11 +1940,12 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     st.info("No data source loaded. Configure ingestion settings on the left to preview.")
 
                 if st.session_state.pheno_df is not None:
-                    st.markdown("**Phenotypic Variables (Active Dataset):**")
-                    
                     # If current selections don't match loaded settings, alert the user
                     is_stale = st.session_state.get("loaded_settings_hash") != st.session_state.get("current_settings_hash")
                     if is_stale:
+                        # The heading only earns its place when the stale note follows it; the
+                        # completeness table lives in its own expander.
+                        st.markdown("**Phenotypic Variables (Active Dataset):**")
                         st.caption("*(Showing active loaded dataset characteristics. Ingest current settings to update)*")
                         
                     with st.expander("Phenotypic variable completeness"):
@@ -2115,7 +2118,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 except Exception:
                     pass
 
-            if primary_action.button("Load, Preprocess & Validate Data", type="primary", width="stretch", disabled=not (roi_selection_valid and atlas_valid), key="load_dataset_btn", help="Load the selected source. A successful load replaces the active dataset and clears its analysis results."):
+            if primary_action.button("Load, Preprocess & Validate Data", type="primary", width="stretch", disabled=not (roi_selection_valid and atlas_valid), key="load_dataset_btn", help="Load the selected source. A successful load replaces the active dataset and clears its analysis results. An imported study loads only after 'Inspect study' and 'Revalidate draft' (revalidate again after any review change)."):
                 spinner_msg = "Loading dataset from cache..." if is_cached else "Executing loader & validation pipeline (extracting and caching)..."
                 with st.spinner(spinner_msg):
                     try:

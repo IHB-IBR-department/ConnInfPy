@@ -165,7 +165,8 @@ def test_abide_example_run_export_draft_edit_and_visualize_handoff():
     assert completed_plan["alpha"] == 0.05
     app.button(key="nav_step_4").click().run()
     assert not app.exception
-    assert any("original settings" in c.value for c in app.caption)
+    # Results and exports keep the completed run's α (0.05), not the edited draft (0.1).
+    assert any("Detections at α = 0.05" in c.value for c in app.caption)
 
     export = build_analyze_export_plan(
         app.session_state.run_plan,

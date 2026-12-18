@@ -11,7 +11,20 @@ from conninfpy.loaders.manifest import get_loader
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_unknown_loader_has_generic_actionable_hint():
+def test_unknown_loader_has_generic_actionable_hint(monkeypatch):
+    # Lab loaders register themselves as soon as any test imports their module;
+    # the hint is checked against the core registry only, whatever ran before.
+    from conninfpy.loaders import manifest as manifest_module
+
+    core = {
+        "NumpyLoader", "CSVDirectoryLoader", "NiftiDirectoryLoader", "AbideSchaeferLoader",
+        "FmriprepDerivativesLoader", "TimeseriesDirectoryLoader", "ConnectivityMatrixLoader",
+        "ConditionTimeseriesArrayLoader",
+    }
+    monkeypatch.setattr(
+        manifest_module, "_LOADERS",
+        {name: cls for name, cls in manifest_module._LOADERS.items() if name in core},
+    )
     with pytest.raises(ValueError) as error:
         get_loader("MissingLoader")
     message = str(error.value)

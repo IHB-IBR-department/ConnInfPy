@@ -1,35 +1,14 @@
 import hashlib
-import io
 
 import numpy as np
 import pandas as pd
 import streamlit as st
-from conninfpy.app.utils.ui_state import persistent_key, reset_widget_scopes
-from conninfpy.app.utils.workspace import DATA_TAB, go_to_step
+from conninfpy.app.utils.ui_state import persistent_key
 import threading
 import traceback
 from conninfpy.harmonize.diagnostics import analyze_design_diagnostics
-from conninfpy.defaults import (
-    DEFAULT_ACCELERATION,
-    DEFAULT_EXTENT_EXPONENT,
-    DEFAULT_HEIGHT_EXPONENT,
-    DEFAULT_MIN_CLUSTER_SIZE,
-    DEFAULT_NBS_STAT,
-    DEFAULT_NBS_THRESHOLD,
-    DEFAULT_N_PERMUTATIONS,
-    DEFAULT_N_THRESHOLDS_PERMUTATION,
-    DEFAULT_START_THRESHOLD,
-)
 from conninfpy.app.utils.helpers import (
     is_public_mode,
-    active_analysis_atlas,
-    atlas_for_annotation,
-    atlas_has_networks,
-    clear_downstream_results,
-    data_is_fisher_z,
-    effect_direction_labels,
-    fisher_clip_note,
-    render_help,
 )
 
 class InferenceTask:

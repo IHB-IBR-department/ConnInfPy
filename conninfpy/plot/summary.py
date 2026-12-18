@@ -153,7 +153,7 @@ def summary_figure(
             disp = df[cols].copy()
             if atlas is not None:
                 for name_column, index_column in (("roi_i_name", "roi_i"), ("roi_j_name", "roi_j")):
-                    if name_column in disp:
+                    if name_column in disp and node_labels is not None:
                         disp[name_column] = df[index_column].map(lambda i: node_labels[int(i)])
             # Round numeric columns for compact display.
             for c in disp.columns:

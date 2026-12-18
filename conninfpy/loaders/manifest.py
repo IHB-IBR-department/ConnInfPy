@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Union
+from typing import Any, Dict, List, Union, overload
 from conninfpy.loaders.base import BaseDataLoader
 from conninfpy.loaders.base import LoadedDataset
 from conninfpy.loaders.base import DatasetPreview
@@ -143,6 +143,7 @@ class ManifestLoader(BaseDataLoader):
             self.manifest = DatasetManifest(copy.deepcopy(manifest_data), "<in-memory>")
             manifest_dir = Path(source_root).expanduser().resolve()
         else:
+            assert manifest_path is not None  # narrowed by the guard above
             self.manifest_path = manifest_path
             self.manifest = load_manifest(manifest_path)
             manifest_dir = Path(manifest_path).resolve().parent
@@ -402,6 +403,10 @@ def _atlas_ids(atlas: AtlasInfo | None, n_rois: int | None) -> List[int]:
     return list(range(1, n_rois + 1)) if n_rois is not None else []
 
 
+@overload
+def _subset_atlas(atlas: None, indices: np.ndarray, *, filtered: bool = False) -> None: ...
+@overload
+def _subset_atlas(atlas: AtlasInfo, indices: np.ndarray, *, filtered: bool = False) -> AtlasInfo: ...
 def _subset_atlas(atlas: AtlasInfo | None, indices: np.ndarray, *, filtered: bool = False) -> AtlasInfo | None:
     if atlas is None:
         return None
@@ -438,7 +443,7 @@ def _canonical_atlas(atlas_id: str) -> AtlasInfo:
         "schaefer_200_yeo7": "schaefer200",
         "schaefer_400_yeo7": "schaefer400",
         "bna_246": "bna246.csv",
-    }.get(canonical)
+    }.get(canonical or "")
     if token is None:
         raise ValueError(f"Unknown declared metadata.atlas_id: {atlas_id!r}.")
     path = builtin_atlas_path(token)

@@ -1113,8 +1113,10 @@ def _run_combat(state: _AnalysisState) -> None:
     combat_diag["preserve_columns"] = "confounds_only"
     ratio = combat_diag.get("between_site_variance_ratio_after_over_before")
     if ratio is not None and ratio > 0.5:
+        # A ratio above 1 means the between-site variance grew, which is the opposite of removal.
+        what = ("increased" if ratio > 1.0 else "removed less than half of")
         state.flags.append(
-            f"ComBat removed less than half of between-site variance "
+            f"ComBat {what} between-site variance "
             f"(ratio after/before = {ratio:.3f})."
         )
     lost = combat_diag.get("values_not_harmonized", 0)

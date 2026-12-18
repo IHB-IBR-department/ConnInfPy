@@ -123,7 +123,7 @@ _VARIANT_SPECS: dict[str, dict[str, Any]] = {
     },
 }
 
-_CATALOG_ATLAS_DECLARATIONS = {
+_CATALOG_ATLAS_DECLARATIONS: dict[str, dict[str, Any]] = {
     "CC200": {"atlas_id": "cc200", "allow_unlabeled": True},
     "Brainnetome-246": {"atlas_id": "bna_246", "atlas_metadata": "BUILTIN:bna246.csv"},
     "Schaefer-200": {

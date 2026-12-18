@@ -92,7 +92,7 @@ def _verified_bna_246_ids(atlas: Any, n: int) -> list[int] | None:
         parsed = [_canonical_bna_id(v) for v in label_ids]
         if any(i is None or i not in canonical for i in parsed):
             return None
-        ids = [int(i) for i in parsed]
+        ids = [int(i) for i in parsed if i is not None]
         if len(set(ids)) != n:
             return None
         if any(str(label) != canonical[i] for i, label in zip(ids, labels, strict=True)):

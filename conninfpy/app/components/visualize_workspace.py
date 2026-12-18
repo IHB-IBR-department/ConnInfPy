@@ -454,10 +454,10 @@ def _render_matrix_panel(handoff: dict[str, Any] | None):
         return None
     st.caption(message)
 
-    alpha = None
+    manual_alpha: float | None = None
     p_type = "not_applicable"
     if matrix_type == "pvalue":
-        alpha = float(
+        manual_alpha = float(
             st.number_input(
                 "p threshold (strictly less than)",
                 min_value=0.000001,
@@ -499,12 +499,12 @@ def _render_matrix_panel(handoff: dict[str, Any] | None):
     return {
         "matrix": matrix,
         "matrix_type": matrix_type,
-        "alpha": alpha,
+        "alpha": manual_alpha,
         "p_type": p_type,
         "unit": unit,
         "correction": correction,
         "provenance": None,
-        "signature": ("upload", _file_token(matrix_file), matrix_type, alpha, p_type, unit, correction),
+        "signature": ("upload", _file_token(matrix_file), matrix_type, manual_alpha, p_type, unit, correction),
         "detection": detection,
     }
 
@@ -1229,7 +1229,7 @@ def _filter_handoff_display_data(data, network: str, connected_only: bool):
     nodes = data.nodes.copy()
     edges = data.edges.copy()
     if network and network != "All networks" and "network" in nodes.columns:
-        net_by_id = dict(zip(nodes["id"].astype(str), nodes["network"].astype(str)))
+        net_by_id = dict(zip(nodes["id"].astype(str), nodes["network"].astype(str), strict=False))
         mask = (
             edges["roi_i"].astype(str).map(net_by_id).eq(network)
             & edges["roi_j"].astype(str).map(net_by_id).eq(network)

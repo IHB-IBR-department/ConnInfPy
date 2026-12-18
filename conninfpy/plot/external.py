@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Sequence, cast
 
 import numpy as np
 import pandas as pd
@@ -458,6 +458,7 @@ def prepare_external_connectogram(
     projection_method = ""
     native = atlas is not None and "brainnetome" in str(getattr(atlas, "source", "")).lower()
 
+    effective_project_to: str | None
     if coordinates is not None and project_to is None:
         effective_project_to = "bna"  # preserve NETSTAT-95 coordinate API default
     else:
@@ -547,7 +548,7 @@ def prepare_external_connectogram(
                 nodes[col] = table[col].to_numpy()
     if annotations is not None:
         nodes = _apply_annotations(nodes, annotations)
-    elif rois is not None and not native and mask_sources is None and parcellation is None:
+    elif rois is not None and table is not None and not native and mask_sources is None and parcellation is None:
         if "roi_name" not in table and "label" not in table:
             raise ValueError("rois must include roi_name/label or annotations must provide labels")
 
@@ -719,6 +720,7 @@ def prepare_external_connectogram(
             img = _load_nifti(parcellation)
             nodes["n_voxels"] = _validate_parcellation_labels(img, parcel_ids)
         elif coordinates is not None:
+            assert table is not None  # set from coordinates above
             if not all(c in table for c in ("x", "y", "z")):
                 raise ValueError(f"coordinates must have {n} rows and x,y,z columns")
             if ("radius_mm" in table) == (radius_mm is not None):
@@ -1014,9 +1016,9 @@ def _spread_ring_angles(ax, meta, r_ring: float, *, pad_px: float = 3.0, rotate:
         return []
     items.sort(key=lambda it: it[0])
     angs = np.array([it[0] for it in items])
-    thick = np.array([it[1] for it in items])
+    thick_arr = np.array([it[1] for it in items])
     if len(items) > 1 and px_per_unit > 0:
-        gaps = ((thick[:-1] + thick[1:]) / 2.0 + pad_px) / (r_ring * px_per_unit)
+        gaps = ((thick_arr[:-1] + thick_arr[1:]) / 2.0 + pad_px) / (r_ring * px_per_unit)
         cum = np.concatenate([[0.0], np.cumsum(gaps)])
         new = _pava_nondecreasing(angs - cum) + cum
     else:
@@ -1335,7 +1337,7 @@ def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=No
         )
     ax.set_xlim(-lim, lim)
 
-    regions = data.regions
+    regions = cast(pd.DataFrame, data.regions)
     present = []
     for rid, r in lay.iterrows():
         network = _network_key(regions.at[rid, "yeo7"])
@@ -1406,7 +1408,7 @@ def _custom_hemisphere_angles(nodes: pd.DataFrame) -> tuple[pd.DataFrame, np.nda
         # Clockwise from top on right half, mirrored on left half for L/R symmetry.
         n_r = len(right) + len(mid)
         n_l = len(left)
-        angles_list = []
+        angles_list: list[Any] = []
         if n_r:
             angles_list.extend(np.linspace(np.pi / 2 - np.pi / max(n, 4), -np.pi / 2 + np.pi / max(n, 4), n_r))
         if n_l:
@@ -1492,7 +1494,7 @@ def plot_external_connectogram(
                 )
             )
         if ring_col is not None:
-            legend_kwargs = dict(
+            legend_kwargs: dict[str, Any] = dict(
                 title="Network" if ring_col == "network" else "Group",
                 frameon=False,
                 fontsize=8,

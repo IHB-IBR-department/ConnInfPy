@@ -5,7 +5,7 @@ conninfpy.plot
    :members:
 
 External p-value and binary adjacency connectograms
--------------------------------------------------
+----------------------------------------------------
 
 ``conninfpy plot connectogram`` renders unsigned connectograms from externally
 computed matrices without performing new inference or inventing significance

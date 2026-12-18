@@ -206,7 +206,7 @@ def test_cancelled_task_renders_cancelled_and_blocks_export():
     assert app.session_state.get("run_plan") is None
     labels = [b.label for b in app.button]
     assert not any("Export" in label for label in labels)
-    assert app.button(key="run_inf_new_button").label.startswith("🚀 Configure")
+    assert app.button(key="run_inf_new_button").label == "Configure new run"
 
 
 def test_stale_success_payload_is_never_promoted():

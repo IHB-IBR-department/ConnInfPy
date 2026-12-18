@@ -167,7 +167,15 @@ def connectivity_from_dataset(dataset, *, kind="correlation", shrinkage=_DEFAULT
     if matrices.ndim == 2:
         matrices = matrices[None, ...]
     if len(dataset.pheno) != len(matrices):
-        raise ValueError("Phenotype rows must match time-series observations.")
+        message = "Phenotype rows must match time-series observations."
+        # A subject-ID merge that duplicated rows points at runs of one subject in a single folder.
+        merge_note = next((w for w in getattr(dataset, "warnings", ()) if "duplicates rows" in str(w)), "")
+        if merge_note:
+            message += (
+                f" {merge_note} Runs of one subject in a single folder cannot be paired by subject ID alone: "
+                "use one folder per condition (TimeseriesDirectoryLoader dir_paths) with one phenotype row per subject."
+            )
+        raise ValueError(message)
     dataset.data = matrices
     dataset.data_kind = "correlation"
     dataset.pheno = dataset.pheno.copy()

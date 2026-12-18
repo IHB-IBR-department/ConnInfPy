@@ -164,7 +164,7 @@ def _circle_parcels(
             else:
                 loose.append(position)
         seen_lobes: dict[str, int] = {}
-        rows = [
+        rows: list[dict[str, Any]] = [
             {
                 "roi_id": int(key),
                 "name": _text(atlas.at[key, "name"]),

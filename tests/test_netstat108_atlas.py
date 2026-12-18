@@ -98,7 +98,8 @@ def _load_and_reach_analysis(app: AppTest, variant_key: str) -> None:
     _assert_active_dataset_summary(app)
     app.button(key="nav_step_4").click().run()
     assert app.session_state.active_tab == "4. Results"
-    _assert_active_dataset_summary(app)
+    # Results without a run is gated: it points back to the design step instead of a summary.
+    assert any("Configure and run an analysis" in item.value for item in app.info)
     app.button(key="nav_step_3").click().run()
     assert app.session_state.active_tab == "3. Analysis"
 

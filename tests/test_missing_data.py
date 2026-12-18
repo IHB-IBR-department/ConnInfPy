@@ -132,7 +132,12 @@ class TestDropSubjectsWithMissing(unittest.TestCase):
         self.assertEqual(ds.data.shape[0], 5)
         self.assertEqual(list(ds.pheno["x"]), [0, 1, 3, 4, 5])
         self.assertEqual(ds.subject_ids, ["s0", "s1", "s3", "s4", "s5"])
-        self.assertTrue(any("ROI 1 in 1" in w and "s2" in w for w in ds.warnings))
+        # Warnings give counts and ROIs only; the identifiers live in provenance.
+        self.assertTrue(any("ROI 1 in 1" in w and "1 observation(s)" in w for w in ds.warnings))
+        self.assertFalse(any("s2" in w for w in ds.warnings))
+        self.assertEqual(
+            ds.provenance["preflight_before_cleanup"]["removed_subject_ids"], ["s2"]
+        )
 
     def test_repeated_measures_drop_every_observation_of_the_subject(self):
         ids = ["a", "b", "c", "a", "b", "c"]      # observation 2 is subject "c"

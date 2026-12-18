@@ -69,7 +69,7 @@ def _nifti_shape(path: Path) -> tuple[int, ...]:
     import nibabel as nib
 
     image = nib.load(path)
-    return tuple(int(v) for v in image.shape)
+    return tuple(int(v) for v in getattr(image, "shape"))
 
 
 def _array_shape(path: Path) -> tuple[tuple[int, ...], np.ndarray | None, bool | None]:
@@ -685,10 +685,10 @@ def apply_review_to_manifest(
 
     by_file = {str(row["file"]): row for row in review_rows}
     included = [str(record["file"]) for record in inspection.file_records if by_file.get(str(record["file"]), {}).get("include", True)]
-    excluded = [str(record["file"]) for record in inspection.file_records if str(record["file"]) not in included]
+    excluded_files = [str(record["file"]) for record in inspection.file_records if str(record["file"]) not in included]
     if not included:
         raise ValueError("At least one observation must remain after explicit exclusions.")
-    corrections: dict[str, str] = {}
+    file_corrections: dict[str, str] = {}
     reviewed_ids: list[str] = []
     for record in inspection.file_records:
         filename = str(record["file"])
@@ -702,12 +702,12 @@ def apply_review_to_manifest(
         corrected = reviewed or original
         reviewed_ids.append(corrected)
         if corrected != original:
-            corrections[original] = corrected
+            file_corrections[original] = corrected
     duplicates = sorted({value for value in reviewed_ids if reviewed_ids.count(value) > 1})
     if duplicates:
         raise ValueError(f"Reviewed IDs must be unique: {duplicates}.")
-    params["id_corrections"] = corrections
-    params["exclude_files"] = excluded
+    params["id_corrections"] = file_corrections
+    params["exclude_files"] = excluded_files
     params["drop_unmatched"] = bool(exclude_unmatched)
     if loader == "FmriprepDerivativesLoader":
         pairs = []

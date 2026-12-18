@@ -20,7 +20,6 @@ from conninfpy.app.utils.helpers import (
     is_public_mode,
     result_is_stale,
     safe_filename_part,
-    render_help,
 )
 from conninfpy.app.utils.result_views import (
     build_cnbs_block_figure,
@@ -756,7 +755,7 @@ def _monte_carlo_caption(res):
     tails = report.get("tails") or {}
     counted = [tail for tail, entry in tails.items() if entry.get("counts_available")]
     bits.append(
-        "exceedance counts: " + (", ".join(counted) if counted else "unavailable")
+        "exceedance counts recorded for tail(s): " + (", ".join(counted) if counted else "unavailable")
     )
     bounded = [
         tail for tail, entry in tails.items() if entry.get("interval_status") == "available"
@@ -764,7 +763,7 @@ def _monte_carlo_caption(res):
     if bounded:
         confidence = report.get("interval_confidence")
         level = f"{confidence:.0%}" if isinstance(confidence, (int, float)) else "95%"
-        bits.append(f"Wilson {level} interval for count/B: {', '.join(bounded)}")
+        bits.append(f"Wilson {level} interval for count/B available for tail(s): {', '.join(bounded)}")
     else:
         reason = next(
             (entry.get("interval_reason") for entry in tails.values() if entry.get("interval_reason")),

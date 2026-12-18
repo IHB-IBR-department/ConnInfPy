@@ -206,6 +206,28 @@ def _design_matrix_for_qc(
     return None, [], extra
 
 
+_DUPLICATE_ID_WARNING = "Duplicate subject IDs detected, but no valid condition_column is specified."
+
+
+def _without_spurious_duplicate_warning(warnings: Sequence[str], dataset: Any, cfg: Mapping[str, Any]) -> List[str]:
+    """Drop the generic duplicate-ID warning when the design declares the repeated condition.
+
+    ``validate_loaded_dataset`` only sees ``dataset.condition_column``; an analysis file with
+    ``design.type: paired`` and ``design.condition`` names the same thing for the analysis.
+    """
+    design = cfg.get("design") or {}
+    condition = design.get("condition")
+    pheno = getattr(dataset, "pheno", None)
+    declared = (
+        design.get("type") == "paired"
+        and isinstance(condition, str)
+        and condition in getattr(pheno, "columns", ())
+    )
+    if declared:
+        return [w for w in warnings if w != _DUPLICATE_ID_WARNING]
+    return list(warnings)
+
+
 def run_qc(
     config_path: "str | os.PathLike[str]",
     *,
@@ -251,7 +273,10 @@ def run_qc(
     preflight = preflight_facts(dataset, cfg, summary, atlas)
 
     loader_warnings = [w for w in (summary.get("loader_warnings") or []) if not w.startswith("Removed ")]
-    warnings_list: List[str] = list(val_report.warnings) + loader_warnings + preflight["warnings"]
+    warnings_list: List[str] = (
+        _without_spurious_duplicate_warning(val_report.warnings, dataset, cfg)
+        + loader_warnings + preflight["warnings"]
+    )
     errors_list: List[str] = list(val_report.errors) + preflight["errors"]
 
     qc_inference = dict(cfg.get("inference") or {})
@@ -441,6 +466,28 @@ def _init_levels(observed: Sequence[Any], selected: Optional[Sequence[Any]]) -> 
     return list(selected)
 
 
+def _repeated_condition_column(pheno: "pd.DataFrame", subject_col: str) -> Optional[str]:
+    """The column holding two observations per subject, when the table is a complete repeated-measures layout.
+
+    loaders such as ``TimeseriesDirectoryLoader`` (one folder per condition) store the conditions in the
+    ``group`` column without a ``condition_column``; a two-group table never has every subject in both levels.
+    """
+    if subject_col not in pheno.columns:
+        return None
+    rows_per_subject = pheno.groupby(subject_col, observed=True).size()
+    if not len(rows_per_subject) or not bool((rows_per_subject == 2).all()):
+        return None
+    candidates = [c for c in pheno.columns if c != subject_col and pheno[c].dropna().nunique() == 2]
+    # Labelled (non-numeric) columns are the natural condition carriers; numeric pairs come second.
+    ordered = [c for c in candidates if not pd.api.types.is_numeric_dtype(pheno[c])] + [
+        c for c in candidates if pd.api.types.is_numeric_dtype(pheno[c])
+    ]
+    for column in ordered:
+        if bool((pheno.groupby(subject_col, observed=True)[column].nunique() == 2).all()):
+            return column
+    return None
+
+
 def init_config(
     manifest_path: "str | os.PathLike[str]",
     *,
@@ -475,17 +522,26 @@ def init_config(
 
     # Infer default design when not explicitly requested
     cond_col = getattr(dataset, "condition_column", None)
+    subj_guess = next((c for c in pheno.columns if c.lower() in ("subject_id", "sub_id", "participant_id", "id")), "subject_id")
+    paired_col = _repeated_condition_column(pheno, subj_guess)
     if design_type is None:
         if cond_col and cond_col in pheno.columns and pheno[cond_col].dropna().nunique() == 2:
+            design_type = "paired"
+        elif paired_col is not None:
+            # Two observations per subject: a within-subject contrast, not two independent groups.
             design_type = "paired"
         elif any(c.lower() in ("group", "diagnosis", "dx", "dx_group") and pheno[c].dropna().nunique() == 2 for c in pheno.columns):
             design_type = "two-sample"
         else:
             design_type = "glm"
 
+    n_subjects = int(pheno[subj_guess].nunique()) if subj_guess in pheno.columns else len(pheno)
+    subjects_note = f"subjects={n_subjects}"
+    if n_subjects != len(pheno):
+        subjects_note += f" (observations={len(pheno)})"
     lines = [
         f"# ConnInfPy 2.0 analysis configuration generated from {m_path.name}",
-        f"# Dataset: kind={dataset.data_kind}, subjects={len(pheno)}, regions={n_regions}",
+        f"# Dataset: kind={dataset.data_kind}, {subjects_note}, regions={n_regions}",
         "# Phenotype columns:",
     ]
     for col in pheno.columns:
@@ -521,7 +577,6 @@ def init_config(
     ]
     binary_cols = [c for c in pheno.columns if pheno[c].dropna().nunique() == 2 and c != cond_col]
     site_guess = next((c for c in pheno.columns if c.lower() in ("site", "site_id", "center", "scanner")), None)
-    subj_guess = next((c for c in pheno.columns if c.lower() in ("subject_id", "sub_id", "participant_id", "id")), "subject_id")
 
     lines.append("")
     lines.append("design:")
@@ -546,14 +601,19 @@ def init_config(
         if site_guess:
             lines.append(f"  sites: {site_guess}")
     elif design_type == "paired":
-        c_col = cond_col or next((c for c in binary_cols if "cond" in c.lower() or "state" in c.lower()), "CONDITION_COL")
+        c_col = cond_col or paired_col or next((c for c in binary_cols if "cond" in c.lower() or "state" in c.lower()), "CONDITION_COL")
         observed = pheno[c_col].dropna().unique().tolist() if c_col in pheno.columns else ["cond_a", "cond_b"]
         lvls = _init_levels(observed, levels)
         lines.append(f"  condition: {json.dumps(c_col, ensure_ascii=False)}")
         lines.append(f"  levels: {json.dumps(lvls, ensure_ascii=False)}  # baseline first; positive = second minus first")
         if levels is None:
-            lines.append("  # Suggested order is deterministic, not a scientific choice: confirm or reverse it.")
+            lines.append("  # Suggested order is deterministic, not a scientific choice; confirm or reverse it.")
         lines.append(f"  subject: {json.dumps(subj_guess, ensure_ascii=False)}")
+        if c_col == "CONDITION_COL":
+            lines.append("  # No column with two observations per subject was found: name the condition column here.")
+            lines.append("  # One folder per condition (TimeseriesDirectoryLoader dir_paths) keeps the conditions in 'group'.")
+        elif c_col == paired_col and cond_col is None:
+            lines.append(f"  # '{paired_col}' has both levels for every subject, so it is treated as the repeated condition.")
         if fd_col:
             lines.append(f"  # confounds: [{fd_col}]")
 
@@ -702,7 +762,11 @@ def init_manifest(
             elif canonical == "schaefer_400_yeo7":
                 atlas_ref = "BUILTIN:schaefer400"
             else:
-                atlas_ref = atlas
+                raise ValueError(
+                    f"--atlas {atlas!r} is not a built-in atlas and not an existing file. Built-in names: "
+                    "bna_246, schaefer_100_yeo7, schaefer_200_yeo7, schaefer_400_yeo7 "
+                    "(aliases such as bna, schaefer100 are accepted), or a CSV path."
+                )
 
     paths: Dict[str, Any] = {}
     params: Dict[str, Any] = {}
@@ -762,15 +826,20 @@ def init_manifest(
             pheno_abs = pheno_p.resolve() if pheno_p is not None else None
             chosen_ext: Optional[str] = None
             matched_files: List[Path] = []
-            for ext in (".npy", ".tsv", ".csv"):
-                cands = sorted(dd_p.glob(f"*{ext}"))
-                if not cands:
-                    cands = sorted(dd_p.rglob(f"*{ext}"))
-                cands = [
+
+            def _data_files(cands: List[Path]) -> List[Path]:
+                # Exclude the phenotype table before deciding whether a recursive search is needed:
+                # a top-level participants.tsv must not hide data files in subdirectories.
+                return [
                     p for p in cands
                     if (pheno_abs is None or p.resolve() != pheno_abs)
                     and p.name.lower() not in ("participants.tsv", "participants.csv")
                 ]
+
+            for ext in (".npy", ".tsv", ".csv"):
+                cands = _data_files(sorted(dd_p.glob(f"*{ext}")))
+                if not cands:
+                    cands = _data_files(sorted(dd_p.rglob(f"*{ext}")))
                 if cands:
                     chosen_ext = ext
                     matched_files = cands
@@ -1828,7 +1897,10 @@ def _parse_edge_args(
             parts = token.split(sep)
             if len(parts) != 2:
                 raise ValueError(f"Invalid edge token {token!r}; expected two integers.")
-            pairs.append((int(parts[0].strip()), int(parts[1].strip())))
+            try:
+                pairs.append((int(parts[0].strip()), int(parts[1].strip())))
+            except ValueError as exc:
+                raise ValueError(f"Invalid edge token {token!r}; expected two integers.") from exc
     if edges_file:
         df = pd.read_csv(edges_file)
         if {"roi_i", "roi_j"}.issubset(df.columns):
@@ -2106,7 +2178,7 @@ def plot_external_file(args):
         raise ValueError("figure output must end in .png or .svg")
     out.parent.mkdir(parents=True, exist_ok=True)
     ax = plot_external_connectogram(data)
-    save_kwargs = {"bbox_inches": "tight"}
+    save_kwargs: Dict[str, Any] = {"bbox_inches": "tight"}
     if out.suffix.lower() == ".png":
         save_kwargs["dpi"] = int(getattr(args, "dpi", 300))
     ax.figure.savefig(out, **save_kwargs)

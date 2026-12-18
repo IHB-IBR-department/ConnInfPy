@@ -11,6 +11,7 @@ from conninfpy.app.utils.helpers import (
     active_analysis_atlas,
     atlas_has_coords,
     current_contrast_name,
+    effect_direction_labels,
     render_help,
     result_is_stale,
     safe_filename_part,
@@ -151,7 +152,7 @@ def render_bna_annotation_view(base_atlas, *, embedded: bool = False):
             st.session_state[ann_run_alpha_key] = run_alpha
         alpha = c3.number_input("Detection threshold (α)", 0.001, 0.2, float(saved.get("alpha", run_alpha)), 0.005, format="%.3f", help="Select detections using the corrected p-values already computed by inference, at the α of the run by default. This does not change the correction.", key=persistent_key('annotation:alpha', scope='annotation'))
         space = st.selectbox(
-            "Template the signals were extracted in", list(_SPACES), format_func=_SPACES.get,
+            "Template the signals were extracted in", list(_SPACES), format_func=lambda key: _SPACES[key],
             index=list(_SPACES).index(saved.get("space", "MNI152")),
             help=_SPACE_HELP,
             key=persistent_key('annotation:template_the_signals_were_extracted_in', scope='annotation', options=list(_SPACES)),
@@ -298,8 +299,12 @@ def render_bna_annotation_view(base_atlas, *, embedded: bool = False):
                                 assign=assign, param_idx=conn_param_idx)
     cov = agg.attrs["coverage"]
     fig, ax = plt.subplots(figsize=(9, 9), facecolor="white")
+    # The stored design carries generic "interest=0/1" labels; the run plan knows the real groups.
+    direction = effect_direction_labels(st.session_state.get("run_plan")).get(tail)
+    n_det = int(result.significant_edges(alpha=conn_alpha, tail=tail, param_idx=conn_param_idx).shape[0])
     plot_connectogram(result, rois, tail=tail, level=conn_level, alpha=conn_alpha, assign=assign,
-                      param_idx=conn_param_idx, ax=ax)
+                      param_idx=conn_param_idx, ax=ax,
+                      title=f"{direction}: {n_det} connections" if direction else None)
     st.pyplot(fig, width="stretch")
     st.caption(
         f"{cov['n_placed']} of {cov['n_rois']} ROIs placed ({len(cov['unplaced_no_support'])} outside the "

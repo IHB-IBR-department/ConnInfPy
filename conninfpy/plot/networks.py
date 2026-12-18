@@ -189,14 +189,18 @@ def plot_network_summary(
             for j in range(K):
                 if total[i, j] <= 0:
                     continue
+                # Three decimals keep small block fractions visible (two printed every cell as +0.00);
+                # the label turns white on dark cells so it stays readable at both colour ends.
+                red, green, blue, _ = im.cmap(im.norm(cell_full[i, j]))
+                luminance = 0.299 * red + 0.587 * green + 0.114 * blue
                 ax.text(
                     j,
                     i,
-                    f"{cell_full[i, j]:+.2f}",
+                    f"{cell_full[i, j]:+.3f}",
                     ha="center",
                     va="center",
                     fontsize=6,
-                    color="black",
+                    color="white" if luminance < 0.5 else "black",
                 )
     ax.set_xticks(range(K))
     ax.set_yticks(range(K))

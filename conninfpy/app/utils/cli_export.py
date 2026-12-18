@@ -155,7 +155,7 @@ def build_draft_run_plan(
         "site_col": site_col,
         "data_kind": data_kind,
         "input": input_kind,
-        "analysis_scale": {"r": "correlation", "z": "fisher_z"}.get(input_kind),
+        "analysis_scale": {"r": "correlation", "z": "fisher_z"}.get(input_kind or ""),
         "preprocessing": dict(preprocessing) if isinstance(preprocessing, Mapping) else None,
         "fisher_history": list(fisher_history or []),
         "fisher": {
@@ -534,15 +534,16 @@ def build_analyze_export_plan(
         paths_summary = _redact_public_paths(paths_summary, root)
 
     design_facts = run_plan.get("design_facts") or {}
+    preflight_map: Mapping[str, Any] = preflight if isinstance(preflight, Mapping) else {}
     exclusions_summary = {
         "source_observations": (
-            int(preflight.get("source_observations"))
-            if isinstance(preflight, Mapping) and preflight.get("source_observations") is not None
+            int(preflight_map["source_observations"])
+            if preflight_map.get("source_observations") is not None
             else None
         ),
         "removed_missing_connectivity": (
-            int(preflight.get("removed_missing_connectivity"))
-            if isinstance(preflight, Mapping) and preflight.get("removed_missing_connectivity") is not None
+            int(preflight_map["removed_missing_connectivity"])
+            if preflight_map.get("removed_missing_connectivity") is not None
             else 0
         ),
         "design_dropped": (

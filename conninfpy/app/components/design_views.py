@@ -12,6 +12,7 @@ start inference and never mutate data or completed results.
 from __future__ import annotations
 
 import io
+import re
 import threading
 from contextlib import nullcontext
 from html import escape
@@ -771,7 +772,6 @@ def build_live_design_preview(
             design_note=model_note,
         )
         qc_source_Y = np.concatenate([g1, g2], axis=0) if g1 is not None and g2 is not None else None
-        group_labels_for_diag = row_labels
     elif test_type == "paired":
         n_pairs = int(arrays.get("group1").shape[0]) if arrays.get("group1") is not None else 0
         if n_pairs == 0:
@@ -835,7 +835,6 @@ def build_live_design_preview(
         )
         if arrays.get("group1") is not None and arrays.get("group2") is not None:
             qc_source_Y = np.concatenate([arrays["group1"], arrays["group2"]], axis=0)
-        group_labels_for_diag = None
     elif test_type == "glm":
         if question_choice == "Continuous Predictor" and not interest_var:
             return _preview_failure(
@@ -951,7 +950,6 @@ def build_live_design_preview(
             interest_values=np.asarray(interest_vec, dtype=np.float64).ravel(),
         )
         qc_source_Y = np.asarray(arrays.get("Y")) if arrays.get("Y") is not None else None
-        group_labels_for_diag = row_labels
     else:
         return _preview_failure(f"Unsupported statistical path: {test_type!r}")
 
@@ -1636,6 +1634,26 @@ def _matrix_col_width(n_cols):
     return 58 if n_cols <= 3 else 40
 
 
+def _matrix_label_text(name):
+    """Column label with break hints so it wraps at natural points inside a 40–58 px cell.
+
+    A break is allowed after "_" and "[" ("Motion_/FD", "site[/KKI]"); a piece wider than six
+    characters gets a balanced hyphenated break ("Inter-/cept") instead of the browser's
+    arbitrary split ("Interc/ept") or an overflow into the neighbouring label.
+    """
+    out = []
+    for part in re.split(r"([_\[])", str(name)):
+        if part in ("_", "["):
+            out.append(part + "\u200b")
+        elif len(part) > 6:
+            pieces = -(-len(part) // 6)
+            size = -(-len(part) // pieces)
+            out.append("-\u200b".join(part[i:i + size] for i in range(0, len(part), size)))
+        else:
+            out.append(part)
+    return "".join(out)
+
+
 def _matrix_column_flags(preview):
     """True for each column whose finite values are all 0/1 (binary)."""
     X = np.asarray(preview["X"], dtype=np.float64)
@@ -1726,7 +1744,7 @@ def _render_matrix_html(preview):
         titles.append(col_titles)
 
     columns_html = "".join(
-        f'<div class="mx-col-label">{escape(str(name))}</div>' for name in columns
+        f'<div class="mx-col-label">{escape(_matrix_label_text(name))}</div>' for name in columns
     )
     # Build row grid as one CSS grid to avoid nested rows.
     cell_list = []
@@ -2188,7 +2206,6 @@ def _render_analysis_view(base_atlas, tabs_list):
     group_col = cfg["group_col"]
     ref_group = cfg["ref_group"]
     target_group = cfg["target_group"]
-    adjust_covariates = cfg["adjust_covariates"]
     interest_var = cfg["interest_var"]
     confound_vars = cfg["confound_vars"]
     paired_confound_cols = cfg["paired_confound_cols"]
@@ -2196,8 +2213,6 @@ def _render_analysis_view(base_atlas, tabs_list):
     recipe_choice = cfg["recipe_choice"]
     harmonization_choice = cfg["harmonization_choice"]
     effective_recipe_choice = cfg["effective_recipe_choice"]
-    site_strategy_note = cfg["site_strategy_note"]
-    tail_choice = cfg["tail_choice"]
     tested_tail = cfg["tested_tail"]
     var_equal = cfg["var_equal"]
     missing_policy = cfg["missing_policy"]
@@ -2892,7 +2907,6 @@ def _render_analysis_view(base_atlas, tabs_list):
         summary_body_slot = st.container()
         validation_box = st.container()
 
-        resolution = 1.0 / (n_perms + 1)
         est_str = "N/A"
         if st.session_state.connectivity_data is not None:
             N_sub = st.session_state.connectivity_data.shape[0]

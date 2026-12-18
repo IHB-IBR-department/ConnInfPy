@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Literal, Mapping, Sequence, cast
 
 import numpy as np
 import pandas as pd
@@ -184,12 +184,12 @@ def _resolve_binary_contrast(
     return matches[0]
 
 
-def _detect_data_kind(data: np.ndarray, requested_kind: str) -> str:
+def _detect_data_kind(data: np.ndarray, requested_kind: str) -> Literal["correlation", "fisher_z"]:
     """Detect or verify matrix scale (correlation vs fisher_z)."""
     from conninfpy.cli import ConfigError
 
     if requested_kind in ("correlation", "fisher_z"):
-        return requested_kind
+        return cast(Literal["correlation", "fisher_z"], requested_kind)
     n = data.shape[1]
     diag_idx = np.arange(n)
     diag = data[:, diag_idx, diag_idx]
@@ -411,7 +411,7 @@ def _render_compare_plots(
     )
 
     if tested_tail in ("positive", "negative"):
-        tails = (tested_tail,)
+        tails: tuple[str, ...] = (tested_tail,)
     else:
         tails = ("positive", "negative")
 
@@ -714,7 +714,7 @@ def compare_command(
             "clean matrices before running 'compare'."
         )
 
-    resolved_kind = _detect_data_kind(dataset.data, kind)
+    resolved_kind = _detect_data_kind(np.asarray(dataset.data), kind)
     dataset.data_kind = resolved_kind
 
     pheno = dataset.pheno.reset_index(drop=True)

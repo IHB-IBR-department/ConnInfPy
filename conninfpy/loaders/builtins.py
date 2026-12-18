@@ -744,7 +744,7 @@ class NiftiDirectoryLoader(BaseDataLoader):
                 if match:
                     sub_id = match.group(1)
             file_ids.append(sub_id)
-        merge_notes: list[str] = []
+        merge_notes = []
         policy: dict[str, Any] = {}
         if self.strict_ids:
             corrected, keep, merge_notes, policy = _strict_observation_policy(
@@ -1820,7 +1820,7 @@ class ConnectivityMatrixLoader(BaseDataLoader):
             if col not in ext_pheno.columns:
                 avail = ", ".join(str(c) for c in ext_pheno.columns) or "(none)"
                 raise ValueError(
-                    f"Phenotype column {col!r} ({kind}) not found in {os.path.basename(self.pheno_path)}; "
+                    f"Phenotype column {col!r} ({kind}) not found in {os.path.basename(cast(str, self.pheno_path))}; "
                     f"available columns: {avail}."
                 )
             series = ext_pheno[col]

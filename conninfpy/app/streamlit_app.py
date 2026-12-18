@@ -429,6 +429,8 @@ st.markdown("""
     .mx-col-label {
         text-align: center; font-size: .78rem; color: #0f172a; font-weight: 650;
         line-height: 1.1; padding: 0 .15rem; box-sizing: border-box;
+        /* Wrap only at the break hints the label carries; never split a word mid-character. */
+        overflow-wrap: normal; word-break: normal;
     }
     .mx-grid {
         grid-column: 1; grid-row: 2;
