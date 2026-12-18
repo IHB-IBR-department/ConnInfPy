@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from conninfpy import compute_p_val_glm
+from conninfpy import analyze, compute_p_val_glm
 from conninfpy.loaders.manifest import ManifestLoader
 
 try:
@@ -69,6 +69,27 @@ class TestNBSSchizophreniaDataset(unittest.TestCase):
         self.assertTrue(np.all(atlas.coords[~left, 0] > 0))
 
 
+class TestNBSSchizophreniaAtlasProvenance(unittest.TestCase):
+    def test_analyze_returns_with_absent_network_annotation(self):
+        Y, hc, dataset, ref = _load()
+        result = analyze(
+            Y, interest=hc, input="r", r_to_z=False,
+            method="nbs", threshold=THRESHOLD, nbs_stat="extent",
+            n_permutations=2, acceleration=None, rng=1, use_mp=False,
+            two_tailed=False, atlas=dataset.atlas,
+        )
+        bundle = result.to_bundle()
+        atlas = dataset.atlas
+        self.assertEqual(bundle.roi_ids, tuple(atlas.labels))
+        self.assertEqual(bundle.groupings["atlas_label"], tuple(atlas.labels))
+        self.assertEqual(bundle.groupings["hemisphere"], tuple(atlas.hemisphere))
+        self.assertNotIn("network", bundle.groupings)
+        iu = np.triu_indices(N_NODES, 1)
+        np.testing.assert_allclose(
+            result.inference.stat_signed[iu], np.asarray(ref["t_upper"]), rtol=0, atol=1e-9,
+        )
+
+
 class TestNBSSchizophreniaAgainstMatlab(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -79,7 +100,7 @@ class TestNBSSchizophreniaAgainstMatlab(unittest.TestCase):
             stat: compute_p_val_glm(
                 cls.Y, interest=cls.hc, method="nbs", threshold=THRESHOLD,
                 nbs_stat=stat, n_permutations=2000, acceleration=None,
-                rng=1, use_mp=False, two_tailed=False,
+                rng=1, use_mp=False, two_tailed=False, atlas=cls.dataset.atlas,
             )
             for stat in ("extent", "intensity")
         }
@@ -123,7 +144,7 @@ class TestNBSSchizophreniaAgainstMatlab(unittest.TestCase):
             self.Y[~hc], self.Y[hc], test_type="two-sample", var_equal=True,
             method="nbs", threshold=THRESHOLD, nbs_stat="extent",
             n_permutations=2000, acceleration=None, rng=1, use_mp=False,
-            two_tailed=False,
+            two_tailed=False, atlas=self.dataset.atlas,
         ).one_sided("positive")
         np.testing.assert_allclose(res.stat_signed[self.iu], np.asarray(self.ref["t_upper"]),
                                    rtol=0, atol=1e-9)

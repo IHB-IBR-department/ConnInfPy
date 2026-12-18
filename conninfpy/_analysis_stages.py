@@ -397,10 +397,11 @@ def _encode_net_labels(networks: Sequence[Any]) -> tuple[npt.NDArray[np.int_], D
     seen: Dict[str, int] = {}
     codes = np.empty(len(networks), dtype=np.int_)
     for idx, net in enumerate(networks):
-        key = str(net)
-        if key not in seen:
-            seen[key] = len(seen)
-        codes[idx] = seen[key]
+        if not isinstance(net, str) or not net.strip():
+            raise ValueError("network-informed methods require nonempty string labels for every ROI")
+        if net not in seen:
+            seen[net] = len(seen)
+        codes[idx] = seen[net]
     return codes, seen
 
 

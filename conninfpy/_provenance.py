@@ -55,27 +55,32 @@ def _atlas_metadata(atlas: Any, n: int) -> tuple[Optional[tuple], dict, dict]:
         return None, {}, {}
     if len(atlas) != n:
         raise ValueError(f"atlas has {len(atlas)} ROIs but the result has {n}")
-    labels = tuple(str(x) for x in atlas.labels)
+    labels = tuple(atlas.labels)
     ids = None
     identity = {"atlas_source": deepcopy(getattr(atlas, "source", None))}
     label_ids = getattr(atlas, "label_ids", None)
     if label_ids is not None:
         ids = tuple(np.asarray(label_ids).tolist())
         identity["roi_id_kind"] = "original_atlas_label_id"
-    elif len(set(labels)) == n:
+    elif all(isinstance(label, str) for label in labels) and len(set(labels)) == n:
         ids = labels
         identity["roi_id_kind"] = "original_roi_label"
-    groups = {
-        "atlas_label": labels,
-        "network": tuple(str(x) for x in atlas.networks),
-    }
+    groups = {"atlas_label": labels}
+    networks = getattr(atlas, "networks", None)
+    if networks is not None:
+        values = tuple(networks)
+        absent = len(values) == n and all(
+            isinstance(value, str) and not value.strip() for value in values
+        )
+        if not absent:
+            groups["network"] = values
     if getattr(atlas, "hemisphere", None) is not None:
-        groups["hemisphere"] = tuple(str(x) for x in atlas.hemisphere)
+        groups["hemisphere"] = tuple(atlas.hemisphere)
     assignment = getattr(atlas, "assignment", None)
     if assignment is not None:
         for column in ("region", "anatomy", "lobe", "division"):
             if column in assignment.columns:
-                groups[column] = tuple(str(x) for x in assignment[column])
+                groups[column] = tuple(assignment[column])
     if "Brainnetome" in str(getattr(atlas, "source", "")):
         from conninfpy.atlas.resources import read_bna_hierarchy
         hierarchy = read_bna_hierarchy(index="name")
@@ -83,15 +88,17 @@ def _atlas_metadata(atlas: Any, n: int) -> tuple[Optional[tuple], dict, dict]:
             for name, column in (("anatomical", "description"), ("lobe", "lobe"),
                                  ("structure", "structure"), ("yeo7", "yeo7"),
                                  ("yeo17", "yeo17")):
-                values = tuple(str(hierarchy.at[label, column]) for label in labels)
+                values = tuple(hierarchy.at[label, column] for label in labels)
                 if name in ("yeo7", "yeo17"):
-                    values = tuple(value.replace("not applicable", "not_applicable") for value in values)
+                    values = tuple(
+                        value.replace("not applicable", "not_applicable")
+                        if isinstance(value, str) else value for value in values
+                    )
                 groups[name] = values
     return ids, groups, identity
 
 
-def _identity(arguments: Mapping[str, Any], n: int, design: Mapping[str, Any],
-              contrast_id: Optional[str]) -> dict:
+def _annotations(arguments: Mapping[str, Any], n: int) -> tuple[tuple, dict, dict]:
     atlas_ids, groups, identity = _atlas_metadata(arguments.get("atlas"), n)
     roi_ids = arguments.get("roi_ids")
     if roi_ids is None:
@@ -107,12 +114,19 @@ def _identity(arguments: Mapping[str, Any], n: int, design: Mapping[str, Any],
         overlap = set(groups) & set(custom)
         if overlap:
             raise ValueError(f"custom groupings duplicate atlas grouping names: {sorted(overlap)}")
-        groups.update({str(k): tuple(v) for k, v in custom.items()})
+        groups.update({k: tuple(v) for k, v in custom.items()})
     if not groups:
         groups = {"input_position": tuple(str(k) for k in range(n))}
     for name, values in groups.items():
-        if not name or len(values) != n or any(not isinstance(x, str) or not x for x in values):
+        if (not isinstance(name, str) or not name.strip() or len(values) != n
+                or any(not isinstance(x, str) or not x.strip() for x in values)):
             raise ValueError(f"grouping {name!r} needs one nonempty string label per ROI")
+    return tuple(roi_ids), groups, identity
+
+
+def _identity(arguments: Mapping[str, Any], n: int, design: Mapping[str, Any],
+              contrast_id: Optional[str], annotations: Optional[tuple[tuple, dict, dict]] = None) -> dict:
+    roi_ids, groups, identity = annotations or _annotations(arguments, n)
     scale = str(design.get("scale", "unknown"))
     units = arguments.get("units") or _units_for_scale(scale)
     if not isinstance(units, str) or not units.strip():
@@ -148,7 +162,8 @@ def _coverage(arguments: Mapping[str, Any], result: Any) -> dict:
     return {"observations": int(design["n_subjects"])} if "n_subjects" in design else {}
 
 
-def _attach(result: Any, arguments: Mapping[str, Any], contrast_id: Optional[str] = None) -> None:
+def _attach(result: Any, arguments: Mapping[str, Any], contrast_id: Optional[str] = None,
+            annotations: Optional[tuple[tuple, dict, dict]] = None) -> None:
     design = getattr(result, "design", None)
     if not design or "contrast" not in design:
         raise ValueError("a new inference result cannot be snapshotted without design/contrast")
@@ -198,25 +213,28 @@ def _attach(result: Any, arguments: Mapping[str, Any], contrast_id: Optional[str
                 tail for tail, arr in counts.items() if arr is not None
             ),
         },
-        **_identity(arguments, n, design, contrast_id),
+        **_identity(arguments, n, design, contrast_id, annotations),
     }
 
 
 def capture_analysis_provenance(fn: Any) -> Any:
-    """Attach reporting provenance after a producer has built its result."""
+    """Validate annotations before inference and attach provenance to its result."""
     sig = inspect.signature(fn)
 
     @wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
-        out = fn(*args, **kwargs)
         bound = sig.bind(*args, **kwargs)
         bound.apply_defaults()
         arguments = bound.arguments
+        source = arguments.get("Y") if arguments.get("Y") is not None else arguments.get("group1")
+        shape = getattr(source, "shape", ())
+        annotations = _annotations(arguments, int(shape[-1])) if shape else None
+        out = fn(*args, **kwargs)
         if isinstance(out, dict) and not hasattr(out, "tail_policy"):
             for name, result in out.items():
-                _attach(result, arguments, str(name))
+                _attach(result, arguments, str(name), annotations)
         else:
-            _attach(out, arguments)
+            _attach(out, arguments, annotations=annotations)
         return out
 
     return wrapper
