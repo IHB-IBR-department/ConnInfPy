@@ -380,7 +380,7 @@ class TestReportingAndBrainNet(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_methods_boilerplate_api_and_cli_conditional_refs(self):
-        from conninfpy import analyze
+        from conninfpy import __version__, analyze
         from conninfpy.atlas.metadata import AtlasInfo
 
         # Single-site run: ComBat must NOT be cited; SUIT cited only when cerebellum != none
@@ -396,7 +396,7 @@ class TestReportingAndBrainNet(unittest.TestCase):
             use_mp=False,
         )
         md_single = res.methods_boilerplate()
-        self.assertIn("2.0", md_single)
+        self.assertIn(f"ConnInfPy {__version__}", md_single)
         self.assertIn("inference_unit", md_single)
         self.assertIn("`edge`", md_single)
         self.assertIn("tail_policy", md_single)
@@ -436,7 +436,7 @@ class TestReportingAndBrainNet(unittest.TestCase):
         methods_file = out_interp / "methods_boilerplate.md"
         self.assertTrue(methods_file.is_file())
         md_cli = methods_file.read_text(encoding="utf-8")
-        self.assertIn("2.0", md_cli)
+        self.assertIn(f"ConnInfPy {__version__}", md_cli)
         self.assertIn("combat_site_dummies_glm", md_cli)
         self.assertIn("Fortin", md_cli)
 
