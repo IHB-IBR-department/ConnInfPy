@@ -193,7 +193,8 @@ byId['fs'].listeners.click();
 out.fullscreen = byId['app'].toggles;
 out.nodeCount = N.length; out.edgeCount = E.length;
 out.notes = byId['notes'].children.map((c) => c.textContent);
-console.log(JSON.stringify(out));
+// ASCII only: the output is re-encoded on some Windows consoles.
+console.log(JSON.stringify(out).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
 """
 
 
@@ -321,7 +322,8 @@ eval(js);
     backdropCount: parentBody.children.length,
     toggles: byId['app'].toggles.slice(),
   };
-  console.log(JSON.stringify(out));
+  // ASCII only: the output is re-encoded on some Windows consoles.
+  console.log(JSON.stringify(out).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
 })();
 """
 
@@ -499,7 +501,8 @@ byId.cog.listeners.pointerdown({ clientX: 500, clientY: 500, button: 0 });
 winListeners.pointermove({ clientX: -1000, clientY: -1000 });
 winListeners.pointerup({});
 out.afterExtremePan = X.view();
-console.log(JSON.stringify(out));
+// ASCII only: the output is re-encoded on some Windows consoles.
+console.log(JSON.stringify(out).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
 """,
         encoding="utf-8",
     )
@@ -654,7 +657,8 @@ eval(js);
   const sharedGuard = {
     sharedStUntouched: sharedSt.style.height === '700px' && !sharedSt.style.getPropertyValue('min-height'),
   };
-  console.log(JSON.stringify({ before, fs, collapsed, afterExit, hostGuard, sharedGuard }));
+  // ASCII only: the output is re-encoded on some Windows consoles.
+  console.log(JSON.stringify({ before, fs, collapsed, afterExit, hostGuard, sharedGuard }).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
 })();
 """
 
@@ -750,7 +754,8 @@ const normal = collectSlotTexts();
 byId['alllabels'].checked = true;
 byId['alllabels'].listeners.change({ target: byId['alllabels'] });
 const allLabelsOn = collectSlotTexts();
-console.log(JSON.stringify({ normal, allLabelsOn }));
+// ASCII only: the output is re-encoded on some Windows consoles.
+console.log(JSON.stringify({ normal, allLabelsOn }).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
 """,
         encoding="utf-8",
     )

@@ -244,7 +244,8 @@ byId['label-mode'].listeners.change({ target: byId['label-mode'] });
 byId['reset'].listeners.click();
 out.afterResetMode = X.labelMode();
 out.afterResetLabels = labels();
-console.log(JSON.stringify(out));
+// ASCII only: the output is re-encoded on some Windows consoles.
+console.log(JSON.stringify(out).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
 """
 
 
@@ -352,7 +353,8 @@ P.forEach((p) => {
   out.fonts[p.n.id] = p.t.getAttribute('font-size');
 });
 out.unique = new Set(Object.values(out.rendered)).size === Object.values(out.rendered).length;
-console.log(JSON.stringify(out));
+// ASCII only: the output is re-encoded on some Windows consoles.
+console.log(JSON.stringify(out).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
 """
 
 
@@ -633,7 +635,8 @@ if (driverMode !== 'initial') {
   resizeHandlers.forEach((f) => f());
   out.resizeRestored = snapshot();
 }
-console.log(JSON.stringify(out));
+// ASCII only: the output is re-encoded on some Windows consoles.
+console.log(JSON.stringify(out).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
 """
 
 
