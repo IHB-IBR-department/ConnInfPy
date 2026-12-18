@@ -252,7 +252,7 @@ console.log(JSON.stringify(out));
 def test_schaefer_original_hover_canonical_search_and_html_modes_in_javascript(tmp_path):
     data = _schaefer_data()
     html_path = tmp_path / "schaefer_explorer.html"
-    html_path.write_text(build_explorer_html(data), encoding="utf-8")
+    html_path.write_text(build_explorer_html(data), encoding="utf-8", newline="\n")
     driver = tmp_path / "driver.js"
     driver.write_text(_NODE_DRIVER, encoding="utf-8")
     proc = subprocess.run(
@@ -370,7 +370,7 @@ def test_constrained_space_preserves_schaefer_hemisphere_parcel_and_collision_id
     adj[1, 2] = adj[2, 1] = 1.0
     data = prepare_external_connectogram(adj, matrix_type="adjacency", rois=rois)
     html_path = tmp_path / "constrained.html"
-    html_path.write_text(build_explorer_html(data), encoding="utf-8")
+    html_path.write_text(build_explorer_html(data), encoding="utf-8", newline="\n")
     driver = tmp_path / "constrained.js"
     driver.write_text(_CONSTRAINED_DRIVER, encoding="utf-8")
     proc = subprocess.run(
@@ -661,7 +661,7 @@ def _run_group_driver(tmp_path, data, *, mode="full"):
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
     html_path = tmp_path / "grouped.html"
-    html_path.write_text(build_explorer_html(data), encoding="utf-8")
+    html_path.write_text(build_explorer_html(data), encoding="utf-8", newline="\n")
     driver = tmp_path / "group_driver.js"
     driver.write_text(_GROUP_DRIVER, encoding="utf-8")
     proc = subprocess.run(

@@ -201,7 +201,7 @@ console.log(JSON.stringify(out));
 def test_standalone_document_interacts_in_a_real_javascript_engine(tmp_path):
     data = _example()
     html_path = tmp_path / "explorer.html"
-    html_path.write_text(build_explorer_html(data), encoding="utf-8")
+    html_path.write_text(build_explorer_html(data), encoding="utf-8", newline="\n")
     driver = tmp_path / "driver.js"
     driver.write_text(_NODE_DRIVER, encoding="utf-8")
     proc = subprocess.run(
@@ -330,7 +330,7 @@ eval(js);
 def test_iframe_fullscreen_fallback_and_narrow_layout_in_javascript_engine(tmp_path):
     data = _example()
     html_path = tmp_path / "explorer.html"
-    html_path.write_text(build_explorer_html(data), encoding="utf-8")
+    html_path.write_text(build_explorer_html(data), encoding="utf-8", newline="\n")
     driver = tmp_path / "iframe_driver.js"
     driver.write_text(_IFRAME_DRIVER, encoding="utf-8")
     proc = subprocess.run(
@@ -459,7 +459,7 @@ def test_native_compact_labels_custom_preservation_and_tight_slider_in_js(tmp_pa
     html_path = tmp_path / "bna_explorer.html"
     html = build_explorer_html(data)
     assert 'autocomplete="off"' in html
-    html_path.write_text(html, encoding="utf-8")
+    html_path.write_text(html, encoding="utf-8", newline="\n")
     driver = tmp_path / "bna_driver.js"
     driver.write_text(
         r"""
@@ -663,7 +663,7 @@ eval(js);
 def test_streamlit_wrapper_height_sync_and_landscape_fullscreen_sidebar(tmp_path):
     data = _example()
     html_path = tmp_path / "explorer.html"
-    html_path.write_text(build_explorer_html(data), encoding="utf-8")
+    html_path.write_text(build_explorer_html(data), encoding="utf-8", newline="\n")
     driver = tmp_path / "st_wrapper_driver.js"
     driver.write_text(_STREAMLIT_WRAPPER_DRIVER, encoding="utf-8")
     proc = subprocess.run(
@@ -699,7 +699,7 @@ def test_interactive_bna_omits_grey_atlas_labels_even_with_all_labels_and_keeps_
     )
     assert data.inference_unit == "edges"
     html_path = tmp_path / "bna_no_grey.html"
-    html_path.write_text(build_explorer_html(data), encoding="utf-8")
+    html_path.write_text(build_explorer_html(data), encoding="utf-8", newline="\n")
     driver = tmp_path / "bna_no_grey.js"
     driver.write_text(
         r"""
