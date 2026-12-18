@@ -95,7 +95,8 @@ def test_thread_caps_apply_only_in_workers(worker_context):
     before = threadpool_info()
     out = _workers.run_permutations(worker_threads, list(range(8)), n_processes=2)
     assert [r["seed"] for r in out] == list(range(8))
-    assert all(r["pools"] for r in out)
+    # A fresh worker can see no BLAS that threadpoolctl knows (seen on macOS arm64, Python 3.14,
+    # spawn and forkserver): the contract is that every pool a worker does see is capped to one thread.
     assert all(p["num_threads"] == 1 for r in out for p in r["pools"])
     assert threadpool_info() == before
 

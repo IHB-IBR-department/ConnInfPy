@@ -87,6 +87,10 @@ def _limit_worker_threads() -> None:
     process's thread settings are left unchanged.
     """
     global _worker_thread_limiter
+    # Native libraries read these at load time. A worker is a fresh process, so this also caps
+    # what a task loads later (SciPy ships its own OpenBLAS), which threadpoolctl cannot see yet.
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[name] = "1"
     try:
         import numpy  # noqa: F401  (load BLAS first so threadpoolctl sees it)
         from threadpoolctl import threadpool_limits
