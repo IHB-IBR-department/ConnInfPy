@@ -72,7 +72,7 @@ import sys as _sys
 if __package__ in (None, ""):
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[3]))
 
-from examples._shared.paths import ROOT, config_path
+from examples._shared.paths import ROOT, config_path, results_path
 import os
 
 # Pin each worker process to 1 BLAS/LAPACK thread.
@@ -1178,7 +1178,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="Parallel simulation tasks (-1=CPU budget, 1=serial); inner permutations stay serial")
     parser.add_argument(
         "--output-dir", type=Path,
-        default=Path(__file__).resolve().parents[1] / "results" / "power_analysis",
+        default=results_path("simulations", Path(__file__).resolve().parents[1] / "results") / "power_analysis",
         help="Output directory",
     )
     parser.add_argument(

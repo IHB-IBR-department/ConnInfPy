@@ -1,6 +1,6 @@
 schema_version: 1
 name: "Open-Close Schaefer-200"
-loader: "OpenCloseLoader"
+loader: "conninfpy.app.utils.lab_loaders:OpenCloseLoader"
 
 paths:
   open_path: "demo/open_close/ihb_open_Schaefer200_strategy-4_GSR.npy"

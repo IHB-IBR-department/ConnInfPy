@@ -23,6 +23,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 from conninfpy.plot.matrices import plot_effect_matrix, plot_p_map
 from conninfpy.plot.networks import plot_block_mass, plot_network_summary
+from conninfpy.plot.roi_labels import build_atlas_display_labels
 
 
 def summary_figure(
@@ -97,12 +98,17 @@ def summary_figure(
         )
 
     # Bottom-left: p-map
+    node_labels = build_atlas_display_labels(atlas) if atlas is not None else None
     if isinstance(result, InferenceResult):
         plot_p_map(
-            result["positive"], alpha=alpha, ax=axes[1, 0], title="positive-tail p-map"
+            result["positive"], alpha=alpha, ax=axes[1, 0], title="positive-tail p-map",
+            node_labels=node_labels,
         )
     else:
-        plot_p_map(result["omnibus"], alpha=alpha, ax=axes[1, 0], title="omnibus p-map")
+        plot_p_map(
+            result["omnibus"], alpha=alpha, ax=axes[1, 0], title="omnibus p-map",
+            node_labels=node_labels,
+        )
 
     # Bottom-right: top-k edge table
     ax_t = axes[1, 1]
@@ -145,6 +151,10 @@ def summary_figure(
                     cols = ["roi_i", "roi_j", "t_signed", "p_min", "tail"]
             cols = [c for c in cols if c in df.columns]
             disp = df[cols].copy()
+            if atlas is not None:
+                for name_column, index_column in (("roi_i_name", "roi_i"), ("roi_j_name", "roi_j")):
+                    if name_column in disp and node_labels is not None:
+                        disp[name_column] = df[index_column].map(lambda i: node_labels[int(i)])
             # Round numeric columns for compact display.
             for c in disp.columns:
                 if disp[c].dtype.kind in "fc":

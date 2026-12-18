@@ -413,7 +413,7 @@ def _workspace_state(result, n_rois=4):
         "run_plan": {"method": "tstat", "alpha": 0.05},
         "inference_result": result,
         "edges_df": None,
-        "active_tab": "3. Inference Results",
+        "active_tab": "4. Results",
     }
 
 

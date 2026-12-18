@@ -139,6 +139,26 @@ estimator and shrinkage before loading. Fisher transformation remains an
 independent option. The built-in demo picker contains ABIDE-mini and OpenClose;
 other datasets can be loaded through a manifest.
 
+Phenotype tables
+----------------
+
+Loaders and manifests join an external phenotype table (``participants.tsv``,
+``pheno.csv``, …) onto the data **by a subject ID column**. The ID column must
+be named exactly one of (case-insensitive): ``subject_id``, ``participant_id``,
+``subject``, ``sub_id``, ``id``. Its values are matched against the subject IDs
+extracted from the data file names (e.g. ``sub-005.npy`` → ``005``); a ``sub-``
+prefix on either side is tolerated.
+
+- One row per subject. Rows whose ID matches no loaded subject are ignored;
+  subjects with no row keep empty (missing) covariates. Both cases produce a
+  load-time warning in ``LoadedDataset.warnings``.
+- If no recognized ID column exists, the table is ignored and loading reports
+  a warning listing the accepted column names and the columns found.
+- Missing values follow the BIDS convention (``n/a``, ``NA``, ``N/A``, ``NaN``,
+  ``null``, empty string).
+- Repeated subject IDs are reported: the merge would duplicate rows for those
+  subjects.
+
 Preprocessing provenance
 ------------------------
 
@@ -653,6 +673,78 @@ Apply an enhancement operator to a statistic map you computed yourself
    scores = enhance.apply_tfnbs(t, e=0.4, h=3.0, n=None)  # {'positive', 'negative'} (shared defaults; int n for legacy grid)
 
 
+Command line — ``conninfpy compare``
+------------------------------------
+
+For a directory of per-observation square connectivity matrices (``.npy``,
+``.tsv``, or ``.csv``) paired with a phenotype table (``.csv``, ``.tsv``,
+or ``.xlsx``), ``conninfpy compare`` validates alignment, builds
+``manifest.yaml`` and ``analysis.yaml`` inside ``--out``, runs the analysis,
+and emits the same standard outputs as ``conninfpy run``:
+
+.. code-block:: bash
+
+   # 1. Independent two-group comparison (numeric binary or text group labels)
+   conninfpy compare \
+     --data matrices/ --pheno pheno.csv \
+     --id-col FILE_ID --group DX_GROUP --contrast 1-2 \
+     --confounds AGE_AT_SCAN func_mean_fd --sites SITE_ID \
+     --atlas schaefer_100_yeo7 --method tfnbs --seed 42 \
+     --out results/abide_dx
+
+   # 2. Paired within-subject comparison from long-format table (1-to-1 file key)
+   conninfpy compare \
+     --data matrices/ --pheno paired_pheno.csv \
+     --paired --subject-col participant_id --condition condition \
+     --contrast post-pre --file-col matrix_file \
+     --atlas schaefer_200_yeo7 --method tfnbs --seed 42 \
+     --out results/paired_post_pre
+
+   # 3. Continuous GLM predictor + covariates + explicit site policy
+   conninfpy compare \
+     --data matrices/ --pheno pheno.csv \
+     --id-col participant_id --interest age \
+     --confounds sex motion --sites site --harmonize site_dummies_glm \
+     --method tfnbs --seed 42 \
+     --out results/age_glm
+
+Key contracts for ``conninfpy compare``:
+
+- **Subtraction order & reference coding**: ``--contrast TARGET-REF`` maps
+  ``positive`` to ``TARGET > REF`` and ``negative`` to ``TARGET < REF``.
+  ``REF`` is recorded as the reference level (``levels: [REF, TARGET]`` for
+  ``two-sample`` / ``paired``, or ``interest_reference: REF`` for adjusted
+  ``glm``), and numeric binary group labels (e.g. ``1``/``2`` or ``0``/``1``)
+  are always coded categorically, never continuously.
+- **Strict matching & explicit exclusions**: ID, file, and participant keys are
+  read as strings so leading zeros (e.g. ``"001"`` vs ``"1"``) are preserved.
+  Unmatched files/rows and missing design values fail by default; pass
+  ``--drop-unmatched`` or ``--drop-missing`` (cross-sectional only) to opt in
+  with reported counts and post-exclusion revalidation. Paired mode requires an
+  explicit 1-to-1 observation key (``--file-col`` or an observation-unique
+  ``--id-col`` distinct from ``--subject-col``), unique ``(subject, condition)``
+  rows, and complete pairs.
+- **Explicit site policy**: ``--sites`` never enables ComBat silently. With
+  ``--group`` or ``--interest``, ``--sites`` defaults to ``--harmonize
+  site_dummies_glm`` (fixed-effect site dummies + site-stratified
+  permutations); ``combat_only`` and ``combat_site_dummies_glm`` must be
+  requested explicitly with ``--confounds``. With ``--paired``, additive
+  subject-constant site offsets cancel in ``TARGET - REF``, so only
+  ``--harmonize strata_only`` is valid. Confounded or rank-deficient designs
+  are rejected.
+- **Dry-run, plotting, and replay**: ``--dry-run`` prints the sample,
+  exclusions, model/contrast, site policy, method, atlas, and seed without
+  writing files or running permutations. ``--plot`` renders each tested tail
+  separately (``connectogram_positive.png``, ``connectogram_negative.png``)
+  via the shared :mod:`conninfpy.plot.external` path without merging across
+  tails or inventing adjusted p-values. Any completed run can be reproduced from
+  any working directory into a fresh output directory with:
+
+.. code-block:: bash
+
+   conninfpy run results/abide_dx/analysis.yaml --out results/abide_dx_replay
+
+
 Command line — ``conninfpy run``
 --------------------------------
 
@@ -693,7 +785,8 @@ For GLM and two-sample designs, rows with a missing value in any column the
 design uses are dropped and counted in ``provenance.json``. Paired designs
 reject missing design values. ``python -m conninfpy`` is equivalent.
 Built-in atlas names are ``schaefer_100_yeo7``, ``schaefer_200_yeo7``,
-``schaefer_400_yeo7`` and ``bna_246``; ``bna_246`` labels networks with the
+``schaefer_400_yeo7`` and ``bna_246`` (with short aliases ``schaefer100``,
+``schaefer200``, ``schaefer400`` and ``bna``/``bna246``); ``bna_246`` labels networks with the
 Brainnetome Yeo-7 division (see :ref:`usage-interpret`).
 
 Replaying application runs
@@ -753,8 +846,8 @@ checked, so an extracted archive replays from any directory.
 Saving and restoring workspaces
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The application sidebar (*Save & restore workspace*) and the results export
-both write a versioned, pickle-free ``workspace/`` layer
+The main-header *Workspace* menu and the results export both write a
+versioned, pickle-free ``workspace/`` layer
 (``workspace/manifest.json`` + ``workspace/state.json`` + ``workspace/arrays/arrays.npz``
 loaded strictly with ``allow_pickle=False``). ``workspace/manifest.json`` declares
 ``kind`` and ``workspace_schema_version``; the current schema is version 2, and
@@ -781,18 +874,19 @@ four explicit sections plus optional subject data:
   the subject-level connectivity matrices and phenotype table, only when
   **Include subject data** is on (default off).
 
-- Restoring a results-only workspace opens *Inference Results* and *Brainnetome
-  Annotation* immediately, without re-running inference, preprocessing, ComBat,
-  SC, or Louvain, and states clearly that subject-level connectivity matrices
-  are not loaded and must be re-imported in Tab 1 to run a new analysis.
+- Restoring a results-only workspace opens *Results*, including Brainnetome
+  annotation, without re-running inference, preprocessing, ComBat, SC, or
+  Louvain. It states clearly that subject-level connectivity matrices are not
+  loaded and must be re-imported in the Data step to run a new analysis.
 - Source freshness is verified honestly against load-time SHA-256 hashes
   (``verified``, ``stale``, ``missing``, ``unknown``, or ``synthetic``). Legacy
   or unhashed sources stay ``unknown`` rather than claiming freshness. A source
   reference recorded as something other than a JSON object is reported
   explicitly as malformed (per file, counted, and it degrades the overall status
   to ``unknown``) instead of being skipped silently.
-- Saving a workspace from the sidebar (*Save workspace (.zip)*) always produces
-  a pickle-free archive, including when a full finished result is present: it
+- Saving a workspace from the main-header *Workspace* menu (*Save workspace
+  (.zip)*) always produces a pickle-free archive, including when a full finished
+  result is present: it
   carries the ``workspace/`` layer and the standard analysis files, omitting
   the separate ``result_bundle.zip`` member. Root ``manifest.json`` states that
   explicitly (``bundle_available: false``, ``trusted_only: []``, and
@@ -808,16 +902,135 @@ four explicit sections plus optional subject data:
 - Workspaces saved by an earlier schema that also carried the retired LLM
   narrative report still load: those narrative fields, API keys, and narrative
   widgets are skipped and reported as legacy, and a saved *5. Narrative Report*
-  tab opens on *4. Brainnetome Annotation* instead.
+  tab opens on *Results* instead.
 
 
-The guided application (Streamlit) — design step
-------------------------------------------------
+The guided application (Streamlit)
+----------------------------------
 
-The application's *Design & Inference* step exposes four package capabilities
-that are otherwise reachable only through the Python API. Each run still
-answers one scientific question; nothing below changes the statistical engine,
-the permutation scheme, or a correction.
+Analyze follows *Data → Design → Analysis → Results*. The compact dataset
+summary stays visible across these steps. *Design* defines the scientific
+question, contrast and run settings; *Analysis* reviews that draft and starts
+the run. *Results* reports the completed run, and *Visualize* is a separate
+drawing workspace for eligible handed-off results. Design and Analysis drafts
+are separate from an existing completed result: returning to either step and
+changing controls does not rewrite the completed run's settings, exports, or
+Visualize handoff. A new result is published only after an explicit run;
+results whose loaded dataset or atlas no longer matches are not presented as
+current.
+
+The Data step has one *Data source* row with four routes. *Synthetic* holds
+the synthetic generator. *Built-in demos* loads the bundled examples and is
+offered only where the demo files exist. *Conninfpy Zenodo example* opens
+downloaded study catalogues and the example manifests shipped with a checkout.
+*Import data* accepts uploads in public mode and manifest imports locally, and
+*Open manifest* at the end of the row jumps there for an existing manifest.
+Cloud built-ins are limited to ABIDE-mini and OpenClose; downloaded catalogues
+and full studies require the local app. Custom lab templates are not public
+dataset choices in either local or Cloud mode. Locally they require the
+explicit ``CONNINFPY_ENABLE_LOCAL_TEMPLATES`` opt-in and appear only under
+*Import data* → *Internal lab access*. Loader classes remain available to
+explicit manifests.
+
+Locally, *Conninfpy Zenodo example* accepts either the extracted bundle root or
+one of its study folders. Discovery recognizes ABIDE I CC200, China Open–Close
+(Brainnetome), and IHB Open–Close (Brainnetome and Schaefer-200). Separate
+*Study* and *Atlas* selections followed by *Analysis* offer only the
+atlas/analysis combinations whose bundled manifest and preset are present and
+valid. The selected source, study, atlas and analysis are kept in a saved
+workspace. Every combination uses the same manifest loader as an explicitly
+entered manifest. Presets populate editable Design controls after the new dataset resets
+old controls; *Custom design* starts without values from an earlier preset.
+The ABIDE diagnosis preset tests **ASD − HC**; the age preset uses a continuous
+age GLM with sex, mean FD and site. Open–Close presets test **close − open**.
+China selects the first close run (EC1), not EC2. The preview states the ordered
+contrast, covariates where applicable, inference method, permutation count and
+random seed, and the effective controls can be reviewed before any run.
+
+Open–Close subject pairing is positional: both arrays use the displayed subject
+order file, but the arrays do not independently establish participant identity.
+The interface presents this as an upstream assumption, not a verified identity
+match. Missing or unequal array rows and conflicting subject-order evidence
+block loading.
+
+Atlas controls are in *Data* and apply to the next load. The catalogue declares
+BNA-246 metadata for China and IHB Brainnetome, bundled Schaefer-200 metadata
+for IHB Schaefer-200, and explicitly unlabeled CC200 ROIs for ABIDE I. The
+preview reports source and retained counts and lists retained and excluded ROI
+IDs in data order. Missing or incompatible metadata blocks loading and offers
+correction, supported atlas installation, or an explicit unlabeled alternative;
+an earlier dataset's atlas is never reused. Region count alone does not identify
+an atlas. Custom CSV and NIfTI metadata require confirmation of ROI
+correspondence, and Analysis retains its atlas/data dimensionality check.
+
+For manifest-backed data, ``paths.atlas_metadata`` supplies the ROI table and
+``metadata.atlas_id`` declares its canonical identity. The optional
+``params.atlas_order_ids`` lists every atlas ROI ID in source-data order before
+retention. ``params.keep_rois`` is a non-empty list of unique, one-based source
+positions and is applied exactly once after this ordering; invalid or
+out-of-range positions fail rather than silently dropping ROIs. Choosing *No
+atlas metadata* deliberately loads unlabeled ROI indices instead of
+substituting a default atlas.
+
+ABIDE ships time series but not ``connectivity_z.npy``. Its explicit preparation
+button uses ConnInfPy's population-standardized Pearson implementation, clips
+correlations to ±0.999 before Fisher transformation, and zeros the diagonal in
+phenotype row order. It never imports or executes the bundled reconstruction
+script. Processing reports subject progress and publishes the output only after
+all subjects succeed. Failure or interruption leaves no partial output at the
+ready path, and an existing connectivity file is never overwritten. Missing
+inputs, invalid existing output and preparation errors name the action required.
+Public/Cloud mode instead directs catalogue users to this local-import workflow;
+it does not accept server paths.
+
+*Import data* also has expandable input guidance and four downloadable **synthetic
+format examples**, whose values have no scientific meaning. The packaged ZIPs
+are available from an installed wheel as well as a source checkout. Each archive
+contains a participant table and atlas metadata; the NIfTI examples also contain
+a tiny label image. Extract an archive and select its documented root folder:
+``conninf_matrices/``, ``conninf_timeseries/``, ``conninf_nifti/``, or
+``conninf_fmriprep/``. The guidance identifies the atlas paths to enter and the
+required review confirmations. All examples need an atlas identity/ROI-order
+decision, and the fMRIPrep example also needs BOLD–confound pairing review. Its
+confound pairs are complete, so no unregressed-extraction choice is needed.
+These downloads do not enable server paths or study pickers in public/Cloud mode.
+
+Locally, *Import data* → *Import a study folder or file* can inspect a folder of
+connectivity matrices or regional time series, a 3D NumPy stack, preprocessed
+NIfTI images, or fMRIPrep derivatives. A direct path is read in place: NumPy
+stacks use memory maps where possible and NIfTI inspection reads image headers.
+The file and folder pickers instead copy the selected bytes to local temporary
+storage for the current session. The interface discloses this before selection;
+a new inspection removes the previous staged copy. Staged data can be loaded
+only while that session retains it, and temporary paths are excluded from
+provenance and reusable YAML export.
+
+Inspection lists every detected observation, its dimensions, available
+conditions, phenotype matches, and atlas evidence. Review ID corrections and
+inclusions before applying them. Strict imports require exact IDs after those
+corrections; they do not silently strip ``sub-`` prefixes, drop unmatched rows,
+pair BOLD files with the first confound table, or assume an atlas from its
+region count. fMRI extraction requires an explicit atlas image and reviewed
+BOLD–confound pairs. Atlas use requires confirmation of its identity and ROI
+order, or an explicit choice to continue with unlabeled ROI indices. NumPy
+stack import also requires confirmation that phenotype rows correspond to
+array slices in the displayed order. Source files are never edited.
+
+*Apply review decisions to draft* updates the manifest in memory. Validation
+uses the displayed stable source root and does not save or reload YAML. A valid
+draft can be loaded and taken directly to *Design*. The advanced editor can
+view, edit, revalidate, and download the YAML; any YAML or review change makes
+the previous validation stale. Changed review decisions must be applied before
+revalidation. For a direct-path import, save the downloaded
+manifest at the displayed source root or adjust its relative paths before
+reuse. Public/Cloud mode retains upload-only *Import data* import and does not
+offer server-side study paths or pickers.
+
+The *Design* step exposes four package capabilities that are otherwise
+reachable only through the Python API. *Analysis* launches and monitors the
+current draft with the same statistical engine. Each run still answers one
+scientific question; nothing below changes the statistical engine, the
+permutation scheme, or a correction.
 
 **Paired contrasts with condition-specific confounds.** The paired path needs a
 subject-ID column and a condition column and requires a strict one-to-one
@@ -874,6 +1087,22 @@ conclusion for a cell chosen after the data were seen, no p-value based
 automatic best-cell selection exists, and browsing does not rewrite the
 declared primary cell in the run plan or in an export. Grid values and the
 declared cell appear in the replay facts of the archive.
+
+*Results* reports the signed contrast direction from the completed run plan,
+not from a later editable draft. Its detections use corrected **p ≤ run α**;
+NBS components and cNBS blocks retain their native inference units rather
+than presenting member edges as independent findings. Schaefer/Yeo matrix
+axes and compact tables use display-only Compact labels, with hemisphere,
+network, subregion and stable collision suffixes and thinned ticks on dense
+matrices. Full original ROI names and IDs remain the stored and canonical
+CSV/ZIP export representation.
+
+For eligible edge-level results, *Open in Visualize* hands off the completed
+run without re-testing. Visualize starts at the original α but its editable
+drawing threshold is strict (**p < display threshold**), so equality can be a
+Results detection yet be omitted from the drawing. The original two-sided
+joint α and correction remain provenance; display filtering does not change
+the completed result. See :doc:`visualization` for the handoff and label modes.
 
 Designs the guided interface deliberately does not offer — arbitrary F
 contrasts, multi-row contrasts, interaction terms and EEG-style data — remain
@@ -1007,7 +1236,9 @@ distance check, evidence packet, connectograms):
   (``"dominant"``). :func:`conninfpy.plot.plot_connectogram` draws one tail in
   the layout of the Brainnetome atlas connectogram (left hemisphere left, lobes
   from frontal to subcortical; rings for subregions, gyri and each unit's
-  network make-up) with chords coloured by the endpoint networks. It places
+  network make-up) with chords coloured by the endpoint networks. Atlas subregion
+  names appear around the outer ring by default. Use ``labels="gyrus"`` for
+  gyrus and lobe labels alone. It places
   ROIs by default (whole connections per chord); weighted assignment splits a
   connection between large parcels into many fractional chords. ROIs that
   came out ``unassigned`` (no labelled support in the atlas, or a labelled
@@ -1025,8 +1256,7 @@ distance check, evidence packet, connectograms):
      from conninfpy.plot import plot_connectogram
 
      plot_connectogram(out.inference, rois, tail="positive", level="gyrus")
-     plot_connectogram(out.inference, rois, tail="negative", level="subregion",
-                       labels="subregion")
+     plot_connectogram(out.inference, rois, tail="negative", level="subregion")
 
      agg = aggregate_connections(out.inference, rois, tail="positive")
      agg.attrs["coverage"]      # placement and detection counts

@@ -47,6 +47,7 @@ if __package__ in (None, ""):
 
 import argparse
 import json
+import os
 import platform
 import re
 import subprocess
@@ -66,7 +67,12 @@ from examples.abide._shared.data import load_prepared
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 _LOCAL_ABIDE_PCP = REPO_ROOT.parent / "local_datasets" / "ABIDE_pcp"
-DEFAULT_ABIDE_PCP_DIR = _LOCAL_ABIDE_PCP if _LOCAL_ABIDE_PCP.exists() else (Path.home() / "nilearn_data" / "ABIDE_pcp")
+_DATA_ROOT = Path(os.environ.get("CONNINFPY_DATA", Path.home() / ".cache" / "conninfpy" / "data")).expanduser()
+_EXTERNAL_ABIDE_PCP = _DATA_ROOT / "datasets" / "ABIDE_pcp"
+DEFAULT_ABIDE_PCP_DIR = next(
+    (p for p in (_EXTERNAL_ABIDE_PCP, _LOCAL_ABIDE_PCP) if p.is_dir()),
+    Path.home() / "nilearn_data" / "ABIDE_pcp",
+)
 DEFAULT_ROI_DIR = DEFAULT_ABIDE_PCP_DIR / "cpac" / "filt_global"
 DEFAULT_PHENO = DEFAULT_ABIDE_PCP_DIR / "Phenotypic_V1_0b_preprocessed1.csv"
 DEFAULT_ATLAS = DEFAULT_ABIDE_PCP_DIR / "cc200_roi_atlas.nii.gz"
@@ -82,6 +88,7 @@ YEO7 = ["Visual", "Somatomotor", "Dorsal Attention", "Ventral Attention", "Limbi
 EXTRA_BLOCKS = ["Cerebellum", "Subcortical", "Mixed", "Unassigned"]
 NETWORK_ORDER = YEO7 + EXTRA_BLOCKS            # 11 blocks, indices 0..10
 PARTITION_RULE_ID = "cc200_annotate_rois_bna246_cerebellum_anatom_v1"
+CONNECTIVITY_RULE_ID = "pearson_population_v2_clip_0.999_fisher_z"
 EXPECTED_BLOCK_SIZES = {"Visual": 29, "Somatomotor": 25, "Dorsal Attention": 20, "Ventral Attention": 11,
                         "Limbic": 8, "Frontoparietal": 18, "Default": 27, "Cerebellum": 13,
                         "Subcortical": 15, "Mixed": 27, "Unassigned": 7}
@@ -127,7 +134,7 @@ def pearson_with_nan(ts: np.ndarray) -> np.ndarray:
     tc = ts - ts.mean(axis=0)
     sd = tc.std(axis=0)
     with np.errstate(invalid="ignore", divide="ignore"):
-        r = (tc.T @ tc) / (tc.shape[0] - 1) / np.outer(sd, sd)
+        r = (tc.T @ tc) / tc.shape[0] / np.outer(sd, sd)
     np.fill_diagonal(r, 0.0)
     return np.clip(r, -0.999, 0.999)      # np.clip keeps NaN
 
@@ -173,7 +180,7 @@ def apply_qc(
     dx = pheno["DX_GROUP"].to_numpy()
     sites = pheno["SITE_ID"].to_numpy()
     counts = {}
-    for s, g in zip(sites[valid], dx[valid]):
+    for s, g in zip(sites[valid], dx[valid], strict=True):
         counts[(s, g)] = counts.get((s, g), 0) + 1
     keep_sites = {s for (s, g) in counts
                   if counts.get((s, 1), 0) >= min_per_site and counts.get((s, 2), 0) >= min_per_site}
@@ -249,6 +256,12 @@ def prepare(args) -> Path:
     output = Path(args.output).resolve()
     if output.name == "abide_prepared.npz" or output == (HERE / "results" / "abide_prepared.npz").resolve():
         raise SystemExit("Refusing to overwrite the Schaefer-100 abide_prepared.npz; pass another --output.")
+    if output.suffix != ".npz":
+        raise SystemExit("Output must have a .npz extension.")
+    stem = output.with_suffix("")
+    artifacts = (output, stem.parent / f"{stem.name}_roi_table.csv", stem.parent / f"{stem.name}_meta.json")
+    if any(path.exists() or path.is_symlink() for path in artifacts):
+        raise SystemExit("Output or companion file already exists; choose a new output stem.")
     roi_dir = Path(args.roi_dir).expanduser()
     pheno = load_phenotypic(Path(args.pheno).expanduser())
     subjects = list_subjects(roi_dir)
@@ -279,7 +292,6 @@ def prepare(args) -> Path:
     ph = pheno[keep].reset_index(drop=True)
     cov_ok = qc["covariate_complete"][keep]
     output.parent.mkdir(parents=True, exist_ok=True)
-    stem = output.with_suffix("")
     roi_info.to_csv(stem.parent / f"{stem.name}_roi_table.csv", index=False)
 
     dx = ph["DX_GROUP"].to_numpy(dtype=float)
@@ -295,6 +307,7 @@ def prepare(args) -> Path:
         roi_names=np.array([f"CC200_{k:03d}" for k in range(1, 201)]),
         roi_centroids=centroids, net_labels=net_labels, network_order=np.array(NETWORK_ORDER),
         partition_rule_id=np.array(PARTITION_RULE_ID), assigned_roi_mask=assigned,
+        connectivity_rule_id=np.array(CONNECTIVITY_RULE_ID),
         constant_roi_mask=constant, complete_case_mask=complete_case, covariate_complete_mask=cov_ok,
         qc_steps=np.array(json.dumps(qc["steps"])),
     )
@@ -309,7 +322,7 @@ def prepare(args) -> Path:
         "n_complete_case": int(complete_case.sum()),
         "n_subjects_with_any_constant_roi": int((~complete_case).sum()),
         "constant_roi_rate_per_roi_mean": float(constant.mean(axis=0).mean()),
-        "partition_rule_id": PARTITION_RULE_ID, "block_sizes": sizes,
+        "partition_rule_id": PARTITION_RULE_ID, "connectivity_rule_id": CONNECTIVITY_RULE_ID, "block_sizes": sizes,
         "block_sizes_match_audit": sizes == EXPECTED_BLOCK_SIZES,
         "n_assigned_rois": int(assigned.sum()),
         "missing_policy": "NaN kept for constant ROIs (never 0-imputed); analyse with missing='available_case'",
@@ -508,7 +521,7 @@ def run_pilot(npz_path: Path, pilot_dir: Path, n_perm: int, max_subjects: int, s
             "bundle_reload_ok": True, "result_reload_ok": True, "coupling_ok": True,
             "coupling_profiles": [str(p) for p in np.atleast_1d(coupling["profiles"])],
             "design_comparison": [str(c) for c in np.atleast_1d(re2.inference.design.get("comparison", []))],
-            "coupling_classes": {str(c): int(v) for c, v in zip(classes, cnt)},
+            "coupling_classes": {str(c): int(v) for c, v in zip(classes, cnt, strict=True)},
         }
     except Exception as exc:
         rt["two_group"] = {"coupling_ok": False, "error": f"{type(exc).__name__}: {exc}"[:300]}

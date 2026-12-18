@@ -455,7 +455,7 @@ def _apptest_results_page(
     effect_mask=None,
     companion=None,
     companion_method: str | None = None,
-    active_tab: str = "3. Inference Results",
+    active_tab: str = "4. Results",
 ):
     from streamlit.testing.v1 import AppTest
 

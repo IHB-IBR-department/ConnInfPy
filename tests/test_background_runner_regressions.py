@@ -183,10 +183,12 @@ def test_group_reversal_invalidates_a_running_job_and_payload_never_publishes():
     task.launch_signature = _capture_signature(app)
     assert not task.cancel_event.is_set()
 
+    app.button(key="nav_step_2").click().run()
+    assert not app.exception
     for widget in app.selectbox:
-        if widget.label == "Reference Group (Baseline)":
+        if widget.label == "Reference":
             widget.set_value(1)
-        elif widget.label == "Target Group (Contrast)":
+        elif widget.label == "Target":
             widget.set_value(0)
     app.run()
     assert not app.exception
@@ -203,12 +205,19 @@ def test_method_change_invalidates_a_running_job():
     task.launch_signature = _capture_signature(app)
 
     profile = next(
-        (b for b in app.selectbox if "Select method profile" in b.label), None
+        (b for b in app.selectbox if b.key == "design:select_method_profile"), None
     )
     assert profile is not None, "method profile selector not found"
-    options = list(profile.options)
+    alternatives = [
+        "Balanced default (TFNBS)",
+        "Conservative network-aware (NI-TFNBS)",
+        "Diffuse block effect (FBC-TFNBS/cNBS)",
+        "Classical connected component (NBS)",
+        "Diagnostic baseline (t-stat max-permutation)",
+        "Fast edge-wise screen (BH-FDR)",
+    ]
     alternative = next(
-        (option for option in options if option != profile.value), None
+        (option for option in alternatives if option != profile.value), None
     )
     assert alternative is not None, "no alternative method profile"
     profile.set_value(alternative)

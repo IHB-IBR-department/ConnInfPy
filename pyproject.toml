@@ -47,7 +47,6 @@ requires-python = ">=3.12,<3.15"
 dependencies = [
     "numpy",
     "scipy",
-    "statsmodels",
     "pandas",
     "matplotlib",
     # 0.63 is the first release supporting Python 3.14; numba selects its
@@ -65,9 +64,8 @@ dependencies = [
     # Caps BLAS/OpenMP threads inside permutation workers (stats._workers);
     # without it the pool oversubscribes the CPU.
     "threadpoolctl",
-    # conninfpy.loaders.manifest imports yaml at module level, and the
-    # loaders subpackage is pulled in by the top-level __init__, so a
-    # core install is unusable without it. Keep in core, not an extra.
+    # YAML manifest and CLI analysis config loading (conninfpy.loaders.manifest,
+    # conninfpy.cli, conninfpy compare).
     "pyyaml",
     # Atlas label images and Brainnetome annotation (conninfpy.atlas,
     # conninfpy.interpret.annotate).
@@ -87,13 +85,10 @@ app = [
     # The test suite uses AppTest.session_state as a dict (`.get`), which needs
     # the SessionStateProxy added in Streamlit 1.64.
     "streamlit>=1.64",
-    "pyyaml",
     "networkx",
-    "nibabel>=3.2",
     "nilearn>=0.10.1",  # "zscore_sample" standardization
 ]
 full = [
-    "pyyaml",
     "networkx",
 ]
 dev = [
@@ -103,8 +98,8 @@ dev = [
     "sphinx-rtd-theme",
     "myst-parser",
     "seaborn",
+    "statsmodels",
     "mypy",
-    "pyyaml",
     "networkx",
     "openpyxl",
     # examples/simulations/fpr/fpr_calibration.py imports tqdm at module level
@@ -122,7 +117,7 @@ notebooks = [
 include = ["conninfpy*"]
 
 [tool.setuptools.package-data]
-conninfpy = ["atlas_data/*.csv", "atlas_data/*.txt", "atlas_data/*.json", "app/assets/*.png"]
+conninfpy = ["atlas_data/*.csv", "atlas_data/*.txt", "atlas_data/*.json", "app/assets/*.png", "app/assets/study_examples/*.zip"]
 
 [tool.setuptools.dynamic]
 version = {attr = "conninfpy._version.__version__"}

@@ -7,7 +7,7 @@ import hashlib
 import re
 import numpy as np
 import pandas as pd
-from typing import Any, Dict, List, Literal, Optional, Union, cast
+from typing import Any, Dict, List, Literal, Optional, Sequence, Union, cast
 from pathlib import Path
 
 from conninfpy.atlas.metadata import AtlasInfo
@@ -16,6 +16,16 @@ from conninfpy.loaders.base import LoadedDataset
 from conninfpy.loaders.base import DatasetPreview
 
 logger = logging.getLogger(__name__)
+
+
+def _require_nilearn(feature: str) -> None:
+    try:
+        import nilearn  # noqa: F401
+    except ImportError as exc:
+        raise ImportError(
+            f"{feature} requires nilearn; install optional neuroimaging/app "
+            "dependencies with `pip install \"conninfpy[app]\"` or `pip install nilearn`."
+        ) from exc
 
 def _load_numpy(path, *, trust_pickle=False):
     try:
@@ -72,15 +82,46 @@ _BIDS_NA_VALUES = ["n/a", "N/A", "na", "NA", "NaN", "null", "NULL", ""]
 _SUBJECT_ID_CANDIDATES = ("subject_id", "participant_id", "subject", "sub_id", "id")
 
 
-def _read_pheno_table(path: str | os.PathLike[str]) -> pd.DataFrame:
-    """Read a phenotype table (.csv, .tsv, .xlsx/.xls) with BIDS n/a handling."""
+def _read_pheno_table(
+    path: str | os.PathLike[str],
+    *,
+    string_cols: Optional[Sequence[str]] = None,
+) -> pd.DataFrame:
+    """Read a phenotype table (.csv, .tsv, .xlsx/.xls) with BIDS n/a handling.
+
+    ID columns (recognized subject ID candidates plus any explicit ``string_cols``)
+    are read with ``dtype=str`` so leading zeros such as ``"001"`` are never
+    coerced to integers or collapsed with ``"1"``.
+    """
     p = Path(path)
     suffix = p.suffix.lower()
+    explicit = {str(c) for c in (string_cols or ()) if c}
     if suffix in (".xlsx", ".xls"):
-        return pd.read_excel(p, na_values=_BIDS_NA_VALUES, keep_default_na=True)
+        header_cols = list(pd.read_excel(p, nrows=0).columns)
+    elif suffix == ".tsv":
+        header_cols = list(pd.read_csv(p, sep="\t", nrows=0).columns)
+    else:
+        header_cols = list(pd.read_csv(p, nrows=0).columns)
+    dtype_map = {
+        c: str
+        for c in header_cols
+        if str(c).lower() in _SUBJECT_ID_CANDIDATES or str(c) in explicit
+    }
+    if suffix in (".xlsx", ".xls"):
+        return pd.read_excel(
+            p, dtype=dtype_map or None, na_values=_BIDS_NA_VALUES, keep_default_na=True
+        )
     if suffix == ".tsv":
-        return pd.read_csv(p, sep="\t", na_values=_BIDS_NA_VALUES, keep_default_na=True)
-    return pd.read_csv(p, na_values=_BIDS_NA_VALUES, keep_default_na=True)
+        return pd.read_csv(
+            p,
+            sep="\t",
+            dtype=dtype_map or None,
+            na_values=_BIDS_NA_VALUES,
+            keep_default_na=True,
+        )
+    return pd.read_csv(
+        p, dtype=dtype_map or None, na_values=_BIDS_NA_VALUES, keep_default_na=True
+    )
 
 
 def _match_subject_id_column(df: pd.DataFrame) -> str | None:
@@ -116,19 +157,134 @@ def _align_pheno_ids(pheno_ids: pd.Series, ext_ids: pd.Series) -> pd.Series:
     return ext_str.map(_map_id)
 
 
-def _merge_external_pheno(pheno: pd.DataFrame, pheno_path: str | None) -> pd.DataFrame:
+def _note_pheno_join_mismatches(
+    pheno: pd.DataFrame, ext_pheno: pd.DataFrame, pheno_path: str, notes: list[str]
+) -> None:
+    """Report rows the left join will silently drop or duplicate."""
+    basename = os.path.basename(pheno_path)
+    data_ids = set(pheno["subject_id"])
+    ext_ids = ext_pheno["subject_id"]
+
+    dup_values = sorted(set(ext_ids[ext_ids.duplicated(keep=False)].astype(str)))
+    if dup_values:
+        sample = ", ".join(dup_values[:5])
+        notes.append(
+            f"Phenotype table {basename} repeats {len(dup_values)} subject ID value(s) "
+            f"({sample}); the merge duplicates rows for those subjects."
+        )
+    unmatched = sorted(set(ext_ids[~ext_ids.isin(data_ids)].astype(str)))
+    if unmatched:
+        sample = ", ".join(unmatched[:5])
+        notes.append(
+            f"{len(unmatched)} subject ID(s) in phenotype table {basename} match no loaded "
+            f"subject (e.g. {sample}); those rows are ignored by the merge."
+        )
+    missing = sorted(set(pheno.loc[~pheno["subject_id"].isin(set(ext_ids)), "subject_id"]))
+    if missing:
+        sample = ", ".join(missing[:5])
+        notes.append(
+            f"{len(missing)} loaded subject(s) have no row in phenotype table {basename} "
+            f"(e.g. {sample}); their phenotype columns stay missing."
+        )
+
+
+def _strict_observation_policy(
+    data_ids: list[str],
+    pheno_path: str | None,
+    *,
+    id_corrections: dict[str, str] | None = None,
+    drop_unmatched: bool = False,
+) -> tuple[list[str], list[int], list[str], dict[str, Any]]:
+    corrections = {str(k): str(v) for k, v in (id_corrections or {}).items()}
+    corrected = [corrections.get(str(v), str(v)) for v in data_ids]
+    notes: list[str] = []
+    keep = list(range(len(corrected)))
+    report: dict[str, Any] = {"corrections": corrections, "excluded_data_ids": [], "excluded_pheno_ids": []}
+    duplicates = sorted({v for v in corrected if corrected.count(v) > 1})
+    if duplicates:
+        raise ValueError(f"Strict import requires unique observation IDs after corrections: {duplicates[:5]}.")
+    if not pheno_path:
+        return corrected, keep, notes, report
+    ext = _read_pheno_table(pheno_path)
+    id_col = _match_subject_id_column(ext)
+    if id_col is None:
+        raise ValueError(f"Strict import requires a recognized subject ID column in {pheno_path}.")
+    ext_ids = [str(v) for v in ext[id_col].tolist()]
+    repeated = sorted({v for v in ext_ids if ext_ids.count(v) > 1})
+    if repeated:
+        raise ValueError(f"Strict import requires unique phenotype IDs: {repeated[:5]}.")
+    missing = [i for i, value in enumerate(corrected) if value not in set(ext_ids)]
+    extra = sorted(set(ext_ids) - set(corrected))
+    if (missing or extra) and not drop_unmatched:
+        details = []
+        if missing:
+            details.append(f"data IDs without phenotype rows: {[corrected[i] for i in missing[:5]]}")
+        if extra:
+            details.append(f"phenotype rows without data: {extra[:5]}")
+        raise ValueError("Strict ID matching failed: " + "; ".join(details) + ". Correct or explicitly exclude them.")
+    keep = [i for i in range(len(corrected)) if i not in set(missing)]
+    excluded_data = [corrected[i] for i in missing]
+    if excluded_data:
+        notes.append(f"Explicitly excluded data IDs without phenotype rows: {excluded_data}.")
+    if extra:
+        notes.append(f"Explicitly excluded phenotype rows without data: {extra}.")
+    report.update(excluded_data_ids=excluded_data, excluded_pheno_ids=extra)
+    return corrected, keep, notes, report
+
+
+def _exclude_explicit_files(
+    files: list[str], excluded_files: list[str] | None, root_dir: str
+) -> tuple[list[str], list[str]]:
+    if not excluded_files:
+        return files, []
+    root = Path(root_dir).resolve()
+    by_relative = {Path(f).resolve().relative_to(root).as_posix(): f for f in files}
+    by_absolute = {str(Path(f).resolve()): f for f in files}
+    excluded: list[str] = []
+    for raw in excluded_files:
+        key = str(raw).replace("\\", "/")
+        match = by_absolute.get(str(Path(key).expanduser().resolve())) if Path(key).is_absolute() else by_relative.get(key)
+        if match is None:
+            raise ValueError(f"Explicitly excluded file is not part of this import: {raw}")
+        excluded.append(match)
+    excluded_set = set(excluded)
+    return [f for f in files if f not in excluded_set], excluded
+
+
+def _merge_external_pheno(
+    pheno: pd.DataFrame,
+    pheno_path: str | None,
+    notes: list[str] | None = None,
+    *,
+    strict_ids: bool = False,
+) -> pd.DataFrame:
     """Read and left-merge an external phenotype table onto ``pheno`` by subject_id."""
     if not (pheno_path and os.path.exists(pheno_path)):
         return pheno
     ext_pheno = _read_pheno_table(pheno_path)
     id_col = _match_subject_id_column(ext_pheno)
     if id_col is None:
+        if strict_ids:
+            raise ValueError(f"Strict import requires a recognized subject ID column in {pheno_path}.")
+        if notes is not None:
+            cols = ", ".join(str(c) for c in ext_pheno.columns) or "(no columns)"
+            notes.append(
+                f"Phenotype table {os.path.basename(pheno_path)} ignored: no recognized "
+                f"subject ID column. Expected one of: {', '.join(_SUBJECT_ID_CANDIDATES)} "
+                f"(case-insensitive); columns found: {cols}. Rename a column in the table "
+                "to match, then load again."
+            )
         return pheno
     if id_col != "subject_id":
         ext_pheno = ext_pheno.rename(columns={id_col: "subject_id"})
     pheno = pheno.copy()
     pheno["subject_id"] = pheno["subject_id"].astype(str)
+    if strict_ids:
+        ext_pheno["subject_id"] = ext_pheno["subject_id"].astype(str)
+        return pd.merge(pheno, ext_pheno, on="subject_id", how="left", validate="one_to_one")
     ext_pheno["subject_id"] = _align_pheno_ids(pheno["subject_id"], ext_pheno["subject_id"])
+    if notes is not None:
+        _note_pheno_join_mismatches(pheno, ext_pheno, pheno_path, notes)
     return pd.merge(pheno, ext_pheno, on="subject_id", how="left")
 
 
@@ -143,6 +299,9 @@ class NumpyLoader(BaseDataLoader):
         data_kind: Literal["timeseries", "correlation", "fisher_z"] = "correlation",
         atlas_metadata: str | None = None,
         trust_pickle: bool = False,
+        strict_ids: bool = False,
+        id_corrections: dict[str, str] | None = None,
+        exclude_observations: list[int] | None = None,
     ):
         self.data_path = data_path
         self.pheno_path = pheno_path
@@ -150,6 +309,9 @@ class NumpyLoader(BaseDataLoader):
         # Optional atlas CSV (see AtlasInfo.from_csv), one row per ROI in data order.
         self.atlas_metadata = atlas_metadata
         self.trust_pickle = trust_pickle
+        self.strict_ids = bool(strict_ids)
+        self.id_corrections = id_corrections or {}
+        self.exclude_observations = exclude_observations or []
 
     def preview(self) -> DatasetPreview:
         """Cheap preview of the dataset without a full load."""
@@ -211,6 +373,33 @@ class NumpyLoader(BaseDataLoader):
             })
 
         subject_ids = list(pheno["subject_id"].values) if "subject_id" in pheno.columns else [f"sub_{i:02d}" for i in range(n_obs)]
+        notes: list[str] = []
+        policy: dict[str, Any] = {}
+        if self.strict_ids:
+            if len(pheno) != n_obs:
+                raise ValueError(
+                    f"Strict stack import requires one phenotype row per array slice: {len(pheno)} rows for {n_obs} slices."
+                )
+            if "subject_id" not in pheno:
+                raise ValueError("Strict stack import requires a recognized subject ID column.")
+            subject_ids = [str(self.id_corrections.get(str(v), str(v))) for v in pheno["subject_id"]]
+            duplicates = sorted({v for v in subject_ids if subject_ids.count(v) > 1})
+            if duplicates:
+                raise ValueError(f"Strict stack import requires unique IDs after corrections: {duplicates[:5]}.")
+            excluded = sorted(set(int(i) for i in self.exclude_observations))
+            if any(i < 0 or i >= n_obs for i in excluded):
+                raise ValueError(f"Stack exclusion indices out of range for {n_obs} observations: {excluded}.")
+            if excluded:
+                keep = np.asarray([i not in excluded for i in range(n_obs)])
+                data = data[keep]
+                pheno = pheno.loc[keep].reset_index(drop=True)
+                subject_ids = [v for i, v in enumerate(subject_ids) if i not in excluded]
+                notes.append(f"Explicitly excluded stack observation indices: {excluded}.")
+            pheno = pheno.copy()
+            pheno["subject_id"] = subject_ids
+            policy = {"corrections": self.id_corrections, "excluded_observations": excluded}
+        elif self.id_corrections or self.exclude_observations:
+            raise ValueError("ID corrections and stack exclusions require strict_ids=True.")
 
         atlas = None
         if self.atlas_metadata:
@@ -233,7 +422,9 @@ class NumpyLoader(BaseDataLoader):
                 "data_path": self.data_path,
                 "pheno_path": self.pheno_path,
                 "atlas_metadata": self.atlas_metadata,
+                "strict_import": policy,
             },
+            warnings=notes,
         )
 
 
@@ -356,7 +547,12 @@ class NiftiDirectoryLoader(BaseDataLoader):
         subjects: dict[str, str] | None = None,
         pheno_path: str | None = None,
         atlas_metadata: str | None = None,
-        atlas_lut: str | None = None
+        atlas_lut: str | None = None,
+        file_paths: list[str] | None = None,
+        strict_ids: bool = False,
+        id_corrections: dict[str, str] | None = None,
+        exclude_files: list[str] | None = None,
+        drop_unmatched: bool = False,
     ):
         self.dir_path = dir_path
         self.atlas_image_path = atlas_image_path
@@ -372,12 +568,19 @@ class NiftiDirectoryLoader(BaseDataLoader):
         self.pheno_path = pheno_path
         self.atlas_metadata = atlas_metadata
         self.atlas_lut = atlas_lut
+        self.file_paths = file_paths
+        self.strict_ids = bool(strict_ids)
+        self.id_corrections = id_corrections or {}
+        self.exclude_files = exclude_files or []
+        self.drop_unmatched = bool(drop_unmatched)
 
     def _get_files(self) -> list[str]:
         """Sorted list of data files in the loader's directory."""
         if not self.dir_path or not os.path.exists(self.dir_path):
             return []
-        if self.file_pattern:
+        if self.file_paths is not None:
+            files = list(self.file_paths)
+        elif self.file_pattern:
             if "*" in self.file_pattern or "?" in self.file_pattern:
                 files = glob.glob(os.path.join(self.dir_path, self.file_pattern))
                 if not files:
@@ -386,7 +589,9 @@ class NiftiDirectoryLoader(BaseDataLoader):
                 files = [os.path.join(self.dir_path, self.file_pattern)]
         else:
             files = glob.glob(os.path.join(self.dir_path, "*.nii")) + glob.glob(os.path.join(self.dir_path, "*.nii.gz"))
-        return sorted([f for f in files if os.path.exists(f)])
+        files = sorted([f for f in files if os.path.exists(f)])
+        files, _ = _exclude_explicit_files(files, self.exclude_files, self.dir_path)
+        return files
 
     def preview(self) -> DatasetPreview:
         """Cheap preview of the dataset without a full load."""
@@ -468,8 +673,13 @@ class NiftiDirectoryLoader(BaseDataLoader):
 
     def load(self) -> LoadedDataset:
         """Load the dataset into a :class:`LoadedDataset`."""
+        _require_nilearn("NiftiDirectoryLoader")
         from nilearn.maskers import NiftiLabelsMasker, NiftiMasker
 
+        if self.strict_ids and self.subjects:
+            raise ValueError("Strict multi-group NIfTI imports require an explicit condition-aware configuration.")
+        if not self.strict_ids and (self.id_corrections or self.exclude_files or self.drop_unmatched):
+            raise ValueError("ID corrections and explicit exclusions require strict_ids=True.")
         if self.subjects:
             all_data = []
             all_subject_ids: List[str] = []
@@ -503,7 +713,8 @@ class NiftiDirectoryLoader(BaseDataLoader):
                 "group": all_groups
             })
 
-            pheno = _merge_external_pheno(pheno, self.pheno_path)
+            merge_notes: list[str] = []
+            pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes)
 
             atlas = _load_atlas_if_present(self.atlas_metadata)
 
@@ -517,12 +728,33 @@ class NiftiDirectoryLoader(BaseDataLoader):
                     "subjects": self.subjects,
                     "atlas_image_path": self.atlas_image_path,
                     "pheno_path": self.pheno_path
-                }
+                },
+                warnings=merge_notes,
             )
 
         files = self._get_files()
         if not files:
             raise FileNotFoundError(f"No NIfTI files found in {self.dir_path}")
+
+        file_ids = []
+        for f in files:
+            sub_id = os.path.basename(f).split(".")[0]
+            if self.subject_regex:
+                match = re.search(self.subject_regex, os.path.basename(f))
+                if match:
+                    sub_id = match.group(1)
+            file_ids.append(sub_id)
+        merge_notes = []
+        policy: dict[str, Any] = {}
+        if self.strict_ids:
+            corrected, keep, merge_notes, policy = _strict_observation_policy(
+                file_ids,
+                self.pheno_path,
+                id_corrections=self.id_corrections,
+                drop_unmatched=self.drop_unmatched,
+            )
+            files = [f for i, f in enumerate(files) if i in set(keep)]
+            file_ids = [corrected[i] for i in keep]
 
         os.makedirs(self.cache_dir, exist_ok=True)
         cache_key = compute_dir_hash(files, {
@@ -550,14 +782,12 @@ class NiftiDirectoryLoader(BaseDataLoader):
         std_val = _masker_standardize(self.standardize)
 
         for idx, f in enumerate(files):
-            sub_id = os.path.basename(f).split(".")[0]
+            sub_id = file_ids[idx]
             group_val = None
             if self.subject_regex:
                 m = re.search(self.subject_regex, os.path.basename(f))
-                if m:
-                    sub_id = m.group(1)
-                    if len(m.groups()) >= 2:
-                        group_val = m.group(2)
+                if m and len(m.groups()) >= 2:
+                    group_val = m.group(2)
             subject_ids.append(sub_id)
 
             if self.group_from_folder:
@@ -593,7 +823,7 @@ class NiftiDirectoryLoader(BaseDataLoader):
         if groups:
             pheno["group"] = groups
 
-        pheno = _merge_external_pheno(pheno, self.pheno_path)
+        pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes, strict_ids=self.strict_ids)
 
         atlas = _load_atlas_if_present(self.atlas_metadata)
 
@@ -607,8 +837,11 @@ class NiftiDirectoryLoader(BaseDataLoader):
                 "dir_path": self.dir_path,
                 "atlas_image_path": self.atlas_image_path,
                 "confounds_pattern": self.confounds_pattern,
-                "hash": cache_key
-            }
+                "hash": cache_key,
+                "strict_import": policy,
+                "excluded_files": self.exclude_files,
+            },
+            warnings=merge_notes,
         )
 
         return result
@@ -771,8 +1004,16 @@ class AbideSchaeferLoader(BaseDataLoader):
 
 
 
-def build_fmriprep_confounds(img_path: str, strategy: int, n_compcor: int | None = 10, use_GSR: bool = False) -> tuple[pd.DataFrame, np.ndarray]:
+def build_fmriprep_confounds(
+    img_path: str,
+    strategy: int,
+    n_compcor: int | None = 10,
+    use_GSR: bool = False,
+    *,
+    confounds_path: str | None = None,
+) -> tuple[pd.DataFrame, np.ndarray]:
     """Build an fMRIPrep confound regressor matrix for one image."""
+    _require_nilearn("build_fmriprep_confounds")
     from nilearn.interfaces.fmriprep import load_confounds
 
     assert strategy in [1, 2, 3, 4, 5, 6], "Strategy must be 1-6"
@@ -791,8 +1032,16 @@ def build_fmriprep_confounds(img_path: str, strategy: int, n_compcor: int | None
         strategy_dict['strategy'] = list(strategy_dict['strategy']) + ['global_signal']
         strategy_dict['global_signal'] = 'full'
 
+    def load_selected(**options):
+        if confounds_path is None:
+            return load_confounds(img_path, **options)
+        from nilearn.interfaces.fmriprep.load_confounds import _load_single_confounds_file
+
+        sample_mask, confounds = _load_single_confounds_file(confounds_path, **options)
+        return confounds, sample_mask
+
     try:
-        return load_confounds(img_path, **strategy_dict)
+        return load_selected(**strategy_dict)
     except ValueError as exc:
         if "missing" not in str(exc).lower():
             raise
@@ -812,7 +1061,7 @@ def build_fmriprep_confounds(img_path: str, strategy: int, n_compcor: int | None
                 if candidate == strategy_dict:
                     continue
                 try:
-                    res = load_confounds(img_path, **candidate)
+                    res = load_selected(**candidate)
                     import warnings
                     warnings.warn(
                         f"fMRIPrep confounds for {os.path.basename(img_path)} lack expanded columns; "
@@ -844,7 +1093,12 @@ class FmriprepDerivativesLoader(BaseDataLoader):
         subject_regex: str = "sub-([^_/]+)",
         group_from_folder: bool = False,
         denoising: dict | None = None,
-        cache_dir: str | None = None
+        cache_dir: str | None = None,
+        file_pairs: list[dict[str, str | None]] | None = None,
+        strict_ids: bool = False,
+        id_corrections: dict[str, str] | None = None,
+        exclude_files: list[str] | None = None,
+        drop_unmatched: bool = False,
     ):
         self.derivatives = derivatives
         self.derivatives_dir = derivatives_dir
@@ -857,11 +1111,21 @@ class FmriprepDerivativesLoader(BaseDataLoader):
         self.group_from_folder = group_from_folder
         self.denoising = denoising or {}
         self.cache_dir = cache_dir or os.path.expanduser("~/.conninfpy/loaders")
+        self.file_pairs = file_pairs
+        self.strict_ids = bool(strict_ids)
+        self.id_corrections = id_corrections or {}
+        self.exclude_files = exclude_files or []
+        self.drop_unmatched = bool(drop_unmatched)
 
     def _get_files(self, base_dir: str) -> list[tuple[str, Optional[str]]]:
         """Sorted list of ``(bold_file, confound_file_or_None)`` pairs in the loader's directory."""
         if not os.path.exists(base_dir):
             return []
+        if self.file_pairs is not None:
+            bold_files = [str(pair["bold"]) for pair in self.file_pairs]
+            by_bold = {str(pair["bold"]): pair.get("confounds") for pair in self.file_pairs}
+            kept, _ = _exclude_explicit_files(bold_files, self.exclude_files, base_dir)
+            return [(bf, by_bold[bf]) for bf in kept]
 
         bold_files = glob.glob(os.path.join(base_dir, self.bold_pattern))
         if not bold_files:
@@ -924,8 +1188,13 @@ class FmriprepDerivativesLoader(BaseDataLoader):
 
     def load(self) -> LoadedDataset:
         """Load the dataset into a :class:`LoadedDataset`."""
+        _require_nilearn("FmriprepDerivativesLoader")
         from nilearn.maskers import NiftiLabelsMasker, NiftiMasker
 
+        if self.strict_ids and self.derivatives:
+            raise ValueError("Strict multi-group fMRIPrep imports require an explicit condition-aware configuration.")
+        if not self.strict_ids and (self.id_corrections or self.exclude_files or self.drop_unmatched):
+            raise ValueError("ID corrections and explicit exclusions require strict_ids=True.")
         dirs_to_scan = {}
         if self.derivatives:
             dirs_to_scan = self.derivatives
@@ -935,6 +1204,8 @@ class FmriprepDerivativesLoader(BaseDataLoader):
         all_data = []
         all_subject_ids = []
         all_groups = []
+        merge_notes: list[str] = []
+        policies: dict[str, Any] = {}
 
         strategy = self.denoising.get("strategy", 4)
         n_compcor = self.denoising.get("n_compcor", 10)
@@ -950,12 +1221,25 @@ class FmriprepDerivativesLoader(BaseDataLoader):
 
         for grp, sdir in dirs_to_scan.items():
             pairs = self._get_files(sdir)
-            for bf, cf in pairs:
+            pair_ids = []
+            for bf, _ in pairs:
                 sub_id = os.path.basename(bf).split(".")[0]
-                m = re.search(self.subject_regex, os.path.basename(bf))
-                if m:
-                    sub_id = m.group(1)
-
+                match = re.search(self.subject_regex, os.path.basename(bf))
+                if match:
+                    sub_id = match.group(1)
+                pair_ids.append(sub_id)
+            if self.strict_ids:
+                corrected, keep, notes, policy = _strict_observation_policy(
+                    pair_ids,
+                    self.pheno_path,
+                    id_corrections=self.id_corrections,
+                    drop_unmatched=self.drop_unmatched,
+                )
+                pairs = [pair for i, pair in enumerate(pairs) if i in set(keep)]
+                pair_ids = [corrected[i] for i in keep]
+                merge_notes.extend(notes)
+                policies[grp] = policy
+            for (bf, cf), sub_id in zip(pairs, pair_ids, strict=True):
                 cache_key = compute_dir_hash([bf, cf] if cf else [bf], {
                     "atlas": self.atlas_image_path,
                     "strategy": strategy,
@@ -975,7 +1259,9 @@ class FmriprepDerivativesLoader(BaseDataLoader):
                     # volumes, scrubbed outliers removed); the masker must apply it
                     confounds, sample_mask = None, None
                     if cf:
-                        confounds, sample_mask = build_fmriprep_confounds(bf, strategy, n_compcor, use_GSR)
+                        confounds, sample_mask = build_fmriprep_confounds(
+                            bf, strategy, n_compcor, use_GSR, confounds_path=cf
+                        )
 
                     if is_mask_dir:
                         ts_cols = []
@@ -1011,7 +1297,7 @@ class FmriprepDerivativesLoader(BaseDataLoader):
             "group": all_groups
         })
 
-        pheno = _merge_external_pheno(pheno, self.pheno_path)
+        pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes, strict_ids=self.strict_ids)
 
         atlas = _load_atlas_if_present(self.atlas_metadata)
 
@@ -1030,7 +1316,11 @@ class FmriprepDerivativesLoader(BaseDataLoader):
                 "censoring": "load_confounds sample_mask applied",
                 "n_volumes": dict(zip(map(str, all_subject_ids), n_volumes, strict=True)),
                 "truncated_to": n_volumes[0] if len(set(n_volumes)) == 1 else None,
-            }
+                "strict_import": policies,
+                "excluded_files": self.exclude_files,
+                "file_pairs": self.file_pairs,
+            },
+            warnings=merge_notes,
         )
         # The denoising (incl. its global-signal option) is performed by this
         # loader's pipeline; the fact records what was actually configured.
@@ -1052,7 +1342,12 @@ class TimeseriesDirectoryLoader(BaseDataLoader):
         sep: str = ",",
         header: str | bool | None = "infer",
         subject_regex: str = "sub-([^_/]+)",
-        run_regex: str | None = None
+        run_regex: str | None = None,
+        file_paths: list[str] | None = None,
+        strict_ids: bool = False,
+        id_corrections: dict[str, str] | None = None,
+        exclude_files: list[str] | None = None,
+        drop_unmatched: bool = False,
     ):
         self.dir_path = dir_path
         self.dir_paths = dir_paths
@@ -1063,15 +1358,24 @@ class TimeseriesDirectoryLoader(BaseDataLoader):
         self.header = header
         self.subject_regex = subject_regex
         self.run_regex = run_regex
+        self.file_paths = file_paths
+        self.strict_ids = bool(strict_ids)
+        self.id_corrections = id_corrections or {}
+        self.exclude_files = exclude_files or []
+        self.drop_unmatched = bool(drop_unmatched)
 
     def _get_files_from_dir(self, directory: str) -> list[str]:
         """Sorted data files inside one directory."""
-        if not os.path.exists(directory):
-            return []
-        files = glob.glob(os.path.join(directory, self.pattern))
-        if not files:
-            files = glob.glob(os.path.join(directory, "**", self.pattern), recursive=True)
-        return sorted(files)
+        if self.file_paths is not None:
+            files = list(self.file_paths)
+        else:
+            if not os.path.exists(directory):
+                return []
+            files = glob.glob(os.path.join(directory, self.pattern))
+            if not files:
+                files = glob.glob(os.path.join(directory, "**", self.pattern), recursive=True)
+        files, _ = _exclude_explicit_files(sorted(files), self.exclude_files, directory)
+        return files
 
     def _get_all_files(self) -> dict[str, list[str]]:
         """Condition → file list mapping for all conditions."""
@@ -1135,18 +1439,39 @@ class TimeseriesDirectoryLoader(BaseDataLoader):
         if total_files == 0:
             raise FileNotFoundError(f"No files matched pattern: {self.pattern}")
 
+        if self.strict_ids and self.dir_paths:
+            raise ValueError("Strict multi-condition time-series imports require an explicit condition-aware loader configuration.")
+        if not self.strict_ids and (self.id_corrections or self.exclude_files or self.drop_unmatched):
+            raise ValueError("ID corrections and explicit exclusions require strict_ids=True.")
+
         data_list = []
         subject_ids = []
         groups = []
+        merge_notes: list[str] = []
+        policies: dict[str, Any] = {}
 
         hdr = 0 if self.header == "infer" or self.header is True else None
 
         for grp, files in all_groups_files.items():
+            raw_ids = []
             for f in files:
                 sub_id = os.path.basename(f).split(".")[0]
                 m = re.search(self.subject_regex, os.path.basename(f))
                 if m:
                     sub_id = m.group(1)
+                raw_ids.append(sub_id)
+            if self.strict_ids:
+                corrected, keep, notes, policy = _strict_observation_policy(
+                    raw_ids,
+                    self.pheno_path,
+                    id_corrections=self.id_corrections,
+                    drop_unmatched=self.drop_unmatched,
+                )
+                files = [f for i, f in enumerate(files) if i in set(keep)]
+                raw_ids = [corrected[i] for i in keep]
+                merge_notes.extend(notes)
+                policies[grp] = policy
+            for f, sub_id in zip(files, raw_ids, strict=True):
                 subject_ids.append(sub_id)
                 groups.append(grp)
 
@@ -1172,7 +1497,7 @@ class TimeseriesDirectoryLoader(BaseDataLoader):
             "group": groups
         })
 
-        pheno = _merge_external_pheno(pheno, self.pheno_path)
+        pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes, strict_ids=self.strict_ids)
 
         atlas = _load_atlas_if_present(self.atlas)
 
@@ -1185,8 +1510,11 @@ class TimeseriesDirectoryLoader(BaseDataLoader):
             provenance={
                 "dir_path": self.dir_path,
                 "dir_paths": self.dir_paths,
-                "pattern": self.pattern
-            }
+                "pattern": self.pattern,
+                "strict_import": policies,
+                "excluded_files": self.exclude_files,
+            },
+            warnings=merge_notes,
         )
 
 
@@ -1247,7 +1575,7 @@ class ConditionTimeseriesArrayLoader(BaseDataLoader):
             return DatasetPreview(None, None, None, None, "unknown", None, None, [], 0, 0.0, [f"File not found: {fname}"])
 
         try:
-            arr = np.load(fpath)
+            arr = np.load(fpath, allow_pickle=False, mmap_mode="r")
             n_tp = arr.shape[1]
             n_rois = arr.shape[2]
 
@@ -1337,7 +1665,17 @@ class ConnectivityMatrixLoader(BaseDataLoader):
         pattern: str = "*.npy",
         sep: str = ",",
         header: str | bool | None = None,
-        subject_regex: str = r"sub-([^_/.]+)",
+        subject_regex: str | None = r"sub-([^_/.]+)",
+        id_col: str | None = None,
+        file_col: str | None = None,
+        subject_col: str | None = None,
+        strict_ids: bool = False,
+        drop_unmatched: bool = False,
+        condition_col: str | None = None,
+        file_paths: list[str] | None = None,
+        exclude_files: list[str] | None = None,
+        id_corrections: dict[str, str] | None = None,
+        strict_exact_ids: bool = False,
     ):
         self.data_path = data_path
         self.data_paths = data_paths
@@ -1349,21 +1687,41 @@ class ConnectivityMatrixLoader(BaseDataLoader):
         self.sep = sep
         self.header = header
         self.subject_regex = subject_regex
+        self.id_col = id_col
+        self.file_col = file_col
+        self.subject_col = subject_col
+        self.strict_ids = bool(strict_ids)
+        self.drop_unmatched = bool(drop_unmatched)
+        self.condition_col = condition_col
+        self.file_paths = file_paths
+        self.exclude_files = exclude_files or []
+        self.id_corrections = id_corrections or {}
+        self.strict_exact_ids = bool(strict_exact_ids)
 
     def _get_dir_files(self) -> list[str]:
         if not self.dir_path or not os.path.exists(self.dir_path):
             return []
-        files = glob.glob(os.path.join(self.dir_path, self.pattern))
-        if not files:
-            files = glob.glob(os.path.join(self.dir_path, "**", self.pattern), recursive=True)
+        if self.file_paths is not None:
+            files = list(self.file_paths)
+        else:
+            files = glob.glob(os.path.join(self.dir_path, self.pattern))
+            if not files:
+                files = glob.glob(os.path.join(self.dir_path, "**", self.pattern), recursive=True)
         pheno_abs = os.path.abspath(self.pheno_path) if self.pheno_path else None
+        atlas_abs = os.path.abspath(self.atlas) if (self.atlas and os.path.exists(self.atlas)) else None
         out: list[str] = []
         for f in sorted(files):
-            if pheno_abs and os.path.abspath(f) == pheno_abs:
+            if not os.path.isfile(f):
+                continue
+            f_abs = os.path.abspath(f)
+            if pheno_abs and f_abs == pheno_abs:
+                continue
+            if atlas_abs and f_abs == atlas_abs:
                 continue
             if os.path.basename(f).lower() in ("participants.tsv", "participants.csv"):
                 continue
             out.append(f)
+        out, _ = _exclude_explicit_files(out, self.exclude_files, self.dir_path)
         return out
 
     def _extract_subject_id(self, filepath: str) -> str:
@@ -1447,17 +1805,275 @@ class ConnectivityMatrixLoader(BaseDataLoader):
             prev.atlas_guess = os.path.basename(self.atlas) if self.atlas else None
             return prev
 
+    def _load_dir_strict(self, files: list[str]) -> LoadedDataset:
+        if not (self.pheno_path and os.path.exists(self.pheno_path)):
+            raise FileNotFoundError(
+                f"Phenotype table not found: {self.pheno_path!r}"
+            )
+        ext_pheno = _read_pheno_table(
+            self.pheno_path,
+            string_cols=[c for c in (self.file_col, self.id_col, self.subject_col) if c],
+        ).reset_index(drop=True)
+        root_dir = Path(cast(str, self.dir_path)).resolve()
+
+        def _validate_nonempty_unique(col: str, kind: str) -> list[str]:
+            if col not in ext_pheno.columns:
+                avail = ", ".join(str(c) for c in ext_pheno.columns) or "(none)"
+                raise ValueError(
+                    f"Phenotype column {col!r} ({kind}) not found in {os.path.basename(cast(str, self.pheno_path))}; "
+                    f"available columns: {avail}."
+                )
+            series = ext_pheno[col]
+            if series.isna().any():
+                n_na = int(series.isna().sum())
+                raise ValueError(
+                    f"Phenotype column {col!r} contains {n_na} missing value(s)."
+                )
+            vals = [str(v).strip() for v in series.tolist()]
+            if any(not v for v in vals):
+                raise ValueError(f"Phenotype column {col!r} contains empty value(s).")
+            seen: dict[str, int] = {}
+            dups: list[str] = []
+            for v in vals:
+                seen[v] = seen.get(v, 0) + 1
+                if seen[v] == 2:
+                    dups.append(v)
+            if dups:
+                raise ValueError(
+                    f"Phenotype column {col!r} has duplicate {kind} key(s): "
+                    f"{', '.join(dups[:5])}; one-to-one matching refuses Cartesian joins."
+                )
+            return vals
+
+        matched_pairs: list[tuple[int, int, str]] = []
+        pheno_keys: list[str]
+        if self.file_col:
+            pheno_keys = _validate_nonempty_unique(self.file_col, "file")
+            rel_map: dict[str, int] = {}
+            base_counts: dict[str, int] = {}
+            base_map: dict[str, int] = {}
+            stem_counts: dict[str, int] = {}
+            stem_map: dict[str, int] = {}
+            for idx, f in enumerate(files):
+                fp = Path(f).resolve()
+                try:
+                    rel = fp.relative_to(root_dir).as_posix()
+                except ValueError:
+                    rel = fp.name
+                base = fp.name
+                stem = fp.stem
+                rel_map[rel] = idx
+                base_counts[base] = base_counts.get(base, 0) + 1
+                base_map[base] = idx
+                stem_counts[stem] = stem_counts.get(stem, 0) + 1
+                stem_map[stem] = idx
+
+            file_to_pheno: dict[int, int] = {}
+            for row_idx, key in enumerate(pheno_keys):
+                norm_key = key.replace("\\", "/")
+                f_idx: int | None = None
+                if norm_key in rel_map:
+                    f_idx = rel_map[norm_key]
+                elif key in base_counts:
+                    if base_counts[key] > 1:
+                        raise ValueError(
+                            f"Ambiguous filename {key!r} in {self.file_col!r}: matches "
+                            f"{base_counts[key]} files in {self.dir_path}; use relative path."
+                        )
+                    f_idx = base_map[key]
+                elif key in stem_counts:
+                    if stem_counts[key] > 1:
+                        raise ValueError(
+                            f"Ambiguous file stem {key!r} in {self.file_col!r}: matches "
+                            f"{stem_counts[key]} files in {self.dir_path}; include extension or relative path."
+                        )
+                    f_idx = stem_map[key]
+                if f_idx is not None:
+                    if f_idx in file_to_pheno:
+                        other = pheno_keys[file_to_pheno[f_idx]]
+                        raise ValueError(
+                            f"Phenotype rows {other!r} and {key!r} both resolve to matrix file "
+                            f"{os.path.basename(files[f_idx])!r}."
+                        )
+                    file_to_pheno[f_idx] = row_idx
+            for f_idx in sorted(file_to_pheno):
+                matched_pairs.append((f_idx, file_to_pheno[f_idx], Path(files[f_idx]).stem))
+        else:
+            key_col = self.id_col or _match_subject_id_column(ext_pheno)
+            if key_col is None:
+                avail = ", ".join(str(c) for c in ext_pheno.columns) or "(none)"
+                raise ValueError(
+                    f"Phenotype table {os.path.basename(self.pheno_path)} has no recognized "
+                    f"ID column ({', '.join(_SUBJECT_ID_CANDIDATES)}); columns found: {avail}. "
+                    "Pass --id-col or --file-col."
+                )
+            pheno_keys = _validate_nonempty_unique(key_col, "observation/subject ID")
+            if self.subject_regex:
+                raw_file_keys = [self._extract_subject_id(f) for f in files]
+            else:
+                raw_file_keys = [Path(f).stem for f in files]
+            file_keys = [str(self.id_corrections.get(str(v), str(v))) for v in raw_file_keys]
+
+            f_seen: dict[str, list[str]] = {}
+            for f, fk in zip(files, file_keys, strict=True):
+                f_seen.setdefault(fk, []).append(os.path.basename(f))
+            dup_f = {k: v for k, v in f_seen.items() if len(v) > 1}
+            if dup_f:
+                sample_k, sample_files = next(iter(dup_f.items()))
+                raise ValueError(
+                    f"Multiple matrix files resolve to the same ID {sample_k!r} "
+                    f"({', '.join(sample_files[:4])}). Use --file-col or an observation-unique --id-col."
+                )
+
+            pheno_exact = {k: idx for idx, k in enumerate(pheno_keys)}
+            allow_sub_strip = not self.strict_exact_ids and bool(self.subject_regex) and (
+                self.id_col is None or self.id_col == self.subject_col
+            )
+            stripped_pheno: dict[str, list[int]] = {}
+            if allow_sub_strip:
+                for idx, k in enumerate(pheno_keys):
+                    stripped_pheno.setdefault(_strip_sub_prefix(k), []).append(idx)
+
+            used_pheno: dict[int, str] = {}
+            for f_idx, fk in enumerate(file_keys):
+                p_idx: int | None = None
+                if fk in pheno_exact:
+                    p_idx = pheno_exact[fk]
+                elif allow_sub_strip:
+                    candidates = stripped_pheno.get(_strip_sub_prefix(fk), [])
+                    if len(candidates) == 1:
+                        p_idx = candidates[0]
+                    elif len(candidates) > 1:
+                        raise ValueError(
+                            f"Matrix file ID {fk!r} ambiguously matches multiple phenotype IDs "
+                            f"under sub- prefix stripping."
+                        )
+                if p_idx is not None:
+                    if p_idx in used_pheno:
+                        raise ValueError(
+                            f"Phenotype ID {pheno_keys[p_idx]!r} matches multiple matrix files: "
+                            f"{used_pheno[p_idx]!r} and {fk!r}."
+                        )
+                    used_pheno[p_idx] = fk
+                    matched_pairs.append((f_idx, p_idx, fk))
+
+        matched_f = {f_idx for f_idx, _, _ in matched_pairs}
+        matched_p = {p_idx for _, p_idx, _ in matched_pairs}
+        unmatched_files = [os.path.basename(files[i]) for i in range(len(files)) if i not in matched_f]
+        unmatched_pheno = [pheno_keys[j] for j in range(len(ext_pheno)) if j not in matched_p]
+
+        if (unmatched_files or unmatched_pheno) and not self.drop_unmatched:
+            parts = []
+            if unmatched_files:
+                parts.append(
+                    f"{len(unmatched_files)} matrix file(s) have no matching phenotype row "
+                    f"(e.g. {', '.join(unmatched_files[:5])})"
+                )
+            if unmatched_pheno:
+                parts.append(
+                    f"{len(unmatched_pheno)} phenotype row(s) have no matching matrix file "
+                    f"(e.g. {', '.join(unmatched_pheno[:5])})"
+                )
+            raise ValueError(
+                "Strict ID matching failed: " + "; ".join(parts) + ". "
+                "Fix IDs/keys or pass --drop-unmatched to explicitly exclude unmatched observations."
+            )
+        if not matched_pairs:
+            raise ValueError(
+                "No matched observations between matrix directory and phenotype table."
+            )
+
+        matrices: list[np.ndarray] = []
+        expected_shape: tuple[int, int] | None = None
+        for f_idx, _, _ in matched_pairs:
+            mat = self._read_matrix_file(files[f_idx])
+            if expected_shape is None:
+                expected_shape = (int(mat.shape[0]), int(mat.shape[1]))
+            elif mat.shape != expected_shape:
+                raise ValueError(
+                    f"Matrix shape mismatch in {os.path.basename(files[f_idx])}: "
+                    f"expected {expected_shape}, got {mat.shape}."
+                )
+            matrices.append(mat)
+        data = np.stack(matrices, axis=0)
+        pheno = ext_pheno.iloc[[p_idx for _, p_idx, _ in matched_pairs]].reset_index(drop=True)
+
+        if self.subject_col:
+            if self.subject_col not in pheno.columns:
+                avail = ", ".join(str(c) for c in pheno.columns) or "(none)"
+                raise ValueError(
+                    f"Subject column {self.subject_col!r} not found in phenotype table; "
+                    f"available columns: {avail}."
+                )
+            if pheno[self.subject_col].isna().any():
+                raise ValueError(
+                    f"Subject column {self.subject_col!r} contains missing value(s)."
+                )
+            subject_ids = [str(v).strip() for v in pheno[self.subject_col].tolist()]
+            if any(not s for s in subject_ids):
+                raise ValueError(
+                    f"Subject column {self.subject_col!r} contains empty value(s)."
+                )
+        else:
+            subject_ids = [fk for _, _, fk in matched_pairs]
+
+        notes: list[str] = []
+        if unmatched_files:
+            notes.append(
+                f"Excluded {len(unmatched_files)} unmatched matrix file(s) via --drop-unmatched "
+                f"(e.g. {', '.join(unmatched_files[:5])})."
+            )
+        if unmatched_pheno:
+            notes.append(
+                f"Excluded {len(unmatched_pheno)} unmatched phenotype row(s) via --drop-unmatched "
+                f"(e.g. {', '.join(unmatched_pheno[:5])})."
+            )
+
+        atlas = _load_atlas_if_present(self.atlas)
+        return LoadedDataset(
+            data=data,
+            pheno=pheno,
+            data_kind=self.data_kind,
+            subject_ids=subject_ids,
+            condition_column=self.condition_col,
+            atlas=atlas,
+            roi_labels=list(atlas.labels) if atlas is not None else None,
+            provenance={
+                "dir_path": self.dir_path,
+                "pheno_path": self.pheno_path,
+                "pattern": self.pattern,
+                "matching": {
+                    "n_files_scanned": len(files),
+                    "n_pheno_rows": len(ext_pheno),
+                    "n_matched": len(matched_pairs),
+                    "n_dropped_unmatched_files": len(unmatched_files),
+                    "n_dropped_unmatched_pheno": len(unmatched_pheno),
+                    "unmatched_files_sample": unmatched_files[:10],
+                    "unmatched_pheno_sample": unmatched_pheno[:10],
+                    "id_corrections": self.id_corrections,
+                    "excluded_files": self.exclude_files,
+                    "exact_ids": self.strict_exact_ids,
+                },
+            },
+            warnings=notes,
+        )
+
     def load(self) -> LoadedDataset:
         """Load the dataset into a :class:`LoadedDataset`."""
+        if not self.strict_ids and (self.id_corrections or self.exclude_files or self.strict_exact_ids):
+            raise ValueError("ID corrections and explicit exclusions require strict_ids=True.")
         if self.dir_path:
             files = self._get_dir_files()
             if not files:
                 raise FileNotFoundError(f"No files matched pattern: {self.pattern} in {self.dir_path}")
+            if self.strict_ids or self.file_col or self.id_col or self.subject_col:
+                return self._load_dir_strict(files)
             matrices = [self._read_matrix_file(f) for f in files]
             data = np.stack(matrices, axis=0)
             subject_ids = [self._extract_subject_id(f) for f in files]
             pheno = pd.DataFrame({"subject_id": subject_ids})
-            pheno = _merge_external_pheno(pheno, self.pheno_path)
+            merge_notes: list[str] = []
+            pheno = _merge_external_pheno(pheno, self.pheno_path, merge_notes)
             atlas = _load_atlas_if_present(self.atlas)
             return LoadedDataset(
                 data=data,
@@ -1471,6 +2087,7 @@ class ConnectivityMatrixLoader(BaseDataLoader):
                     "pheno_path": self.pheno_path,
                     "pattern": self.pattern,
                 },
+                warnings=merge_notes,
             )
         if self.data_paths:
             all_data = []

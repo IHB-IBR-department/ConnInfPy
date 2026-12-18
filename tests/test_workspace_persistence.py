@@ -16,7 +16,7 @@ import pytest
 from conninfpy.app.utils import workspace_io
 from conninfpy.app.utils.archive_export import build_analysis_archive
 from conninfpy.app.utils.helpers import result_is_stale
-from conninfpy.app.utils.workspace import ANNOTATION_TAB, RESULTS_TAB
+from conninfpy.app.utils.workspace import RESULTS_TAB
 from conninfpy.app.utils.workspace_io import (
     WORKSPACE_ARRAYS_PATH,
     WORKSPACE_MANIFEST_PATH,
@@ -465,7 +465,7 @@ def test_full_workspace_roundtrip_and_secret_hygiene(tmp_path: Path):
     assert list(np.asarray(restored["dataset_atlas"].label_ids)) == [10, 20, 30, 40]
 
     # UI state & widget guards restored cleanly
-    assert restored["active_tab"] == "3. Inference Results"
+    assert restored["active_tab"] == RESULTS_TAB
     assert restored["results:select_result_view_mode"] == "Side-by-Side Comparison"
     assert restored["results:grid_idx:primary"] == 1
     assert restored["_workspace_widget_keys"]["results:alpha"] == "results"
@@ -704,10 +704,11 @@ def test_two_independent_apptest_sessions_save_and_restore(tmp_path: Path, monke
     assert "restored without subject-level connectivity matrices" in restored_captions
     assert "Workspace source status (verified)" in restored_captions
 
-    # Switch to Tab 4 (Brainnetome Annotation) in the restored results-only session
+    # Legacy Tab 4 (Brainnetome Annotation) redirects to Results where annotation is embedded
     at2.session_state["active_tab"] = "4. Brainnetome Annotation"
     at2.run()
-    assert not at2.exception, f"Session 2 Tab 4 exceptions: {at2.exception}"
+    assert not at2.exception, f"Session 2 Tab 4 redirect exceptions: {at2.exception}"
+    assert at2.session_state["active_tab"] == RESULTS_TAB
     assert at2.session_state["annotation"] is not None
     assert at2.session_state["evidence_packet"] is not None
 
@@ -800,7 +801,7 @@ def test_legacy_v1_archive_skips_narrative_and_redirects_tab(tmp_path: Path):
     assert insp.has_annotation is True
     assert insp.has_evidence_packet is True
     assert not hasattr(insp, "has_narrative")
-    assert insp.active_tab == ANNOTATION_TAB
+    assert insp.active_tab == RESULTS_TAB
     assert insp.source_verification["overall"] == "verified"  # sources untouched: honest, not stale
     assert "annotation.narrative_results" in insp.legacy_fields_skipped
     assert "annotation.narrative_text" in insp.legacy_fields_skipped
@@ -824,8 +825,9 @@ def test_legacy_v1_archive_skips_narrative_and_redirects_tab(tmp_path: Path):
     assert not any(str(k).startswith("narrative:") or str(k) in {"llm_api_key"} for k in target)
     assert "sk-legacy-override" not in repr(target)
     assert "sk-legacy-key" not in repr(target)
-    assert target["active_tab"] == ANNOTATION_TAB
-    assert workspace_io.LEGACY_TAB_REDIRECTS["5. Narrative Report"] == ANNOTATION_TAB
+    assert target["active_tab"] == RESULTS_TAB
+    assert workspace_io.LEGACY_TAB_REDIRECTS["5. Narrative Report"] == RESULTS_TAB
+    assert workspace_io.LEGACY_TAB_REDIRECTS["4. Brainnetome Annotation"] == RESULTS_TAB
     assert target["_workspace_legacy_fields_skipped"] == insp.legacy_fields_skipped
     assert info.workspace_schema_version == 1
 

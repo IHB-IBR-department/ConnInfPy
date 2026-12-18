@@ -573,7 +573,7 @@ def test_archive_bundles_the_mask_and_the_workspace_round_trips_the_facts(tmp_pa
             "design:edge_mask_source": "design",
         },
         "results:grid_idx:primary": 1,
-        "active_tab": "3. Inference Results",
+        "active_tab": "4. Results",
     }
     zip_bytes, _manifest = build_analysis_archive(
         res, plan, state["dataset_info"], edge_family_mask=mask, workspace_state=state,
@@ -626,16 +626,22 @@ def _design_app(method_profile="Balanced default (TFNBS)", question="Group Diffe
     app.session_state.loaded_reference_atlas = atlas
     app.session_state.loaded_atlas_signature = "fixture"
     app.session_state.loaded_settings_hash = "fixture"
-    app.session_state.active_tab = "2. Design & Inference"
+    app.session_state.active_tab = "3. Analysis"
     return app.run()
 
 
 def test_design_page_shows_the_new_controls():
     app = _design_app()
     assert not app.exception
+    # Missing-observation policy belongs to Design.
+    app.button(key="nav_step_2").click().run()
+    assert not app.exception
     policy = next(r for r in app.radio if "Missing connectivity policy" in r.proto.label)
     assert policy.value.startswith("Complete-case")
     assert any("required design fields" in c.value for c in app.caption)
+    # Advanced method controls live in Analysis; the grid starts off.
+    app.button(key="nav_step_3").click().run()
+    assert not app.exception
     grid = next(c for c in app.checkbox if "E/H sensitivity grid" in c.proto.label)
     assert grid.value is False
     assert any("tested family" in c.value for c in app.caption)
@@ -655,27 +661,31 @@ def test_design_page_blocks_mask_with_unsupported_method_and_available_case():
     assert any("Tested edge family" in i.value for i in app.info)
 
     # Unsupported method: BH-FDR has no tested-family mask in the engine.
-    next(s for s in app.selectbox if s.label == "Select method profile:").set_value(
+    next(s for s in app.selectbox if s.key == "design:select_method_profile").set_value(
         "Fast edge-wise screen (BH-FDR)"
     ).run()
     assert not app.exception
     assert any("Edge family mask" in e.value for e in app.error)
     assert app.button(key="run_inference_btn").disabled
 
-    # Supported method + available-case: still blocked, never a silent fallback.
-    next(s for s in app.selectbox if s.label == "Select method profile:").set_value(
+    # Supported method + available-case: the missing-data policy is on Design.
+    next(s for s in app.selectbox if s.key == "design:select_method_profile").set_value(
         "Balanced default (TFNBS)"
     ).run()
+    app.button(key="nav_step_2").click().run()
+    assert not app.exception
     next(r for r in app.radio if "Missing connectivity policy" in r.proto.label).set_value(
         "Available-case (test each edge on its available subjects)"
     ).run()
     assert not app.exception
-    assert any("available-case" in e.value for e in app.error)
-    assert app.button(key="run_inference_btn").disabled
-    # The coverage floor is exposed with the engine default.
+    # The coverage floor is exposed with the engine default on Design.
     assert next(
         n for n in app.number_input if "Minimum edge coverage" in n.label
     ).value == pytest.approx(0.8)
+    app.button(key="nav_step_3").click().run()
+    assert not app.exception
+    assert any("available-case" in e.value for e in app.error)
+    assert app.button(key="run_inference_btn").disabled
 
 
 def test_design_page_binds_condition_confounds_in_the_paired_branch():
@@ -701,7 +711,7 @@ def test_design_page_binds_condition_confounds_in_the_paired_branch():
     app.session_state.loaded_reference_atlas = atlas
     app.session_state.loaded_atlas_signature = "fixture"
     app.session_state.loaded_settings_hash = "fixture"
-    app.session_state.active_tab = "2. Design & Inference"
+    app.session_state.active_tab = "2. Design"
     app.session_state["design:select_your_analysis_question"] = "Paired Condition"
     app.run()
     assert not app.exception
@@ -740,6 +750,8 @@ def test_results_page_badges_the_declared_primary_and_reports_coverage():
     app.session_state.inference_result = res
     app.session_state.edges_df = get_2d_result(res, 1)[0].significant_edges(atlas=atlas, alpha=0.05)
     app.session_state.run_plan = {
+        "loaded_settings_hash": "fixture",
+        "active_atlas_signature": "fixture",
         "method": "tfnbs",
         "alpha": 0.05,
         "design_family": "paired",
@@ -747,7 +759,7 @@ def test_results_page_badges_the_declared_primary_and_reports_coverage():
         "min_coverage": 0.6,
         "primary_cell": {"e": 0.75, "h": 2.0, "param_idx": 1, "selection": "declared_before_run"},
     }
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     app.run()
     assert not app.exception
     success_text = "\n".join(s.value for s in app.success)
@@ -792,17 +804,17 @@ def test_end_to_end_two_sample_run_with_edge_mask_records_the_family():
     app.session_state.loaded_reference_atlas = atlas
     app.session_state.loaded_atlas_signature = "fixture"
     app.session_state.loaded_settings_hash = "fixture"
-    app.session_state.active_tab = "2. Design & Inference"
+    app.session_state.active_tab = "3. Analysis"
     app.session_state["design:edge_mask_array"] = mask
     app.session_state["design:edge_mask_source"] = "family.npy"
     app.run()
     assert not app.exception
     # t-stat is a supported mask method on the two-sample route.
-    next(s for s in app.selectbox if s.label == "Select method profile:").set_value(
+    next(s for s in app.selectbox if s.key == "design:select_method_profile").set_value(
         "Diagnostic baseline (t-stat max-permutation)"
     ).run()
     next(c for c in app.checkbox if c.label == "Parallel Execution (Multiprocessing)").set_value(False).run()
-    next(r for r in app.radio if r.label == "Permutation Budget Preset:").set_value(
+    next(r for r in app.radio if r.label == "Permutation budget").set_value(
         "Quick check (100 permutations)"
     ).run()
     assert not app.exception
@@ -852,7 +864,7 @@ def test_end_to_end_paired_run_declared_primary_then_workspace_reload(tmp_path: 
     app.session_state.loaded_reference_atlas = atlas
     app.session_state.loaded_atlas_signature = "fixture"
     app.session_state.loaded_settings_hash = "fixture"
-    app.session_state.active_tab = "2. Design & Inference"
+    app.session_state.active_tab = "2. Design"
     app.session_state["design:select_your_analysis_question"] = "Paired Condition"
     app.run()
     assert not app.exception
@@ -860,6 +872,10 @@ def test_end_to_end_paired_run_declared_primary_then_workspace_reload(tmp_path: 
     next(m for m in app.multiselect if "Condition-specific confounds" in m.proto.label).set_value(
         ["Motion_FD"]
     ).run()
+    assert not app.exception
+    app.button(key="design_continue_analysis").click().run()
+    assert not app.exception
+    assert app.session_state.active_tab == "3. Analysis"
     # Condition-specific confounds plus the GLM route cannot take an edge mask,
     # but this run needs neither: a declared grid primary over the pairwise route.
     grid = next(c for c in app.checkbox if "E/H sensitivity grid" in c.proto.label)
@@ -871,7 +887,7 @@ def test_end_to_end_paired_run_declared_primary_then_workspace_reload(tmp_path: 
         s for s in app.selectbox if s.label.startswith("Declared primary cell")
     ).set_value("Cell 1: E=0.5, H=3").run()
     next(c for c in app.checkbox if c.label == "Parallel Execution (Multiprocessing)").set_value(False).run()
-    next(r for r in app.radio if r.label == "Permutation Budget Preset:").set_value("Quick check (100 permutations)").run()
+    next(r for r in app.radio if r.label == "Permutation budget").set_value("Quick check (100 permutations)").run()
     assert not app.exception
     assert any("Descriptive sensitivity only" in c.value for c in app.caption)
 
@@ -932,7 +948,7 @@ def test_end_to_end_paired_run_declared_primary_then_workspace_reload(tmp_path: 
                    "loaded_reference_atlas", "loaded_atlas_signature", "loaded_settings_hash",
                    "active_tab", "edges_df"):
             reloaded.session_state[key] = value
-    reloaded.session_state.active_tab = "3. Inference Results"
+    reloaded.session_state.active_tab = "4. Results"
     reloaded.run()
     assert not reloaded.exception
     assert "Declared primary cell" in "\n".join(s.value for s in reloaded.success)
@@ -1252,12 +1268,14 @@ def test_results_page_never_badges_a_mismatched_declared_primary():
     app.session_state.inference_result = res
     app.session_state.edges_df = get_2d_result(res, 1)[0].significant_edges(atlas=atlas, alpha=0.05)
     app.session_state.run_plan = {
+        "loaded_settings_hash": "fixture",
+        "active_atlas_signature": "fixture",
         "method": "tfnbs",
         "alpha": 0.05,
         "design_family": "two-sample",
         "primary_cell": {"e": 0.99, "h": 2.0, "param_idx": 1, "selection": "declared_before_run"},
     }
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     app.run()
     assert not app.exception
     assert "Declared primary cell" not in "\n".join(s.value for s in app.success)
@@ -1308,10 +1326,12 @@ def test_comparative_view_validates_the_declared_primary_against_its_grid():
         app.session_state.companion_edges_df = companion.significant_edges(atlas=atlas, alpha=0.05)
         app.session_state.companion_method = "tstat"
         app.session_state.run_plan = {
+        "loaded_settings_hash": "fixture",
+        "active_atlas_signature": "fixture",
             "method": "tfnbs", "alpha": 0.05, "design_family": "glm",
             "primary_cell": primary_cell,
         }
-        app.session_state.active_tab = "3. Inference Results"
+        app.session_state.active_tab = "4. Results"
         app.run()
         assert not app.exception
         next(r for r in app.radio if "Select Result View Mode" in r.proto.label).set_value(

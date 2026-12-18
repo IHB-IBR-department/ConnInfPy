@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Optional, Sequence, Tuple
 
 import numpy as np
 import numpy.typing as npt
+
+from conninfpy.plot.roi_labels import build_atlas_display_labels
 
 try:
     import matplotlib.pyplot as plt
@@ -16,10 +18,24 @@ except ImportError as exc:  # pragma: no cover (env-specific)
     ) from exc
 
 
-from conninfpy.results import InferenceResult, OmnibusInferenceResult
-
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from conninfpy.atlas.metadata import AtlasInfo
+
+
+def apply_roi_tick_labels(ax: Axes, labels: Sequence[str], *, max_labels: int = 24) -> None:
+    """Apply aligned display labels, thinning ticks rather than omitting matrix cells."""
+    values = [str(label) for label in labels]
+    if not values:
+        return
+    step = max(1, int(np.ceil(len(values) / max_labels)))
+    positions = list(range(0, len(values), step))
+    shown = [values[i] for i in positions]
+    ax.set_xticks(positions)
+    ax.set_xticklabels(shown, rotation=90, ha="center", fontsize=6)
+    ax.set_yticks(positions)
+    ax.set_yticklabels(shown, fontsize=6)
+    ax.set_xlabel("ROI (display labels; ticks thinned)" if step > 1 else "ROI")
+    ax.set_ylabel("ROI (display labels; ticks thinned)" if step > 1 else "ROI")
 
 
 def plot_p_map(
@@ -31,6 +47,7 @@ def plot_p_map(
     log_scale: bool = True,
     title: Optional[str] = None,
     show_significant: bool = True,
+    node_labels: Optional[Sequence[str]] = None,
 ) -> Axes:
     """Edge-level p-value heatmap with optional log-scale and sig-mask.
 
@@ -72,8 +89,13 @@ def plot_p_map(
         np.fill_diagonal(sig, False)
         if sig.any():
             ax.contour(sig.astype(float), levels=[0.5], colors="red", linewidths=0.4)
-    ax.set_xlabel("node")
-    ax.set_ylabel("node")
+    if node_labels is not None:
+        if len(node_labels) != p_map.shape[0]:
+            raise ValueError("node_labels must match the p-map dimensions")
+        apply_roi_tick_labels(ax, node_labels)
+    else:
+        ax.set_xlabel("node")
+        ax.set_ylabel("node")
     if title:
         ax.set_title(title, fontsize=9)
     return ax
@@ -166,6 +188,8 @@ def _effect_and_pmin_from_result(
     Returns ``(effect, p_min, label)`` where ``label`` is the colorbar
     label (``"t"``, ``"β"``, or ``"F"`` for the omnibus path).
     """
+    from conninfpy.results import InferenceResult, OmnibusInferenceResult
+
     if isinstance(result, OmnibusInferenceResult):
         if result.stat_omnibus is None:
             raise ValueError(
@@ -310,8 +334,14 @@ def plot_effect_matrix(
             ax.axvline(s - 0.5, color="grey", linewidth=0.4, alpha=0.7)
             ax.axhline(s - 0.5, color="grey", linewidth=0.4, alpha=0.7)
 
-    ax.set_xlabel("node")
-    ax.set_ylabel("node")
+    if atlas is not None:
+        labels = build_atlas_display_labels(atlas)
+        if perm is not None:
+            labels = [labels[int(i)] for i in perm]
+        apply_roi_tick_labels(ax, labels)
+    else:
+        ax.set_xlabel("node")
+        ax.set_ylabel("node")
     if title:
         ax.set_title(title, fontsize=9)
     elif atlas is not None and order_by_network:

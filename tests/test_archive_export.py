@@ -958,8 +958,11 @@ def test_app_export_button_downloads_real_archive(monkeypatch, tmp_path):
     app.session_state.dataset_info = _dataset_info()
     app.session_state.inference_result = result
     app.session_state.edges_df = result.significant_edges(atlas=ATLAS, alpha=0.05)
-    app.session_state.run_plan = _run_plan()
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.run_plan = _run_plan(
+        loaded_settings_hash="fixture data",
+        active_atlas_signature="fixture atlas",
+    )
+    app.session_state.active_tab = "4. Results"
     app.run()
     assert not app.exception
     downloads = [d for d in app.get("download_button")
@@ -973,3 +976,45 @@ def test_app_export_button_downloads_real_archive(monkeypatch, tmp_path):
     m = _manifest_of(zf)
     assert m["schema_version"] == ARCHIVE_SCHEMA_VERSION
     assert "methods.md" in zf.namelist() and "result_bundle.zip" in zf.namelist()
+
+
+def test_overlapping_archive_figure_renders_are_serialized(monkeypatch):
+    """Two Streamlit reruns must not enter the shared Matplotlib renderer together."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from conninfpy.app.utils import archive_export
+
+    g1, g2 = _two_groups(seed=31)
+    result = analyze(
+        group1=g1, group2=g2, test_type="two-sample", input="r",
+        method="tstat", n_permutations=20, use_mp=False, rng=7, atlas=ATLAS,
+    )
+    original = archive_export.build_connectivity_maps_figure
+    counter_lock = threading.Lock()
+    active = 0
+    maximum_active = 0
+
+    def controlled_render(*args, **kwargs):
+        nonlocal active, maximum_active
+        with counter_lock:
+            active += 1
+            maximum_active = max(maximum_active, active)
+        try:
+            time.sleep(0.05)
+            return original(*args, **kwargs)
+        finally:
+            with counter_lock:
+                active -= 1
+
+    monkeypatch.setattr(archive_export, "build_connectivity_maps_figure", controlled_render)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        archives = list(pool.map(lambda _: _archive(result)[0], range(2)))
+
+    assert maximum_active == 1
+    for payload in archives:
+        with _open(payload) as zf:
+            assert zf.read("figures/connectivity_maps.png").startswith(b"\x89PNG")
+            assert zf.read("figures/network_summary.png").startswith(b"\x89PNG")
+            assert zf.read("result_bundle.zip").startswith(b"PK")

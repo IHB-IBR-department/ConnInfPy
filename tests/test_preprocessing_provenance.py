@@ -1100,7 +1100,7 @@ class TestAppPaths:
             {"subject_id": [f"s{i}" for i in range(6)],
              "group": [0, 0, 0, 1, 1, 1]})
         app.run()
-        app.session_state.active_tab = "2. Design & Inference"
+        app.session_state.active_tab = "3. Analysis"
         app.run()
         button = app.button(key="apply_fisher_z_btn")
         assert not app.exception
@@ -1135,7 +1135,7 @@ class TestAppPaths:
         app.session_state.pheno_df = pd.DataFrame(
             {"subject_id": [f"s{i}" for i in range(6)], "group": [0] * 3 + [1] * 3})
         app.run()
-        app.session_state.active_tab = "2. Design & Inference"
+        app.session_state.active_tab = "3. Analysis"
         app.run()
         app.button(key="apply_fisher_z_btn").click().run()
         assert not app.exception
@@ -1149,7 +1149,7 @@ class TestAppPaths:
     def test_dataset_card_lists_known_and_unknown_facts(self):
         from streamlit.testing.v1 import AppTest
         app = AppTest.from_file(str(REPO / "conninfpy" / "app" / "streamlit_app.py"), default_timeout=180).run()
-        next(rd for rd in app.radio if rd.label == "Select Ingestion Method").set_value("Built-in data").run()
+        next(rd for rd in app.radio if rd.label == "Data source").set_value("Built-in demos").run()
         next(b for b in app.button if b.label == "Load, Preprocess & Validate Data").click().run()
         assert not app.exception
         record = app.session_state.get("dataset_preprocessing")

@@ -11,6 +11,7 @@ from conninfpy.loaders import (
     NumpyLoader,
     CSVDirectoryLoader
 )
+from conninfpy.loaders.builtins import ConnectivityMatrixLoader
 
 class TestLoaders(unittest.TestCase):
     def setUp(self):
@@ -92,3 +93,69 @@ class TestLoaders(unittest.TestCase):
         ds = loader.load()
         self.assertEqual(ds.data.shape, (3, 100, 5))
         self.assertEqual(ds.subject_ids, ["sub_0", "sub_1", "sub_2"])
+
+
+class TestExternalPhenoMergeWarnings(unittest.TestCase):
+    """An external phenotype table must never disappear silently on load."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        rng = np.random.default_rng(0)
+        for idx in range(3):
+            a = rng.standard_normal((10, 10))
+            sym = (a + a.T) / 2.0
+            sym = np.clip(sym, -0.95, 0.95)
+            np.fill_diagonal(sym, 1.0)
+            np.save(os.path.join(self.temp_dir, f"sub-{idx}.npy"), sym)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    def _write_pheno(self, name: str, content: str) -> str:
+        path = os.path.join(self.temp_dir, name)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        return path
+
+    def _load(self, pheno_name: str):
+        loader = ConnectivityMatrixLoader(
+            dir_path=self.temp_dir,
+            pheno_path=os.path.join(self.temp_dir, pheno_name),
+            data_kind="correlation",
+        )
+        return loader.load()
+
+    def test_unrecognized_id_column_warns_and_drops(self):
+        self._write_pheno("bad.csv", "sub,dx\n0,HC\n1,PT\n2,HC\n")
+        ds = self._load("bad.csv")
+        self.assertEqual(list(ds.pheno.columns), ["subject_id"])
+        self.assertEqual(len(ds.warnings), 1)
+        self.assertIn("no recognized subject ID column", ds.warnings[0])
+        self.assertIn("subject_id", ds.warnings[0])
+        self.assertIn("sub, dx", ds.warnings[0])
+
+    def test_recognized_id_column_merges_without_warning(self):
+        self._write_pheno("good.csv", "subject_id,dx\n0,HC\n1,PT\n2,HC\n")
+        ds = self._load("good.csv")
+        self.assertEqual(list(ds.pheno.columns), ["subject_id", "dx"])
+        self.assertEqual(ds.warnings, [])
+        self.assertEqual(ds.pheno["dx"].tolist(), ["HC", "PT", "HC"])
+
+    def test_missing_pheno_rows_warn(self):
+        self._write_pheno("short.csv", "subject_id,dx\n0,HC\n1,PT\n")
+        ds = self._load("short.csv")
+        self.assertEqual(len(ds.pheno), 3)
+        self.assertTrue(ds.pheno["dx"].isna().any())
+        self.assertTrue(any("have no row" in w for w in ds.warnings))
+        self.assertTrue(any("short.csv" in w for w in ds.warnings))
+
+    def test_unmatched_pheno_rows_warn(self):
+        self._write_pheno("extra.csv", "subject_id,dx\n0,HC\n1,PT\n2,HC\n9,PT\n")
+        ds = self._load("extra.csv")
+        self.assertEqual(len(ds.pheno), 3)
+        self.assertTrue(any("match no loaded subject" in w for w in ds.warnings))
+
+    def test_duplicate_pheno_ids_warn(self):
+        self._write_pheno("dup.csv", "subject_id,dx\n0,HC\n0,HC\n1,PT\n2,HC\n")
+        ds = self._load("dup.csv")
+        self.assertTrue(any("repeats" in w and "subject ID" in w for w in ds.warnings))

@@ -9,22 +9,25 @@ import streamlit as st
 
 
 DATA_TAB = "1. Data Ingestion & Preprocessing"
-DESIGN_TAB = "2. Design & Inference"
-RESULTS_TAB = "3. Inference Results"
+DESIGN_TAB = "2. Design"
+ANALYSIS_TAB = "3. Analysis"
+RESULTS_TAB = "4. Results"
 ANNOTATION_TAB = "4. Brainnetome Annotation"
 DOCS_TAB = "6. Workspace Documentation"
+ANALYZE_TABS = [DATA_TAB, DESIGN_TAB, ANALYSIS_TAB, RESULTS_TAB]
 
 
 @st.cache_data(show_spinner=False)
 def _workflow_banner_data():
-    path = Path(__file__).resolve().parents[1] / "assets" / "conninf_workflow_banner_v2.png"
+    path = Path(__file__).resolve().parents[1] / "assets" / "conninf_workflow_banner_strip.png"
     return base64.b64encode(path.read_bytes()).decode("ascii")
 
 
 def render_workspace_banner():
     alt = (
-        "ConnInfPy: time series, connectivity matrices, model and contrast, parallel "
-        "TFNBS(+), NBS(+), t-stat (max perm), BH-FDR, and diffuse-block cNBS/FBC methods, then a connectogram."
+        "ConnInfPy workflow illustration: a brain with three coloured regional signals leads to "
+        "stacked connectivity matrices, a group design and contrast, an inference distribution "
+        "with a shaded tail, and a circular connectogram."
     )
     st.markdown(
         '<header class="workspace-banner">'
@@ -37,6 +40,7 @@ def render_workspace_banner():
 
 def go_to_step(label, tab, *, key, primary=True):
     if st.button(label, key=key, type="primary" if primary else "secondary"):
+        st.session_state.entry_mode = "Analyze"
         st.session_state.next_tab = tab
         st.rerun()
 
@@ -57,10 +61,10 @@ def require_analysis_step(*, annotation=False, key):
         if st.session_state.get("annotation") is not None:
             detected = st.session_state.annotation["detected"]
             st.info("There are no detected connections at the selected threshold." if detected.empty else "The detected connections have no usable annotation evidence. Review atlas coverage.")
-            go_to_step("Review annotation", ANNOTATION_TAB, key=f"{key}_annotation")
+            go_to_step("Review annotation", RESULTS_TAB, key=f"{key}_annotation")
         else:
             st.info("Annotate the detected connections before preparing a report.")
-            go_to_step("Annotate connections", ANNOTATION_TAB, key=f"{key}_annotation")
+            go_to_step("Annotate connections", RESULTS_TAB, key=f"{key}_annotation")
         return False
     return True
 
@@ -132,23 +136,42 @@ def dataset_summary():
     return info
 
 
-def render_dataset_card():
+def render_dataset_card(*, include_details: bool = True):
     info = dataset_summary()
     if info is None:
         return
-    st.markdown(f"**Active dataset: {info['name']}**")
-    cols = st.columns(3)
-    cols[0].metric("Observations", info["observations"])
-    cols[1].metric("ROIs", info["n_rois"])
-    cols[2].metric("Subjects", info.get("subjects") or "—")
-    if st.session_state.get("connectivity_data") is None and st.session_state.get("inference_result") is not None:
-        status_note = "Restored workspace (results only)"
-    else:
-        status_note = "Validated"
-    st.caption(f"{info['source']} · {info['atlas']} · {status_note}")
+    results_only = (
+        st.session_state.get("connectivity_data") is None
+        and st.session_state.get("inference_result") is not None
+    )
+    status_label = "Restored workspace (results only)" if results_only else "Validated"
+    status_class = "warn" if results_only else "ok"
+    subjects = info.get("subjects")
+    subject_text = f"<span>{escape(str(subjects))} subjects</span>" if subjects not in (None, "—") else ""
+    st.markdown(
+        f'<div class="dataset-title">Active dataset: {escape(str(info["name"]))}</div>'
+        '<div class="dataset-summary">'
+        f'<span class="dataset-badge {status_class}">{"!" if results_only else "✓"} {escape(status_label)}</span>'
+        f'<span>{escape(str(info["observations"]))} observations</span>'
+        f'<span>{escape(str(info["n_rois"]))} ROIs</span>'
+        f'{subject_text}'
+        f'<span>{escape(str(info["atlas"]))}</span>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+    if include_details:
+        render_dataset_preprocessing_details(info)
+
+
+def render_dataset_preprocessing_details(info=None):
+    """Render provenance and known/unknown preprocessing facts for the active dataset."""
+    info = dataset_summary() if info is None else info
+    if info is None:
+        return
     record = st.session_state.get("dataset_preprocessing")
     from conninfpy.app.utils.helpers import describe_per_site_facts, describe_preprocessing_facts
-    with st.expander("Preprocessing facts (known / unknown)", expanded=False):
+    with st.expander("Preprocessing details (known / unknown)", expanded=False):
+        st.caption(f"Source: {info['source']}")
         for label, value, source in describe_preprocessing_facts(record):
             st.markdown(f"- **{label}:** {value} — *{source}*")
         per_site = describe_per_site_facts(record)
@@ -210,43 +233,54 @@ def render_analysis_context():
 
 
 def render_progress(tabs):
+    """Render the guided four-step Analyze progress bar."""
     state = st.session_state
     task = state.get("inference_task")
     task_status = getattr(task, "status", "") if task is not None else ""
     running = task_status == "running"
-    # NETSTAT-27: a cancelled or invalidated job is neither running nor
-    # completed — it left no result behind.
     cancelled = task_status in ("cancelled", "invalidated")
+    failed = task_status == "failed"
     loaded = state.get("connectivity_data") is not None
     complete = state.get("inference_result") is not None
     edges = state.get("edges_df")
     annotation = state.get("annotation")
-    statuses = [
-        "Loaded" if loaded else ("Results-only (no data)" if complete else "No data"),
-        "Running" if running else (
-            "Cancelled (no result)"
-            if cancelled and not complete
-            else "Completed" if complete else "Ready" if loaded else "Needs data"
-        ),
-        (f"{len(edges)} detected connections" if edges is not None and not edges.empty else "No detections") if complete else "Needs analysis",
-        ("Completed · no detections" if annotation is not None and annotation["detected"].empty else "Completed") if annotation is not None else "Ready" if complete else "Needs results",
+    results_status = (
+        (f"{len(edges)} detected connections" if edges is not None and not edges.empty else "No detections")
+        + (" · Annotated" if annotation is not None else "")
+        if complete
+        else "Needs analysis"
+    )
+    analysis_status = (
+        "Running" if running
+        else "Completed" if complete
+        else "Cancelled (no result)" if cancelled
+        else "Failed" if failed
+        else "Ready to run" if loaded
+        else "Needs data"
+    )
+    step_meta = [
+        ("Data", "Loaded" if loaded else ("Results-only (no data)" if complete else "No data"), loaded),
+        ("Design", "Completed run settings preserved" if complete else "Ready" if loaded else "Needs data", complete),
+        ("Analysis", analysis_status, complete),
+        ("Results", results_status, complete),
     ]
-    finished = [loaded, complete, complete, annotation is not None]
+    n_steps = min(len(tabs), len(step_meta))
     styles = []
-    for index, (tab, done) in enumerate(zip(tabs, finished, strict=True), start=1):
+    for index, (tab, (_title, _status, done)) in enumerate(zip(tabs[:n_steps], step_meta[:n_steps], strict=True), start=1):
         selector = f".st-key-workspace_navigation .st-key-nav_step_{index} button"
         if done:
-            styles.append(f"{selector} {{ background: #edf8f0; border-color: #8dc5a0; color: #166534; }}")
-        elif running and index == 2:
-            styles.append(f"{selector} {{ background: #fff6dd; border-color: #d5b65a; color: #795800; }}")
+            styles.append(f"{selector} {{ color: #166534; border-bottom-color: #86efac; }}")
+        elif running and index == 3:
+            styles.append(f"{selector} {{ color: #795800; border-bottom-color: #d5b65a; }}")
         if state.active_tab == tab:
-            styles.append(f"{selector} {{ border-color: #376fa6; box-shadow: inset 0 0 0 1px #376fa6; font-weight: 650; }}")
+            styles.append(f"{selector} {{ color: #1d4ed8; box-shadow: inset 0 -2px 0 #2563eb; font-weight: 700; }}")
     # Style-only HTML uses Streamlit's event container, adding no visible row.
     st.html("<style>" + "\n".join(styles) + "</style>")
-    for index, (col, title, tab, status) in enumerate(zip(st.columns(4), ["Data", "Design", "Results", "Annotation"], tabs, statuses, strict=True), start=1):
+    for index, (col, (title, status, done), tab) in enumerate(zip(st.columns(n_steps), step_meta[:n_steps], tabs[:n_steps], strict=True), start=1):
         with col:
-            label = f"{'✓ ' if finished[index - 1] else ''}{index}. {title}"
-            if st.button(label, key=f"nav_step_{index}", width="stretch", help=status):
+            label = f"{'✓ ' if done else ''}{index}. {title}"
+            if st.button(label, key=f"nav_step_{index}", width="content", help=status):
+                state.entry_mode = "Analyze"
                 state.next_tab = tab
                 st.rerun()
 
@@ -274,5 +308,5 @@ def render_restored_workspace_notice():
         st.caption(
             "This workspace was restored without subject-level connectivity matrices. "
             "Inference results, companion comparisons, Brainnetome annotation, annotation evidence, "
-            "and archive exports remain available; load data in Tab 1 (or save with subject data) to re-run inference."
+            "and archive exports remain available; load data in Step 1 (or save with subject data) to re-run inference."
         )

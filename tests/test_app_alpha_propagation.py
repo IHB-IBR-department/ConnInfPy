@@ -60,7 +60,7 @@ def _results_page(result, alpha):
         "active_atlas_signature": "fixture atlas", "question_type": "Group Difference",
         "reference_group": 0, "target_group": 1,
     }
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     return app.run()
 
 
@@ -124,7 +124,7 @@ def _results_page_coords(result, alpha):
         "active_atlas_signature": "fixture atlas", "question_type": "Group Difference",
         "reference_group": 0, "target_group": 1,
     }
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     return app.run()
 
 
@@ -248,7 +248,7 @@ def test_comparative_view_labels_untested_tail_not_tested():
         "question_type": "Group Difference", "reference_group": 0, "target_group": 1,
         "tested_tail": "positive", "tail_selection": "prespecified", "two_tailed": False,
     }
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     app.run()
     assert not app.exception
     radio = next(r for r in app.get("radio") if "Result View Mode" in r.proto.label)

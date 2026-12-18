@@ -108,3 +108,87 @@ def test_inspect_connectivity_matrix_folder(tmp_path: Path) -> None:
     ml = ManifestLoader(str(manifest_dest))
     assert ml.manifest.loader == "ConnectivityMatrixLoader"
     assert ml.manifest.checks.get("expected_rois") == 10
+
+
+def _write_matrix_dir(tmp_path: Path, n_subjects: int = 3, n_rois: int = 10) -> Path:
+    mat_dir = tmp_path / "matrices"
+    mat_dir.mkdir(exist_ok=True)
+    rng = np.random.default_rng(0)
+    for idx in range(n_subjects):
+        a = rng.standard_normal((n_rois, n_rois))
+        sym = (a + a.T) / 2.0
+        sym = np.clip(sym, -0.99, 0.99)
+        np.fill_diagonal(sym, 1.0)
+        np.save(mat_dir / f"sub-{idx:02d}.npy", sym)
+    return mat_dir
+
+
+def test_inspect_unrecognized_pheno_id_column_blocks_manifest(tmp_path: Path) -> None:
+    mat_dir = _write_matrix_dir(tmp_path)
+    pheno = mat_dir / "pheno.csv"
+    pheno.write_text("sub,dx\nsub-00,HC\nsub-01,PT\nsub-02,HC\n", encoding="utf-8")
+
+    res = inspect_and_prepare_manifest(mat_dir, pheno_path=str(pheno))
+    assert res.ready_for_manifest is False
+    by_label = {item.label: item for item in res.checklist}
+    item = by_label["Subject ID column"]
+    assert item.status == "error"
+    assert "no recognized subject ID column" in item.detail
+    assert "sub, dx" in item.detail
+    assert "subject_id" in (item.guidance or "")
+
+
+def test_inspect_pheno_alignment_warnings(tmp_path: Path) -> None:
+    mat_dir = _write_matrix_dir(tmp_path)
+    pheno = mat_dir / "pheno.csv"
+    pheno.write_text("subject_id,dx\nsub-00,HC\nsub-01,PT\nsub-09,HC\n", encoding="utf-8")
+
+    res = inspect_and_prepare_manifest(mat_dir, pheno_path=str(pheno))
+    assert res.ready_for_manifest is True
+    alignment = [item for item in res.checklist if item.label == "Phenotype alignment"]
+    details = " ".join(item.detail for item in alignment)
+    assert "have no row" in details
+    assert "match no data subject" in details
+
+
+def test_inspect_single_3d_data_file(tmp_path: Path) -> None:
+    rng = np.random.default_rng(2)
+    mats = []
+    for _ in range(4):
+        a = rng.standard_normal((8, 8))
+        sym = np.clip((a + a.T) / 2.0, -0.9, 0.9)
+        np.fill_diagonal(sym, 1.0)
+        mats.append(sym)
+    data_file = tmp_path / "stack.npy"
+    np.save(data_file, np.stack(mats))
+    pheno = tmp_path / "pheno.csv"
+    pheno.write_text("subject_id,group\n0,HC\n1,HC\n2,PT\n3,PT\n", encoding="utf-8")
+
+    res = inspect_and_prepare_manifest(data_file, pheno_path=str(pheno), dataset_name="my stack")
+    assert res.folder_exists is True
+    assert res.detected_loader == "NumpyLoader"
+    assert res.n_subjects == 4
+    assert res.n_rois == 8
+    assert res.ready_for_manifest is True
+    parsed = yaml.safe_load(res.manifest_yaml)
+    assert parsed["loader"] == "NumpyLoader"
+    assert parsed["name"] == "my stack"
+    assert parsed["paths"]["data_path"].endswith("stack.npy")
+    assert parsed["paths"]["pheno_path"].endswith("pheno.csv")
+
+    short_pheno = tmp_path / "pheno_short.csv"
+    short_pheno.write_text("subject_id,group\n0,HC\n", encoding="utf-8")
+    res_short = inspect_and_prepare_manifest(data_file, pheno_path=str(short_pheno))
+    by_label = {item.label: item for item in res_short.checklist}
+    assert by_label["Phenotype alignment"].status == "warning"
+    assert "1 row(s) for 4 subject(s)" in by_label["Phenotype alignment"].detail
+
+
+def test_inspect_bna_cache_hint(tmp_path: Path, monkeypatch) -> None:
+    mat_dir = _write_matrix_dir(tmp_path)
+    monkeypatch.setattr("conninfpy.atlas.resources.atlas_resource_available", lambda *args, **kwargs: False)
+    res = inspect_and_prepare_manifest(mat_dir, use_builtin_bna=True)
+    by_label = {item.label: item for item in res.checklist}
+    item = by_label["BNA-246 atlas cache"]
+    assert item.status == "warning"
+    assert "Prepare BNA-246 atlas" in (item.guidance or "")

@@ -41,7 +41,7 @@ import sys as _sys
 if __package__ in (None, ""):
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[3]))
 
-from examples._shared.paths import ROOT, config_path
+from examples._shared.paths import ROOT, config_path, results_path
 import argparse
 import hashlib
 import itertools
@@ -173,7 +173,7 @@ class GLMConfig:
     resume: bool = False
     checkpoint_every: int = 100
 
-    output_dir: Path = (ROOT / "examples/simulations/results/glm/glm_validation")
+    output_dir: Path = (results_path("simulations", ROOT / "examples/simulations/results") / "glm/glm_validation")
 
     def __post_init__(self) -> None:
         if self.sample_sizes is None:

@@ -44,10 +44,17 @@ def test_upload_loader_uses_only_bytes():
 def test_public_ui_hides_paths_and_manifest(monkeypatch):
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
-    assert 'Dataset Manifest (data.yaml)' not in mode.options
-    assert 'Upload data' in mode.options
-    mode.set_value('Built-in data').run()
+    # Examples section is the default; the manifest import never appears.
+    source = next(x for x in app.radio if x.label == 'Data source')
+    assert 'Dataset Manifest (data.yaml)' not in source.options
+    assert 'Example manifests (datasets/)' not in source.options
+    assert 'Upload data' not in source.options
+    source.set_value('Import data').run()
+    # Own data renders the upload flow directly, without a method radio.
+    assert not any(x.label == 'Select Ingestion Method' for x in app.radio)
+    assert not any(x.label == 'Path to your manifest.yaml' for x in app.text_input)
+    assert len(app.get('file_uploader')) >= 1
+    next(x for x in app.radio if x.label == 'Data source').set_value('Built-in demos').run()
     assert not app.exception
     assert not any('path' in x.label.lower() for x in app.text_input)
     next(x for x in app.selectbox if x.label == 'Select Template Structure').set_value('OpenClose').run()
@@ -58,7 +65,7 @@ def test_public_ui_hides_paths_and_manifest(monkeypatch):
     assert not app.exception
     assert not any(x.label == 'Custom atlas source' for x in app.radio)
     assert not any('path' in x.label.lower() for x in app.text_input)
-    next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
+    next(x for x in app.radio if x.label == 'Data source').set_value('Import data').run()
     assert not app.exception
     assert len(app.get('file_uploader')) >= 1
 
@@ -74,13 +81,13 @@ def test_public_workspace_verification_does_not_read_paths(monkeypatch, tmp_path
 def test_public_abide_demo_loads(monkeypatch):
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Built-in data').run()
+    next(x for x in app.radio if x.label == 'Data source').set_value('Built-in demos').run()
     app.button(key='load_dataset_btn').click().run()
     assert not app.exception
     assert app.session_state.connectivity_data is not None
     assert str(helpers.PROJECT_ROOT) not in str(app.session_state.dataset_info)
-    app.button(key='nav_step_2').click().run()
-    next(x for x in app.selectbox if x.label == 'Select method profile:').set_value('Conservative network-aware (NI-TFNBS)').run()
+    app.button(key='nav_step_3').click().run()
+    next(x for x in app.selectbox if x.key == 'design:select_method_profile').set_value('Conservative network-aware (NI-TFNBS)').run()
     assert not app.exception
     assert not any('SC Prior Matrix' in x.label for x in app.text_input)
 
@@ -98,7 +105,7 @@ def test_public_upload_loads(monkeypatch):
                         lambda label, *, key, **kw: fake if key == 'data:upload_numpy' else (None if key == 'data:upload_pheno' else original(label, key=key, **kw)))
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
+    next(x for x in app.radio if x.label == 'Data source').set_value('Import data').run()
     assert not app.exception
     app.button(key='load_dataset_btn').click().run()
     assert not app.exception
@@ -108,7 +115,7 @@ def test_public_upload_loads(monkeypatch):
 def test_public_openclose_ihb_loads(monkeypatch):
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Built-in data').run()
+    next(x for x in app.radio if x.label == 'Data source').set_value('Built-in demos').run()
     next(x for x in app.selectbox if x.label == 'Select Template Structure').set_value('OpenClose').run()
     app.button(key='load_dataset_btn').click().run()
     assert not app.exception
@@ -164,8 +171,8 @@ def test_wheel_mode_without_demo_files_hides_builtin_data(monkeypatch, tmp_path)
         monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', public_val)
         app = AppTest.from_file(str(APP), default_timeout=120).run()
         assert not app.exception
-        mode = next(x for x in app.radio if x.label == 'Select Ingestion Method')
-        assert 'Built-in data' not in mode.options
+        source = next(x for x in app.radio if x.label == 'Data source')
+        assert 'Built-in demos' not in source.options
 
 
 def test_public_mode_suppresses_st_exception_on_load_error(monkeypatch):
@@ -197,7 +204,7 @@ def test_public_mode_suppresses_st_exception_on_load_error(monkeypatch):
     monkeypatch.setattr(data_ingestion._UploadedNumpyLoader, 'load', _flaky_load)
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(x for x in app.radio if x.label == 'Select Ingestion Method').set_value('Upload data').run()
+    next(x for x in app.radio if x.label == 'Data source').set_value('Import data').run()
     app.button(key='load_dataset_btn').click().run()
     assert len(app.error) >= 1
     assert str(helpers.PROJECT_ROOT) not in app.error[0].value
@@ -237,7 +244,7 @@ def test_bna_selection_without_cache_shows_download_hint(monkeypatch, tmp_path):
     assert 'BNA-246' in sb.options
     sb.set_value('BNA-246').run()
     assert not app.exception
-    assert any('conninfpy download-atlases' in e.value for e in app.sidebar.error)
+    assert any('conninfpy download-atlases' in e.value for e in app.error)
 
 
 def test_public_mode_failure_never_renders_traceback(monkeypatch):

@@ -56,7 +56,7 @@ import sys as _sys
 if __package__ in (None, ""):
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[3]))
 
-from examples._shared.paths import ROOT, config_path
+from examples._shared.paths import ROOT, config_path, results_path
 import os
 
 # Pin each worker to 1 BLAS/LAPACK thread (must be before numpy import).
@@ -155,7 +155,7 @@ class FPRConfig:
     checkpoint_every: int = 10  # Save checkpoint every N runs per method
 
     # Output
-    output_dir: Path = (ROOT / "examples/simulations/results/fpr_calibration")
+    output_dir: Path = (results_path("simulations", ROOT / "examples/simulations/results") / "fpr_calibration")
 
     @property
     def effective_sample_sizes(self) -> List[int]:

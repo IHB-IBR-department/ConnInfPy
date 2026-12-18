@@ -691,7 +691,8 @@ def get_tfnbs_score_networkx(
     except ImportError:
         raise ImportError(
             "networkx is required for get_tfnbs_score_networkx(). "
-            "Use get_tfnbs_score() instead."
+            "Use get_tfnbs_score() instead, or install optional dependencies "
+            "via `pip install \"conninfpy[full]\"`."
         )
 
     e_arr, h_arr, scalar_mode = _validate_params(t_stats, e, h)

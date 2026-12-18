@@ -55,7 +55,7 @@ _REQUIRED_STATE_SECTIONS = ("source_refs", "results", "annotation", "ui_state", 
 _ZIP_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
 _TYPE_TAG = "__conninf_type__"
 
-# Sidebar and session keys explicitly allowlisted for UI restoration.
+# Main-screen atlas and session keys explicitly allowlisted for UI restoration.
 _SIDEBAR_WIDGET_KEYS = (
     "atlas_mode",
     "atlas_choice",
@@ -76,7 +76,12 @@ _ALLOWLISTED_WIDGET_SCOPES = frozenset({
 # Tabs that no longer exist are redirected to their closest surviving surface
 # instead of reviving a removed view.
 LEGACY_TAB_REDIRECTS = {
-    "5. Narrative Report": "4. Brainnetome Annotation",
+    "1. Data Ingestion": "1. Data Ingestion & Preprocessing",
+    "2. Design & Inference": "2. Design",
+    "3. Inference Results": "4. Results",
+    "4. Brainnetome Annotation": "4. Results",
+    "5. Narrative Report": "4. Results",
+    "5. Help & Documentation": "6. Workspace Documentation",
 }
 
 # Fields of the retired LLM narrative report (NETSTAT-39). They are never
@@ -103,6 +108,7 @@ _EXCLUDED_WIDGET_KEYS = frozenset({
     "workspace_restore_file",
     "active_tab",
     "next_tab",
+    "entry_mode",
     "nav_docs_btn",
     "run_inference_btn",
     "cancel_inference_btn",
@@ -117,6 +123,7 @@ _EXCLUDED_WIDGET_PREFIXES = (
     "_",
     "FormSubmitter:",
     "nav_step_",
+    "nav_entry_",
     "__persisted__",
     "__widget_",
 )
@@ -1986,6 +1993,7 @@ def restore_workspace_archive(
 
     if target_active_tab:
         target_state["active_tab"] = target_active_tab
+        target_state["entry_mode"] = "Analyze"
 
     return inspection
 

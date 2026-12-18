@@ -119,6 +119,73 @@ def test_analyze_captures_scale_and_metadata_after_reload(tmp_path):
     assert not summary.empty and summary.attrs["family"]["scope"] == "all_off_diagonal_edges"
 
 
+def test_analyze_omits_only_all_blank_atlas_networks():
+    atlas = AtlasInfo(
+        labels=["a", "b", "c"], networks=["", " \t", ""],
+        hemisphere=["L", "R", "L"], label_ids=np.array([4, 8, 9]),
+    )
+    result = analyze(
+        group1=_stack(np.random.default_rng(30), 6), test_type="one-sample",
+        input="z", method="tstat", n_permutations=2, acceleration=None,
+        use_mp=False, rng=0, atlas=atlas,
+        groupings={"custom": ["left", "right", "left"]},
+    )
+    bundle = result.to_bundle()
+    assert bundle.roi_ids == (4, 8, 9)
+    assert set(bundle.groupings) == {"atlas_label", "hemisphere", "custom"}
+    assert bundle.groupings["atlas_label"] == ("a", "b", "c")
+    assert bundle.groupings["hemisphere"] == ("L", "R", "L")
+    assert bundle.groupings["custom"] == ("left", "right", "left")
+
+
+@pytest.mark.parametrize("networks", [
+    ["A", "", "B"], ["A", " ", "B"], ["A", None, "B"], ["A", 1, "B"],
+])
+def test_malformed_atlas_networks_fail_before_pairwise_permutations(monkeypatch, networks):
+    import conninfpy.stats.pairwise as pairwise_stats
+
+    def unexpected_permutations(*args, **kwargs):
+        raise AssertionError("permutation work started before annotation validation")
+
+    monkeypatch.setattr(pairwise_stats, "run_permutations", unexpected_permutations)
+    atlas = AtlasInfo(labels=["a", "b", "c"], networks=networks)
+    with pytest.raises(ValueError, match="grouping 'network' needs one nonempty string label per ROI"):
+        compute_p_val(
+            _stack(np.random.default_rng(32), 6), test_type="one-sample",
+            method="tstat", n_permutations=2, acceleration=None,
+            use_mp=False, rng=0, atlas=atlas,
+        )
+
+
+@pytest.mark.parametrize("groupings", [
+    {"custom": ["x", "", "z"]}, {"custom": ["x", None, "z"]},
+    {"custom": ["x", 1, "z"]}, {"custom": ["x", "y"]},
+])
+def test_invalid_explicit_groupings_fail_before_glm_permutations(monkeypatch, groupings):
+    import conninfpy.stats.glm as glm_stats
+
+    def unexpected_permutations(*args, **kwargs):
+        raise AssertionError("permutation work started before annotation validation")
+
+    monkeypatch.setattr(glm_stats, "run_permutations", unexpected_permutations)
+    with pytest.raises(ValueError, match="grouping 'custom' needs one nonempty string label per ROI"):
+        compute_p_val_glm(
+            _stack(np.random.default_rng(33)), interest=np.arange(8),
+            method="tstat", n_permutations=2, acceleration=None,
+            use_mp=False, rng=0, groupings=groupings,
+        )
+
+
+def test_network_informed_analyze_rejects_blank_atlas_networks():
+    atlas = AtlasInfo(labels=["a", "b", "c"], networks=["", " ", ""])
+    with pytest.raises(ValueError, match="network-informed methods require nonempty string labels"):
+        analyze(
+            group1=_stack(np.random.default_rng(34), 6), test_type="one-sample",
+            input="z", method="cnbs", n_permutations=2, acceleration=None,
+            use_mp=False, rng=0, atlas=atlas,
+        )
+
+
 def test_original_result_pickle_retains_provenance_for_later_bundle():
     result = analyze(
         group1=_stack(np.random.default_rng(31), 6), test_type="one-sample",

@@ -11,6 +11,7 @@ from conninfpy.app.utils.helpers import (
     active_analysis_atlas,
     atlas_has_coords,
     current_contrast_name,
+    effect_direction_labels,
     render_help,
     result_is_stale,
     safe_filename_part,
@@ -44,21 +45,42 @@ def _reference():
     return BrainnetomeReference.load()
 
 
-def render_bna_annotation_view(base_atlas):
+def _resolve_exact_bna_ids(atlas, ref):
+    """Return exact BNA IDs only for named Brainnetome regions or explicit Brainnetome provenance."""
+    if atlas is None or ref is None:
+        return None
+    exact = bna_region_ids(atlas.labels, reference=ref)
+    if exact is not None:
+        return exact
+    source_low = str(getattr(atlas, "source", "") or "").lower()
+    label_ids = getattr(atlas, "label_ids", None)
+    if ("brainnetome" in source_low or "bn_atlas" in source_low) and label_ids is not None:
+        valid_ids = {int(idx) for idx in ref.regions.index}
+        try:
+            candidate = [int(x) for x in label_ids]
+        except (TypeError, ValueError):
+            return None
+        if len(candidate) == len(atlas) and candidate and all(x in valid_ids for x in candidate):
+            return candidate
+    return None
+
+
+def render_bna_annotation_view(base_atlas, *, embedded: bool = False):
     """Annotate the ROIs and detected connections with the Brainnetome atlas."""
     col_t, col_h = st.columns([0.8, 0.2])
     with col_t:
-        st.markdown("### Brainnetome Annotation")
+        st.markdown("#### Brainnetome Annotation" if embedded else "### Brainnetome Annotation")
     with col_h:
         render_help("bna_annotation")
 
     if result_is_stale():
-        st.error("The dataset configuration has changed. Re-run inference in Tab 2 before annotating.")
+        st.error("The loaded dataset or atlas has changed. Re-run inference in Analysis before annotating.")
         return
     if not require_analysis_step(key="annotation"):
         return
-    from conninfpy.app.utils.workspace import render_restored_workspace_notice
-    render_restored_workspace_notice()
+    if not embedded:
+        from conninfpy.app.utils.workspace import render_restored_workspace_notice
+        render_restored_workspace_notice()
     result = unwrap_result(st.session_state.inference_result)
     if hasattr(result, "keys") and "omnibus" in result and "positive" not in result:
         st.info("Brainnetome directional connection annotation and connectogram require directional t/β contrasts (not yet defined for non-directional omnibus F-tests).")
@@ -66,26 +88,50 @@ def render_bna_annotation_view(base_atlas):
 
     atlas = active_analysis_atlas(base_atlas)
     n_nodes = len(result["positive"])
-    if atlas is None or not atlas_has_coords(atlas) or len(atlas) != n_nodes:
+    ref_for_check = None
+    exact_bna_ids = None
+    if atlas is not None and len(atlas) == n_nodes:
+        try:
+            ref_for_check = _reference()
+        except (FileNotFoundError, OSError, RuntimeError):
+            ref_for_check = None
+        if ref_for_check is not None:
+            exact_bna_ids = _resolve_exact_bna_ids(atlas, ref_for_check)
+
+    has_image = getattr(atlas, "image", None) is not None and getattr(atlas, "label_ids", None) is not None
+    has_coords = atlas is not None and atlas_has_coords(atlas)
+    if atlas is None or len(atlas) != n_nodes or (not has_coords and exact_bna_ids is None and not has_image):
         st.warning(
-            "Annotation needs ROI coordinates (or the parcellation image) in matrix order, "
-            f"for the {n_nodes} ROIs of the result. Load atlas metadata with coordinates."
+            "Annotation needs ROI coordinates, a parcellation image, or exact Brainnetome region identities "
+            f"in matrix order for the {n_nodes} ROIs of the result. Load matching atlas metadata."
         )
         return
 
-    has_image = getattr(atlas, "image", None) is not None and getattr(atlas, "label_ids", None) is not None
-    supports = (["parcel"] if has_image else []) + ["sphere", "point"]
+    supports = (
+        (["bna_region"] if exact_bna_ids is not None and not has_coords and not has_image else [])
+        + (["parcel"] if has_image else [])
+        + (["sphere", "point"] if has_coords else [])
+    )
+    if not supports:
+        supports = ["bna_region"]
     saved = st.session_state.get("annotation") or {}
     saved_support = saved.get("support", supports[0])
     summary_slot = st.container()
     settings_panel = st.expander("Annotation settings", expanded=not bool(st.session_state.get("annotation")))
     with settings_panel, st.form("bna_annotation_form"):
+        if exact_bna_ids is not None and not has_coords and not has_image:
+            st.caption("Exact Brainnetome regions matched from atlas provenance (no coordinates needed).")
         support = st.radio(
             "ROI signal source", supports, horizontal=True,
             index=supports.index(saved_support) if saved_support in supports else 0,
-            format_func={"parcel": "Atlas parcels", "sphere": "Spheres around ROI centres", "point": "ROI centre coordinates"}.get,
-            help="parcel: the label image the signals were extracted with; sphere: a sphere around each "
-                 "coordinate; point: the coordinate alone (flagged as a point estimate).",
+            format_func={
+                "bna_region": "Exact Brainnetome regions",
+                "parcel": "Atlas parcels",
+                "sphere": "Spheres around ROI centres",
+                "point": "ROI centre coordinates",
+            }.get,
+            help="bna_region: exact Brainnetome atlas labels; parcel: the label image the signals were extracted with; "
+                 "sphere: a sphere around each coordinate; point: the coordinate alone (flagged as a point estimate).",
             key=persistent_key('annotation:what_produced_each_roi_s_signal', scope='annotation', options=supports),
         )
         c1, c2, c3 = st.columns(3)
@@ -106,7 +152,7 @@ def render_bna_annotation_view(base_atlas):
             st.session_state[ann_run_alpha_key] = run_alpha
         alpha = c3.number_input("Detection threshold (α)", 0.001, 0.2, float(saved.get("alpha", run_alpha)), 0.005, format="%.3f", help="Select detections using the corrected p-values already computed by inference, at the α of the run by default. This does not change the correction.", key=persistent_key('annotation:alpha', scope='annotation'))
         space = st.selectbox(
-            "Template the signals were extracted in", list(_SPACES), format_func=_SPACES.get,
+            "Template the signals were extracted in", list(_SPACES), format_func=lambda key: _SPACES[key],
             index=list(_SPACES).index(saved.get("space", "MNI152")),
             help=_SPACE_HELP,
             key=persistent_key('annotation:template_the_signals_were_extracted_in', scope='annotation', options=list(_SPACES)),
@@ -121,10 +167,10 @@ def render_bna_annotation_view(base_atlas):
 
     if submitted:
         with st.spinner("Annotating ROIs and connections ..."):
-            ref = _reference()
+            ref = ref_for_check if ref_for_check is not None else _reference()
             # Network labels follow the atlas: Brainnetome regions take the Brainnetome
             # division, other atlases their own labels (Schaefer: Yeo-7) when they have them.
-            bna_ids = bna_region_ids(atlas.labels, reference=ref)
+            bna_ids = exact_bna_ids if exact_bna_ids is not None else _resolve_exact_bna_ids(atlas, ref)
             own = list(getattr(atlas, "networks", None) or [])
             networks = own if own and own != list(atlas.labels) else None   # labels-as-networks = no division
             common = dict(reference=ref, names=list(atlas.labels), purity=purity, networks=networks, space=space)
@@ -253,8 +299,12 @@ def render_bna_annotation_view(base_atlas):
                                 assign=assign, param_idx=conn_param_idx)
     cov = agg.attrs["coverage"]
     fig, ax = plt.subplots(figsize=(9, 9), facecolor="white")
+    # The stored design carries generic "interest=0/1" labels; the run plan knows the real groups.
+    direction = effect_direction_labels(st.session_state.get("run_plan")).get(tail)
+    n_det = int(result.significant_edges(alpha=conn_alpha, tail=tail, param_idx=conn_param_idx).shape[0])
     plot_connectogram(result, rois, tail=tail, level=conn_level, alpha=conn_alpha, assign=assign,
-                      param_idx=conn_param_idx, ax=ax)
+                      param_idx=conn_param_idx, ax=ax,
+                      title=f"{direction}: {n_det} connections" if direction else None)
     st.pyplot(fig, width="stretch")
     st.caption(
         f"{cov['n_placed']} of {cov['n_rois']} ROIs placed ({len(cov['unplaced_no_support'])} outside the "

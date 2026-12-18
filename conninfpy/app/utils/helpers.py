@@ -229,7 +229,7 @@ def clear_downstream_results():
         st.session_state[key] = None
 
     # Task objects retain their result payload after completion. Leaving one in
-    # session state lets Tab 2 republish an old result after a dataset reload.
+    # session state lets Analysis republish an old result after a dataset reload.
     # A still-running thread cannot be safely killed, but removing its task
     # handle prevents its stale payload from being promoted into this session.
     for task_key in ("inference_task",):
@@ -240,7 +240,7 @@ def clear_downstream_results():
 
 
 def active_analysis_atlas(base_atlas=None):
-    """Use the loaded ROI/dataset/reference atlas before draft sidebar metadata."""
+    """Use the loaded ROI/dataset/reference atlas before draft atlas metadata."""
     if st.session_state.get("sub_atlas") is not None:
         return st.session_state.sub_atlas
     if st.session_state.get("dataset_atlas") is not None:
@@ -495,9 +495,9 @@ HELP_TEXT = {
 Generate artificial participants with connectivity matrices and a known pattern of affected connections. Use these data to explore the workflow and compare detected connections with the simulated ground truth.
 
 - **Simulation paradigm** chooses a two-group comparison, a two-group comparison with a confound, or a continuous variable with a confound.
-- For two-group simulations, set group sizes independently. **Group variability** adds independent noise to each subject and edge. Its variance is a percentage of the approximate original Fisher-z sampling variance: 0% adds nothing, 100% adds approximately the original variance again. The reference is `1 / (T − 3)` for Gaussian time series (T = 30), not each edge's observed variance; a confound can add further variability.
+- For two-group simulations, set **Group 0 size** and **Group 1 size** independently. **Group variability** adds independent noise to each subject and edge. Its variance is a percentage of the approximate original Fisher-z sampling variance: 0% adds nothing, 100% adds approximately the original variance again. The reference is `1 / (T − 3)` for Gaussian time series (T = 30), not each edge's observed variance; a confound can add further variability.
 - **Target scenario** controls where the signal is placed in the network. **Signal of interest** controls its strength; `0` means no signal of interest. A confound can still produce an effect when its strength is nonzero.
-- In both two-group paradigms, the signal is introduced in **Group 2** (`group = 1`) relative to **Group 1** (`group = 0`); the observed difference also reflects sampling variation and any confound.
+- In both two-group paradigms, the signal is introduced in **Group 1** (`group = 1`) relative to **Group 0** (`group = 0`); the observed difference also reflects sampling variation and any confound. Group codes 0 and 1 are used throughout the settings, variance controls, effect captions and plots.
 - In confound-enabled paradigms, choose its strength, its target correlation with the variable of interest, and its topology. The observed correlation can differ from the target.
 - The selected atlas determines the number of regions and, when available, network labels. Without an atlas, choose the number of regions and synthetic modules.
 - **Random seed** makes a dataset reproducible. A different seed changes the simulated data and may also change the affected connections in random scenarios.
@@ -506,6 +506,8 @@ Choose Fisher-z output or correlation-scale output (r). Confound effects and var
 """,
     "data_source": """
 **Data Ingestion Methods**
+- The **Explore examples** section offers the synthetic generator, the built-in demo templates, and the repository's example manifests (`datasets/*.yaml`).
+- The **Use my own data** section takes the path to your own `manifest.yaml` (build one with the inspection wizard below the path field) — or file uploads in public deployments.
 - **Generate Synthetic Dataset**: Simulates groups/conditions and connectivity changes for testing and debugging.
 - **Built-in / Standard Dataset Structures**: Pre-configured pipelines for standard cohorts like `ABIDE-mini` and `OpenClose`.
 - **Dataset Manifest (data.yaml)**: Imports custom, full, or private local datasets using portable YAML manifest configurations.
@@ -532,7 +534,7 @@ This is a paired null/control comparison of two Eyes-Closed runs from the same C
     "nbs_schizophrenia": """
 **NBS Schizophrenia Example (reference check)**
 
-The example data of the MATLAB NBS toolbox v1.2 (Zalesky, Fornito & Bullmore, 2010, *NeuroImage* 53:1197-1207): resting-state wavelet correlations for 12 people with schizophrenia (`SZ`) and 15 healthy controls (`HC`) in 74 AAL regions. The dataset brings its own AAL-74 atlas (MNI coordinates, no networks), so the sidebar atlas is not used; network-aware methods are unavailable.
+The example data of the MATLAB NBS toolbox v1.2 (Zalesky, Fornito & Bullmore, 2010, *NeuroImage* 53:1197-1207): resting-state wavelet correlations for 12 people with schizophrenia (`SZ`) and 15 healthy controls (`HC`) in 74 AAL regions. The dataset brings its own AAL-74 atlas (MNI coordinates, no networks), so the Data atlas selection is not used; network-aware methods are unavailable.
 
 **Published result.** NBS tests one direction, controls > patients (contrast `[-1,1]`), with a pooled-variance t on the raw correlations, tau = 3.1: one component of 40 edges with weaker connectivity in schizophrenia, p ≈ 0.04 (NBS v1.2: extent 0.0398, intensity 0.0462). ConnInfPy gives the same edge t-statistics (to 1e-14), the same 40 edges and p within Monte-Carlo error for both component statistics (`tests/test_nbs_schizophrenia_reference.py`).
 
@@ -557,11 +559,12 @@ Data: NBS v1.2 example, GNU GPL v3 or later; see `datasets/demo/NBS_schizophreni
     "manifest_import": """
 **Manifest Ingestion**
 - A `data.yaml` file declares `schema_version`, `name`, a supported `loader`, and its file `paths`. Add `params` for loader options, `preprocessing` for requested connectivity construction, and `checks` for expected dimensions.
+- An external phenotype table (participants.tsv / pheno.csv) joins by a subject ID column named `subject_id`, `participant_id`, `subject`, `sub_id`, or `id` (case-insensitive). Any other ID column name leaves the table unused — the load then warns with the accepted names.
 - Known preprocessing facts (GSR yes/no, estimator, standardize, shrinkage, TR) are carried from loaders and manifests into the analysis record; `preprocessing.applied` in the manifest declares what was done upstream (a declaration — the record keeps it separate from what this pipeline computed), while anything undeclared stays **unknown** and is never inferred from the connectivity values.
 - Relative paths are resolved from the manifest's own folder. Use `BUILTIN:<file>` for packaged atlas assets, for example `BUILTIN:bna246.csv`.
 - For ready connectivity matrices, choose the matching loader and include atlas metadata whenever ROI labels, networks, coordinates, or brain plots are needed.
 - **Prepared Zerssen example:** use `loader: CustomPreparedZerssenLoader`; under `paths`, provide `prepared_npz`, `set84_bnt_ids`, and `atlas_metadata: BUILTIN:bna246.csv`. Set `params.matrix_key` to select the analysis array. `connectivity_pearson_z`, `connectivity_tangent`, and `connectivity_tangent_hc_ref` use the full 246-ROI BNA atlas; `set84m_pearson_z` and `set84w_pearson_z` use the ordered 84-ROI BNA subset defined by BNT IDs. Set `data_kind: fisher_z` for the Pearson-z arrays and `data_kind: correlation` for tangent arrays. Update `checks.expected_rois` to match the selected 84- or 246-ROI matrix.
-- The dataset-provided atlas takes precedence after loading. The sidebar atlas is then only a reference for datasets without their own metadata.
+- The Data step selects the atlas for the next load. Dataset-provided metadata takes precedence; bundled or custom metadata is an explicit alternative, and **No atlas metadata** prevents an unrelated default or earlier atlas from being inherited.
 - See `examples/fmriprep_nilearn/manifest_template.yaml` (or `datasets/abide_mini.yaml`) for a working template; replace its paths with your own.
 """,
     "source_type": """
@@ -622,6 +625,13 @@ Describes the ROIs and the detected connections with the Brainnetome atlas (BNA-
 - **BrainMap domains**: published forward-inference associations (which tasks activate a region in the literature). They are not the function of a region or of a connection; a region without terms has too few BrainMap studies.
 - **Summaries** put the detections next to the tested opportunities; nothing is tested and the correction is unchanged.
 - **Distance QC**: a contrast that covaries with head motion often shows short-range increases and long-range decreases.
+""",
+    "atlas_preparation": """
+**Preparing the BNA-246 Atlas**
+- The Schaefer atlases are bundled; the Brainnetome BNA-246 and SUIT atlases are third-party and prepared on demand into the local cache (`CONNINFPY_ATLAS_DIR`, default `~/.cache/conninfpy/atlases`).
+- The BrainMap profiles download directly. The `BN_Atlas_246_1mm/2mm.nii.gz` images and the `sources/` tables come from CAS Cloud Box share pages (https://atlas.brainnetome.org/download.html) — download them in a browser, then point Data → Atlas metadata → Prepare BNA-246 atlas at the folder or upload the files; `bna246.csv` / `bna246_hierarchy.csv` are derived and SHA-256-verified automatically (`openpyxl` required).
+- The Data reference parcellation needs the two derived CSVs; the Brainnetome Annotation step additionally needs the 1 mm label image.
+- The CLI equivalent is `conninfpy download-atlases --accept-licenses [--from-dir <folder>]`; see the Workspace Documentation tab for the full manual.
 """,
     "workspace_documentation": """
 **Workspace Documentation**

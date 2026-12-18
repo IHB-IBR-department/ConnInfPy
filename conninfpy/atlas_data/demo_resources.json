@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "cc200_roi_atlas.nii.gz": {
+    "sha256": "9467afce23ad7197fbbc8c96aadc8c0c2e36d4938445e3c1570a5deac489c650",
+    "checksum_origin": "Local reference file; not a provider-published checksum. Verify file provenance independently.",
+    "kind": "external label image",
+    "version": "Local reference snapshot SHA-256 9467afce23ad7197fbbc8c96aadc8c0c2e36d4938445e3c1570a5deac489c650; upstream release unknown",
+    "source_url": "https://fcon_1000.projects.nitrc.org/indi/abide/abide_I.html",
+    "preprocessed_source_url": "https://preprocessed-connectomes-project.org/abide/",
+    "terms": "CC BY-NC-SA, version unspecified, per project owner confirmation. ABIDE data are also CC BY-NC-SA, version unspecified; data and atlas remain distinct resources.",
+    "terms_url": "https://preprocessed-connectomes-project.org/abide/",
+    "parcellation_source_code_terms": "GNU GPL v3, per project owner confirmation; https://www.gnu.org/licenses/gpl-3.0.html. The parcellation source code is not distributed here; ConnInfPy has its own licence.",
+    "citation": "Craddock et al. (2012), doi:10.1002/hbm.21333; Di Martino et al. (2014), doi:10.1038/mp.2013.78"
+  },
+  "schaefer200_yeo7.csv": {
+    "sha256": "2eb351e83ba0bc34e6c2ce12241308ef9bdf320c658aad432d86298ce5505fbf",
+    "checksum_origin": "SHA-256 of table with CRLF normalized to LF; stable across checkout line endings.",
+    "kind": "bundled derived table; not a spatial atlas image",
+    "version": "Schaefer 2018 200-region Yeo-7 packaged table",
+    "source_url": "https://github.com/ThomasYeoLab/CBIG",
+    "terms": "MIT; see the ConnInfPy NOTICE for attribution and full terms.",
+    "terms_url": "https://github.com/ThomasYeoLab/CBIG",
+    "citation": "Schaefer et al. (2018), doi:10.1093/cercor/bhx179"
+  }
+}

@@ -18,7 +18,7 @@ APP = Path(__file__).resolve().parents[1] / "conninfpy" / "app" / "streamlit_app
 
 def app_with_demo():
     app = AppTest.from_file(str(APP), default_timeout=120).run()
-    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Built-in demos").run()
     next(b for b in app.button if b.label == "Load, Preprocess & Validate Data").click().run()
     assert not app.exception
     return app
@@ -42,20 +42,20 @@ def test_round_trip_keeps_source_data_and_finished_analysis():
     app.button(key="nav_docs_btn").click().run()
     app.button(key="nav_step_1").click().run()
     assert not app.exception
-    assert next(r for r in app.radio if r.label == "Select Ingestion Method").value == "Built-in data"
+    assert next(r for r in app.radio if r.label == "Data source").value == "Built-in demos"
     assert app.session_state.connectivity_data is data
     assert app.session_state.loaded_settings_hash == signature
     assert app.session_state.current_settings_hash == signature
     assert app.session_state.inference_result == "saved result"
     assert app.session_state.dataset_info["name"] == "ABIDE-mini"
-    assert app.button(key="nav_step_3").proto.help == "No detections"
+    assert app.button(key="nav_step_4").proto.help == "No detections"
 
 
 def test_draft_source_change_keeps_loaded_provenance_and_results():
     app = app_with_demo()
     data = app.session_state.connectivity_data
     saved_analysis(app)
-    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Generate Synthetic Dataset").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Synthetic").run()
     assert not app.exception
     assert app.session_state.connectivity_data is data
     assert app.session_state.inference_result == "saved result"
@@ -81,20 +81,22 @@ def test_design_inputs_survive_visiting_another_step():
     app = app_with_demo()
     app.button(key="nav_step_2").click().run()
     assert not app.exception
-    assert app.button(key="run_inference_btn").label == "🚀 Run Connectivity Inference"
+    assert app.button(key="design_continue_analysis").label == "Continue to Analysis →"
+    app.button(key="design_continue_analysis").click().run()
+    assert app.button(key="run_inference_btn").label == "Run analysis"
     integration = next(s for s in app.selectbox if s.label == "Integration")
     assert integration.value == "exact"
     integration.set_value("right-grid").run()
     steps = next(n for n in app.number_input if n.label == "Integration steps (n)")
     assert steps.value == 50
     steps.set_value(25).run()
-    budget = next(r for r in app.radio if r.label == "Permutation Budget Preset:")
+    budget = next(r for r in app.radio if r.label == "Permutation budget")
     budget.set_value("Custom").run()
     next(n for n in app.number_input if n.label == "Number of Permutations (B)").set_value(300).run()
     app.button(key="nav_docs_btn").click().run()
-    app.button(key="nav_step_2").click().run()
+    app.button(key="nav_step_3").click().run()
     assert not app.exception
-    assert next(r for r in app.radio if r.label == "Permutation Budget Preset:").value == "Custom"
+    assert next(r for r in app.radio if r.label == "Permutation budget").value == "Custom"
     assert next(n for n in app.number_input if n.label == "Number of Permutations (B)").value == 300
     assert next(s for s in app.selectbox if s.label == "Integration").value == "right-grid"
     assert next(n for n in app.number_input if n.label == "Integration steps (n)").value == 25
@@ -102,7 +104,7 @@ def test_design_inputs_survive_visiting_another_step():
 
 def test_design_top_actions_show_running_and_completed_states():
     app = app_with_demo()
-    app.button(key="nav_step_2").click().run()
+    app.button(key="nav_step_3").click().run()
     app.session_state.inference_task = SimpleNamespace(status="running", progress_message="Test progress")
     app.run()
     assert not app.exception
@@ -112,7 +114,7 @@ def test_design_top_actions_show_running_and_completed_states():
     app.session_state.inference_task.status = "success"
     app.run()
     assert not app.exception
-    assert app.button(key="run_inf_new_button").label == "🚀 Configure & Run New Inference"
+    assert app.button(key="run_inf_new_button").label == "Configure new run"
     assert app.button(key="design_continue_results").label == "Continue to Results →"
 
 
@@ -146,10 +148,10 @@ def test_changing_sidebar_atlas_keeps_the_loaded_atlas():
 def test_preprocessing_choices_are_kept_per_source():
     app = app_with_demo()
     next(c for c in app.checkbox if c.label == "Fisher r-to-z transform").set_value(False).run()
-    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Dataset Manifest (data.yaml)").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Conninfpy Zenodo example").run()
     assert not app.exception
     assert next(c for c in app.checkbox if c.label == "Fisher r-to-z transform").value is True
-    next(r for r in app.radio if r.label == "Select Ingestion Method").set_value("Built-in data").run()
+    next(r for r in app.radio if r.label == "Data source").set_value("Built-in demos").run()
     assert next(c for c in app.checkbox if c.label == "Fisher r-to-z transform").value is False
     assert app.session_state.connectivity_data_kind == "fisher_z"
 
@@ -160,16 +162,16 @@ def test_synthetic_group_sizes_variability_and_output_scale(paradigm):
     app.radio(key="atlas_mode").set_value("No atlas metadata").run()
     next(n for n in app.number_input if n.label == "Number of ROIs / Nodes").set_value(10).run()
     next(r for r in app.radio if r.label == "Simulation Paradigm").set_value(paradigm).run()
-    next(n for n in app.number_input if n.label == "Subjects in group 1").set_value(10).run()
-    next(n for n in app.number_input if n.label == "Subjects in group 2").set_value(15).run()
-    assert any("Group 2 (group = 1)" in caption.value and "Group 1 (group = 0)" in caption.value for caption in app.caption)
+    next(n for n in app.number_input if n.label == "Group 0 size").set_value(10).run()
+    next(n for n in app.number_input if n.label == "Group 1 size").set_value(15).run()
+    assert any("Signal is introduced in Group 1 relative to Group 0" in caption.value for caption in app.caption)
     if paradigm.endswith("with Confound"):
         next(s for s in app.slider if s.label == "Confound Effect Size").set_value(0.0).run()
     assert not any(b.key == "btn_continue_to_design" for b in app.button)
     assert app.button(key="generate_dataset_btn").label == "Generate Synthetic Dataset"
     app.button(key="generate_dataset_btn").click().run()
     assert not app.exception
-    assert app.button(key="btn_continue_to_design").label == "Continue to Design & Inference →"
+    assert app.button(key="btn_continue_to_design").label == "Continue to Design →"
     assert app.button(key="generate_dataset_btn").label == "↻ Generate again"
     original = app.session_state.connectivity_data.copy()
     assert original.shape == (25, 10, 10)
@@ -177,7 +179,7 @@ def test_synthetic_group_sizes_variability_and_output_scale(paradigm):
     assert (app.session_state.pheno_df.group.to_numpy() == np.repeat([0, 1], [10, 15])).all()
     assert app.session_state.connectivity_data_kind == "fisher_z"
 
-    next(n for n in app.number_input if n.label == "Group 2 added variance (%)").set_value(100).run()
+    next(n for n in app.number_input if n.label == "Group 1 added variance (%)").set_value(100).run()
     next(c for c in app.checkbox if c.label == "Apply Fisher r-to-z transform").set_value(False).run()
     assert app.session_state.current_settings_hash != app.session_state.loaded_settings_hash
     assert app.button(key="generate_dataset_btn").label == "↻ Generate with new settings"
@@ -193,16 +195,16 @@ def test_synthetic_group_sizes_variability_and_output_scale(paradigm):
     assert app.session_state.current_settings_hash == app.session_state.loaded_settings_hash
     app.button(key="btn_continue_to_design").click().run()
     assert not app.exception
-    assert app.session_state.active_tab == "2. Design & Inference"
-    assert any("generator Group 1 = 0" in caption.value and "generator Group 2 = 1" in caption.value for caption in app.caption)
+    assert app.session_state.active_tab == "2. Design"
+    assert any("generator groups are coded 0 and 1" in caption.value and "Group 1 relative to Group 0" in caption.value for caption in app.caption)
 
 
 def test_synthetic_seed_reproduces_and_replaces_data_only_on_success():
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     app.radio(key="atlas_mode").set_value("No atlas metadata").run()
     next(n for n in app.number_input if n.label == "Number of ROIs / Nodes").set_value(10).run()
-    next(n for n in app.number_input if n.label == "Subjects in group 1").set_value(10).run()
-    next(n for n in app.number_input if n.label == "Subjects in group 2").set_value(10).run()
+    next(n for n in app.number_input if n.label == "Group 0 size").set_value(10).run()
+    next(n for n in app.number_input if n.label == "Group 1 size").set_value(10).run()
     app.button(key="generate_dataset_btn").click().run()
     first = app.session_state.connectivity_data.copy()
     assert app.session_state.dataset_info["seed"] == 42
@@ -262,16 +264,25 @@ def test_navigation_reaches_annotation_and_docs_without_narrative_controls():
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not app.exception
     keys = {button.key for button in app.button}
+    assert {"nav_entry_visualize", "nav_entry_analyze"} <= keys
     assert {f"nav_step_{step}" for step in (1, 2, 3, 4)} <= keys
+    assert "nav_step_5" not in keys
     assert "nav_docs_btn" in keys
     assert not any("narrative" in (button.key or "").lower() or "llm" in button.label.lower()
                    for button in app.button)
     app.button(key="nav_step_4").click().run()
     assert not app.exception
-    assert app.session_state.active_tab == "4. Brainnetome Annotation"
+    assert app.session_state.active_tab == "4. Results"
+    app.session_state.active_tab = "4. Brainnetome Annotation"
+    app.run()
+    assert not app.exception
+    assert app.session_state.active_tab == "4. Results"
     app.button(key="nav_docs_btn").click().run()
     assert not app.exception
     assert app.session_state.active_tab == "6. Workspace Documentation"
+    app.button(key="docs_back_to_analyze_btn").click().run()
+    assert not app.exception
+    assert app.session_state.active_tab == "4. Results"
 
 
 def test_editing_a_draft_does_not_make_the_loaded_result_stale():
@@ -306,7 +317,7 @@ def test_result_graph_direction_selection_and_one_sided_policy(tested_tail):
     app.session_state.inference_result = result
     app.session_state.edges_df = result.significant_edges(atlas=atlas)
     app.session_state.run_plan = {"method": "tstat", "loaded_settings_hash": "fixture data", "active_atlas_signature": "fixture atlas", "question_type": "Group Difference", "ref_group": 0, "target_group": 1}
-    app.session_state.active_tab = "3. Inference Results"
+    app.session_state.active_tab = "4. Results"
     with patch("conninfpy.app.components.inference_results.plot_connectome_graph", side_effect=lambda **kwargs: plt.figure()):
         app.run()
         assert not app.exception
@@ -403,7 +414,9 @@ def test_completed_annotation_renders_and_survives_navigation(tmp_path, has_dete
         assert not any("No detected connections" in i.value for i in app.info)
     else:
         assert any("analysis is complete" in i.value for i in app.info)
+    assert app.session_state.active_tab == "4. Results"
     app.button(key="nav_docs_btn").click().run()
     app.button(key="nav_step_4").click().run()
     assert not app.exception
+    assert app.session_state.active_tab == "4. Results"
     assert app.session_state.annotation is annotation

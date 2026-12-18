@@ -86,7 +86,7 @@ def test_alpha_is_in_the_launch_signature_and_invalidates_the_job():
     assert "alpha" in task.launch_signature
     assert not task.cancel_event.is_set()
 
-    control = next(w for w in app.selectbox if w.label == "Significance level (α)")
+    control = next(w for w in app.selectbox if w.label == "Significance level")
     control.set_value(0.1)
     app.run()
     assert not app.exception
@@ -301,7 +301,7 @@ def test_real_sc_prior_labels_case():
     app.session_state.loaded_reference_atlas = atlas
     app.run()
     assert not app.exception
-    profile = next(w for w in app.selectbox if "Select method profile" in w.label)
+    profile = next(w for w in app.selectbox if w.key == "design:select_method_profile")
     network_profile = next(
         (o for o in profile.options if "NI-TFNBS" in o or "NETWORK-AWARE" in o.upper()),
         None,
