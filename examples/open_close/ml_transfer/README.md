@@ -1,4 +1,4 @@
-# Existing significant-edge transfer experiment
+# Significant-edge transfer experiment
 
 This independent workflow asks whether training-cohort statistical edge masks support transfer of EO/EC classification to the other cohort. It is separate from atlas contrast stability and from post-fit model importance stability.
 
@@ -9,4 +9,4 @@ python -m examples.open_close.ml_transfer.run_ml_feature_selection --help
 python -m examples.open_close.ml_transfer.openclose_ml_transfer_from_pvals --help
 ```
 
-This folder preserves the existing analysis design. Grouped tuning does not make cohort-wide statistical selection nested inside every validation fold; within-cohort CV metrics must be interpreted with that distinction. Independent target-cohort evaluation, method agreement and feature reproducibility are different endpoints. Runtime includes permutation maps and many classifier fits.
+Grouped tuning does not make cohort-wide statistical selection nested inside every validation fold; within-cohort CV metrics must be interpreted with that distinction. Independent target-cohort evaluation, method agreement and feature reproducibility are different endpoints. Runtime includes permutation maps and many classifier fits.

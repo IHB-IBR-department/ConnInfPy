@@ -29,7 +29,7 @@ def run_variants():
     atlas = AtlasInfo(labels=[str(x) for x in data["roi_names"]], 
                       networks=[network_order[i] for i in net_labels.astype(int)])
 
-    # ConnInfPy 2.0.0 contract: exact integration (n=None), one two-sided family,
+    # Default settings: exact integration (n=None), one two-sided family,
     # missing connectivity per available case (never zero-imputed).
     common = dict(Y=Y, interest=group, confounds=confounds, sites=sites, 
                   harmonize="combat_site_dummies_glm", fisher_z=False, n_permutations=500, rng=42,

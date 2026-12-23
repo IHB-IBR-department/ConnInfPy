@@ -7,11 +7,11 @@ The IHB and Beijing cohorts contain paired eyes-open (EO) and eyes-closed (EC) s
 | [paper_validation/](paper_validation/) | Paired state contrasts, EC repeat-run comparison, method and parameter agreement, publication plots | `run_paired_tfnbs.py`, `run_state_methods.py`, `run_retest_methods.py`, `plot*.py` |
 | [atlas_stability/](atlas_stability/) | Contrast stability across Schaefer, native BNA and a coarser BNA resolution control | `run_atlas_stability.py` |
 | [structural_prior/](structural_prior/) | SC-restricted edge families versus SC-defined NI-TFNBS blocks | `run_sc_inference.py`, `run_sc_blocks.py` |
-| [ml_transfer/](ml_transfer/) | Existing significant-edge cross-cohort transfer experiment | `run_ml_feature_selection.py` |
-| [feature_stability/](feature_stability/) | Existing edge-model importance and overlap across bootstrap fits, summarized after fitting | `run_feature_stability.py`, `feature_stability.py` |
+| [ml_transfer/](ml_transfer/) | Significant-edge cross-cohort transfer experiment | `run_ml_feature_selection.py` |
+| [feature_stability/](feature_stability/) | Edge-model importance and overlap across bootstrap fits, summarized after fitting | `run_feature_stability.py`, `feature_stability.py` |
 | `brainnetome_interpretation.py` | Anatomical attribution of the paired maps; native BNA comparison | this script |
 
-The atlas-stability workflow contains no classifiers. Feature stability and ML transfer are independent existing studies with different questions; running the atlas study does not invoke them.
+The atlas-stability workflow contains no classifiers. Feature stability and ML transfer are independent studies with different questions; running the atlas study does not invoke them.
 
 `_shared/` holds the common study adapter (`data.py`), selector inference, agreement metrics and `paths.py`, which defines the results layout below. Defaults read `datasets/demo/open_close/`: Schaefer-200 `strategy-4_GSR` arrays, ROI labels and subject order; native Brainnetome workflows additionally need the corresponding BNA arrays and atlas resources. The retained Schaefer set has 182 ROIs; native BNA uses 242 after the documented provisional dropout exclusions. China has 48 participants; workflows requiring both EC runs use 47 complete participants. Each workflow states its run choice.
 

@@ -1,4 +1,4 @@
-"""Build Main Figure 1: ConnInfPy 2.0 end-to-end workflow diagram (600 DPI).
+"""Build Main Figure 1: ConnInfPy end-to-end workflow diagram (600 DPI).
 
 Outputs:
     - paper/figures/figures/fig1_pipeline.png
@@ -676,7 +676,7 @@ def build_detailed_figure():
     fig.text(0.03, ax_E.get_position().y1 + 0.014, "E.  Neuroanatomical Interpretation Layer (Tissue-First BNA-246 + Opt-in SUIT Cerebellum)", fontsize=9.5, fontweight="bold", color="#16293d")
 
     fig.suptitle(
-        "ConnInfPy 2.0 End-to-End Connectome Inference & Neuroanatomical Interpretation Workflow",
+        "ConnInfPy End-to-End Connectome Inference & Neuroanatomical Interpretation Workflow",
         fontsize=11.5,
         fontweight="bold",
         y=0.975,

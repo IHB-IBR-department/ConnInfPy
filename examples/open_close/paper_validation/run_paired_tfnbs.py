@@ -27,13 +27,13 @@ Usage:
     python examples/open_close/paper_validation/run_paired_tfnbs.py --quick
     python examples/open_close/paper_validation/run_paired_tfnbs.py --analyses ihb
     python examples/open_close/paper_validation/run_paired_tfnbs.py --analyses ihb --n-perm 20
-    # 2x2 control, legacy cell: 10-point grid x per-tail families
+    # legacy settings: 10-point grid, per-tail families
     python examples/open_close/paper_validation/run_paired_tfnbs.py --analyses ihb \
         --tfnbs-n 10 --one-tailed --output results/paper_validation/legacy_n10_onetail
 
-ConnInfPy 2.0.0 defaults: exact TFNBS integration (``--tfnbs-n none``) and one
+Defaults: exact TFNBS integration (``--tfnbs-n none``) and one
 two-sided family (``--two-tailed``); ``--tfnbs-n 10 --one-tailed`` reproduces the
-legacy settings for the 2x2 control.
+legacy settings.
 """
 from __future__ import annotations
 
@@ -159,8 +159,8 @@ def _run_paired(
         test_type="paired",
         fisher_z=False,                              # caller already Fisher-z'd
         method="tfnbs",
-        e=0.4, h=3.0, n=tfnbs_n, start_thres=1.65,  # 2.0.0: n=None = exact integration
-        two_tailed=two_tailed,                       # 2.0.0: one two-sided family
+        e=0.4, h=3.0, n=tfnbs_n, start_thres=1.65,  # n=None = exact integration
+        two_tailed=two_tailed,                       # one two-sided family
         n_permutations=n_perm,
         acceleration=None,
         rng=seed,
@@ -252,41 +252,41 @@ def main() -> None:
     print("Sign convention (per analysis): positive = cond2 > cond1, negative = cond1 > cond2 "
           "(paired difference = cond2 - cond1)")
 
-    # ---- §3.5 IHB paired open vs close --------------------------------
+    # ---- IHB paired open vs close -------------------------------------
     if "ihb" in targets:
         ds = OpenCloseDataset.load("ihb", data_dir=args.data_dir)
         atlas = _build_atlas(ds.net_labels, ds.get_label_names())
         o_z, c_z = ds.connectivity_z(run=0)
         _run_paired(
             o_z, c_z, atlas,
-            label="§3.5 IHB paired open vs close",
+            label="IHB paired open vs close",
             out_stem="ihb_paired_tfnbs",
             n_perm=n_perm, seed=args.seed,
             tfnbs_n=args.tfnbs_n, two_tailed=args.two_tailed,
             subject_ids=list(ds.subject_ids),
         )
 
-    # ---- §3.6 China paired (run 0) -----------------------------------
+    # ---- China paired (run 0) ----------------------------------------
     if "china" in targets:
         ds = OpenCloseDataset.load("china", data_dir=args.data_dir)
         atlas = _build_atlas(ds.net_labels, ds.get_label_names())
         o_z, c_z = ds.connectivity_z(run=0)
         _run_paired(
             o_z, c_z, atlas,
-            label="§3.6 China paired (close run 0)",
+            label="China paired (close run 0)",
             out_stem="china_paired_tfnbs_run0",
             n_perm=n_perm, seed=args.seed,
             tfnbs_n=args.tfnbs_n, two_tailed=args.two_tailed,
             subject_ids=list(ds.subject_ids),
         )
 
-    # ---- §3.6 China test-retest: close run 0 vs run 1 ----------------
+    # ---- China test-retest: close run 0 vs run 1 ---------------------
     if "china_retest" in targets:
         ds = OpenCloseDataset.load("china", data_dir=args.data_dir)
         atlas = _build_atlas(ds.net_labels, ds.get_label_names())
         mask = ds.retest_subject_mask()
         excluded = [s for s, m in zip(ds.subject_ids, mask) if not m]
-        print(f"\n§3.6 China test-retest — excluding "
+        print(f"\nChina test-retest — excluding "
               f"{(~mask).sum()} subject(s): {excluded}")
         _, c0 = ds.connectivity_z(run=0)
         _, c1 = ds.connectivity_z(run=1)
@@ -294,7 +294,7 @@ def main() -> None:
         c1 = c1[mask]
         _run_paired(
             c0, c1, atlas,
-            label="§3.6 China test-retest (close run 0 vs run 1)",
+            label="China test-retest (close run 0 vs run 1)",
             out_stem="china_retest_tfnbs",
             n_perm=n_perm, seed=args.seed,
             tfnbs_n=args.tfnbs_n, two_tailed=args.two_tailed,

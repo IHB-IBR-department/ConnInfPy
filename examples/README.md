@@ -8,7 +8,7 @@ Start here when learning `conninfpy` for your own fMRI connectome data:
 
 | Location | Purpose | Start here |
 |---|---|---|
-| [notebooks/](notebooks/) | Interactive tutorials (01–12) | `01_quickstart_ttest.ipynb` through `12_v2_new_features.ipynb` |
+| [notebooks/](notebooks/) | Interactive tutorials (01–07, 09–12) | `01_quickstart_ttest.ipynb` through `12_v2_new_features.ipynb` |
 | [plot_coupling_classes.py](plot_coupling_classes.py) | Standalone coupling-change matrix & homotopy recipe | `python examples/plot_coupling_classes.py` |
 | [post_analysis_bundle.py](post_analysis_bundle.py) | Save, reload, and summarize a `ResultBundle` | `python examples/post_analysis_bundle.py` |
 
@@ -18,7 +18,7 @@ Research scripts used to reproduce calibration, power, empirical case studies, a
 
 | Folder | Purpose | Start here |
 |---|---|---|
-| [open_close/](open_close/) | Paired state contrasts, atlas stability and interpretation; separate existing ML studies | Its workflow table |
+| [open_close/](open_close/) | Paired state contrasts, atlas stability and interpretation; separate ML studies | Its workflow table |
 | [abide/](abide/) | Observational multi-site age and diagnosis contrasts | Data preparation, then `age/` or `diagnosis/` |
 | [simulations/](simulations/) | Calibration, power and sensitivity under specified generative models | Explicit YAML configurations |
 | [benchmarks/performance/](benchmarks/performance/) | Timing and scaling | Benchmark CLI help |

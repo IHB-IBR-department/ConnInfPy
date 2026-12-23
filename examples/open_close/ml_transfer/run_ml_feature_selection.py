@@ -1,5 +1,5 @@
 """
-§3.8 — ML feature-selection validation: do significant edges from ConnInfPy's
+ML feature-selection validation: do significant edges from ConnInfPy's
 stats pipeline improve out-of-sample classification?
 
 Bidirectional (IHB → China AND China → IHB), three baselines per cell:

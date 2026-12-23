@@ -57,7 +57,7 @@ def run_method(data, atlas, method_key: str, n_perm: int, seed: int,
         Y=Y, interest=interest, confounds=confounds, sites=sites,
         harmonize="combat_site_dummies_glm",  # Strategy D
         fisher_z=False, n_permutations=n_perm, rng=seed, use_mp=True,
-        two_tailed=two_tailed,   # 2.0.0: one two-sided family (per-tail nulls with --one-tailed)
+        two_tailed=two_tailed,   # one two-sided family (per-tail nulls with --one-tailed)
         missing="available_case",  # NaN edges fitted per available case; never zero-imputed
     )
 

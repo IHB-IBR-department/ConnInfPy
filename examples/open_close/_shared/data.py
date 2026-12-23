@@ -101,7 +101,7 @@ def _keep_col_mask(n_total: int = 200) -> np.ndarray:
 
 
 def bad_retest_subjects() -> Tuple[str, ...]:
-    """China subjects whose second close run is incomplete. Exclude from §3.6 test-retest."""
+    """China subjects whose second close run is incomplete. Exclude from test-retest."""
     return ("sub-3258811",)
 
 
@@ -321,7 +321,7 @@ class OpenCloseDataset:
         return list(uniq)
 
     def retest_subject_mask(self) -> np.ndarray:
-        """Boolean (n_subjects,) mask for subjects valid for §3.6 test-retest.
+        """Boolean (n_subjects,) mask for subjects valid for test-retest.
 
         False for subjects in :func:`bad_retest_subjects`; True otherwise.
         """

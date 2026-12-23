@@ -18,10 +18,10 @@ whose run-3 is incomplete; see openclose_loader docstring).
 Runtime: ~1–2 min per perm-based method × 6 methods ≈ 10 min total on
 M5 with use_mp=True at n_permutations=1000.
 
-ConnInfPy 2.0.0 contract: TFNBS-family selectors use exact integration
+Defaults: TFNBS-family selectors use exact integration
 (``--tfnbs-n none``) and every selector runs as one two-sided family
-(``--two-tailed``); ``--tfnbs-n 10 --one-tailed`` reproduces the legacy cell
-for the 2x2 control. The resolved parameters are written to
+(``--two-tailed``); ``--tfnbs-n 10 --one-tailed`` reproduces the legacy settings
+. The resolved parameters are written to
 ``pmap_china_retest_<method>_meta.json`` next to every p-map.
 """
 from __future__ import annotations
@@ -50,7 +50,7 @@ from examples.open_close._shared.inference import (
 MAPS_DIR = METHOD_MAPS
 
 # Matches examples/open_close/ml_transfer/run_ml_feature_selection.py.
-# TFNBS entries carry the 2.0.0 cell; ``n`` and ``two_tailed`` are resolved from the CLI.
+# TFNBS entries carry the default settings; ``n`` and ``two_tailed`` are resolved from the CLI.
 SELECTORS = {
     "tstat":    dict(method="tstat"),
     "tfnbs":    dict(method="tfnbs", **TFNBS_200),

@@ -1,4 +1,4 @@
-"""End-to-end smoke tests for the v2.1 ``analyze()`` recipe.
+"""End-to-end smoke tests for the ``analyze()`` recipe.
 
 Four tests using ``generate_multisite_glm_dataset(N=100, ...)`` to
 mimic Schaefer-100 scale:
@@ -8,7 +8,7 @@ mimic Schaefer-100 scale:
    wiring fires and the result is structurally valid.
 2. **Vanilla-GLM FWER calibration** (50 reps, ~15 s) — H₀ run
    *without* sites/ComBat; checks the bare GLM + Freedman-Lane +
-   TFNBS + GPD path is calibrated at α=0.05. Isolates PRs 2-3 from
+   TFNBS + GPD path is calibrated at α=0.05. Isolates these from the
    ComBat interaction.
 3. **Strata-with-sites does not crash** (1 rep, ~1 s) — recipe wiring
    when ``sites=`` is passed. We deliberately do **not** assert
@@ -88,7 +88,7 @@ def _analyze_min_pos_p(data, **kwargs) -> float:
 
 
 class TestRecipeSmoke(unittest.TestCase):
-    """One end-to-end call. Confirms the v2.1 hygiene path is wired
+    """One end-to-end call. Confirms the hygiene path is wired
     correctly (PRs 1-4 jointly) without depending on MC statistics."""
 
     def test_h0_recipe_runs_clean(self):
@@ -191,7 +191,7 @@ class TestStrataRelativeProtection(unittest.TestCase):
     permutation should produce *no more* false-alarms than the
     unrestricted path. We assert ``fwer_strata <= fwer_no_strata +
     margin`` rather than tight calibration: the ComBat-then-
-    permutation interaction (a known v2.1 limitation, scoped to
+    permutation interaction (a known limitation, scoped to
     pseudo-real phase 1) inflates both paths beyond α=0.05, but the
     strata path should at minimum not be *worse*.
 

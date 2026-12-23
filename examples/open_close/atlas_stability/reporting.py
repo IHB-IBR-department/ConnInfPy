@@ -57,7 +57,7 @@ def write_report(args, n_perm, n_boot, support_rec, support, prov, branches, res
                  xa, stab, dprof, units_df, common, diag, report_path: Path):
     L = ["# Open-Close EC−EO contrast stability: Schaefer-200 vs native BNA-246 vs BNA-gyrus\n",
          f"{n_perm} permutations, "
-         f"{n_boot} bootstrap draws, seed {SEED}; per-tail TFNBS (E = 0.4, H = 3, n = 10). Descriptive comparisons.\n"]
+         f"{n_boot} bootstrap draws, seed {SEED}; two-sided TFNBS (E = 0.4, H = 3, n = 10). Descriptive comparisons.\n"]
 
     excl = support_rec[support_rec.excluded != ""].groupby(["atlas", "excluded"]).size().reset_index(name="n")
     L.append(f"\n## 1. Common cortical support and provenance\n\nKept: {len(support['schaefer'])} Schaefer parcels, "
@@ -73,8 +73,8 @@ def write_report(args, n_perm, n_boot, support_rec, support, prov, branches, res
         rows.append({"cohort": cohort, "branch": name, "parcels": br.eo.shape[2], "subjects": br.eo.shape[0],
                      "edges": br.eo.shape[2] * (br.eo.shape[2] - 1) // 2,
                      "EC>EO": int((r.positive < ALPHA).sum() // 2), "EO>EC": int((r.negative < ALPHA).sum() // 2)})
-    L.append("\n## 2. Paired TFNBS per branch (α = 0.05 per tail)\n\nDetection counts are not comparable across "
-             "branches (different edge families); see §6 for common-unit densities. Reproduction of the paper's "
+    L.append("\n## 2. Paired TFNBS per branch (α = 0.05)\n\nDetection counts are not comparable across "
+             "branches (different edge families); see the common-unit densities below. Reproduction of the paper's "
              f"Schaefer map, IHB (max |Δp|): {json.dumps(repro)}. China branches use the matched 47 participants; "
              "counts must be compared against matching participant/run configurations, rather than the paper's 48-participant run-0 map.\n\n" + _md(pd.DataFrame(rows)) + "\n")
 

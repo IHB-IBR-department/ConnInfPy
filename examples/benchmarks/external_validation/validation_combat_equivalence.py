@@ -5,10 +5,9 @@ is the canonical Python reference implementation of parametric empirical-
 Bayes ComBat. conninfpy reimplements the same algorithm in pure NumPy
 (no pandas dependency, native (n, N, N) connectivity convention,
 auditable single-file algorithm) — the deliberate design choices are
-listed in ``conninfpy/harmonize.py``'s module docstring.
+listed in ``conninfpy/harmonize/combat.py``'s module docstring.
 
-As of conninfpy v2.0 (post `harmonize.py` refactor 2026-05-19),
-conninfpy uses the **canonical Fortin 2017 parameterization**:
+ConnInfPy uses the **canonical Fortin 2017 parameterization**:
 
   - One-hot site dummies (no reference site dropped);
   - ``α`` is the sample-size-weighted grand mean across sites;
@@ -244,7 +243,7 @@ class TestCombatEquivalence(unittest.TestCase):
 
         The OLS β for the preserve column is identifiable across both
         parameterizations (different intercept conventions span the same
-        column space). With the canonical refactor, conninfpy's
+        column space). With the canonical parameterization, conninfpy's
         ``model.beta`` equals neuroCombat's ``B_hat[n_batch:n_batch+k]``
         slot.
         """

@@ -47,15 +47,13 @@ fetch_abide_pcp(
 
 Prepare the CC200 dataset and run age or diagnosis analyses with `--prepared-npz` (plus optional `--roi-subset assigned` or `--complete-case`):
 
-**Connectivity version and historical results.** Earlier versions of `prepare_cc200.py`
-used population standard deviations with a sample covariance divisor, multiplying
-Pearson correlations by `T/(T-1)` before clipping and Fisher transformation. Four
-control matrices from the existing prepared data showed this discrepancy. The
-corrected preparation records `connectivity_rule_id =
-pearson_population_v2_clip_0.999_fisher_z` in its NPZ and metadata JSON. Earlier
-files without this identifier must not be assumed corrected. Existing CC200 age,
-diagnosis, and derived figures based on the earlier matrices may be affected and
-require reassessment; the impact on their conclusions has not been established.
+**Connectivity rule and historical results.** `prepare_cc200.py` computes Pearson
+correlations from population-standardized series, then clips and Fisher-transforms
+them, and records `connectivity_rule_id =
+pearson_population_v2_clip_0.999_fisher_z` in its NPZ and metadata JSON. NPZ files
+without this identifier were built with a different scaling (correlations
+multiplied by `T/(T-1)`). CC200 age, diagnosis and derived figures based on such
+files are historical, not recomputed with 1.1.1, and require reassessment.
 The script refuses to overwrite an existing NPZ or companion files. Use a fresh
 output stem and retain historical files for provenance.
 

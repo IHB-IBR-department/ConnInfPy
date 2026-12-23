@@ -100,8 +100,8 @@ def compute_fpr_summary(df: pd.DataFrame, alpha: float = 0.05) -> pd.DataFrame:
         n_edges = method_df["n_edges"].iloc[0]
 
         # Directional FWER: proportion of runs with ANY significant edge
-        # in each tail. This matches the separate positive/negative
-        # max-statistic nulls returned by compute_p_val().
+        # in each direction. compute_p_val() returns separate per-tail
+        # nulls only with two_tailed=False (its default is True).
         n_runs_with_fp_pos = int(method_df["any_significant_pos"].sum())
         fwer_pos = n_runs_with_fp_pos / n_runs
         n_runs_with_fp_neg = int(method_df["any_significant_neg"].sum())

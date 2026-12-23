@@ -71,7 +71,8 @@ Selecting a workflow
 All paths share the same output contract: a dict-like
 :class:`~conninfpy.InferenceResult` with canonical keys ``'positive'`` and
 ``'negative'`` (or ``'omnibus'`` for F-tests). Positive and negative effects
-are **always tested separately**. For directional designs the orientation is
+are **reported separately** (by default they share one two-sided
+permutation null). For directional designs the orientation is
 fixed:
 
 - two-sample / paired: ``positive`` = ``group2 > group1``;
@@ -255,7 +256,7 @@ permutation (PALM ``-eb`` semantics, auto-set via ``strata=sites``).
        interest=diagnosis,           # 0 = control, 1 = patient
        confounds=confounds,
        sites=site,                   # per-subject scanner / site label
-       harmonize='combat_site_dummies_glm',  # primary paper recipe
+       harmonize='combat_site_dummies_glm',  # primary recipe
        method='tfnbs',
        e=0.4, h=3.0, n=None,
        n_permutations=5000,
@@ -282,9 +283,9 @@ permutation (PALM ``-eb`` semantics, auto-set via ``strata=sites``).
 Choosing a harmonization strategy
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``analyze()`` ships the three multi-site strategies used in the paper:
+``analyze()`` ships three multi-site strategies:
 ComBat-only, ComBat plus site dummies in the GLM, and site dummies in the GLM
-without ComBat. For paper-grade work, report the primary
+without ComBat. For a reported analysis, give the primary
 ``combat_site_dummies_glm`` result with ``combat_only`` and/or ``site_dummies_glm`` as
 sensitivity arms, depending on the question.
 
@@ -322,7 +323,7 @@ sensitivity arms, depending on the question.
        ``sites``; none otherwise
      - (whichever selected strategy uses)
      - When the call shape unambiguously implies the recipe. Prefer
-       explicit strategy names in paper scripts.
+       explicit strategy names in analysis scripts.
 
 .. code-block:: python
 

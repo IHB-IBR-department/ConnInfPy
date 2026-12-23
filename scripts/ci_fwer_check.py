@@ -15,7 +15,7 @@ empirical FWER of the **joint two-sided family** at or below ``alpha``::
 
 which is the quantity reported as ``fwer_two_sided_joint`` in
 ``examples/simulations/results/tables/v2_glm_fwer_summary.csv`` and the family
-the ConnInfPy 2.0 contract holds at ``alpha`` (``two_tailed=True``: both p-maps
+the default two-sided family holds at ``alpha`` (``two_tailed=True``: both p-maps
 are corrected against the joint max-statistic null).
 
 Arms (each applied to the same simulated null datasets within a run):

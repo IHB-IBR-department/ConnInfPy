@@ -235,7 +235,7 @@ def run_enhancement(
 ) -> None:
     """Enhancement methods (NBS, TFNBS): slow scorer vs fast enhanced perm task.
 
-    The slow path here reproduces the pre-refactor behaviour: inside each
+    The slow path here reproduces the uncached behaviour: inside each
     permutation, ``compute_t_stat_diff`` is called (full 3D mean+std pass)
     and then the shared ``apply_*`` enhancement wrapper runs on the (N, N)
     t-stat matrices. The fast path uses sums + reconstruction + enhancement.

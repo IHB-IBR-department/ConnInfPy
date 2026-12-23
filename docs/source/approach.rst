@@ -53,18 +53,19 @@ effect. The choice of statistic follows the design:
   a linear model fit at each edge, reading off the *t* for the predictor of
   interest.
 
-Direction is meaningful, so ConnInfPy always splits the statistic into two
+Direction is meaningful, so ConnInfPy splits the statistic into two
 **separate** tails — ``positive`` (e.g. group2 > group1, or predictor ↑ →
-connectivity ↑) and ``negative`` — and propagates them independently. Testing a
-single two-sided statistic would allow a positive and a negative block to
-cancel.
+connectivity ↑) and ``negative`` — and enhances them independently (by
+default their permutation maxima are pooled, see *Directional families*
+below). Enhancing a single unsigned statistic would merge positive and
+negative edges into the same components.
 
 .. code-block:: python
 
    from conninfpy import compute_t_stat, fisher_r_to_z
    t = compute_t_stat(fisher_r_to_z(g1), fisher_r_to_z(g2),
                       test_type='two-sample')
-   # t['g2>g1'] is the per-edge statistic for "group2 > group1"
+   # t['positive'] is the per-edge statistic for "group2 > group1"
 
 Step 1 thus reduces the data to one strength-map per direction.
 
@@ -459,14 +460,13 @@ place, and no binomial interval is reported for an accelerated result.
 The replaced values are model-based tail estimates that can be smaller than
 1/(J+1); their accuracy is not established by the number of permutations, and
 the option exists for exploration with a few hundred permutations — reported
-results use the empirical default. Known limits of the 2.0 implementation:
+results use the empirical default. Known limits of the implementation:
 a replaced p-value is capped at min(1, (min_exceedances + 1)/(J + 1)), which
 can be *larger* than the empirical p-value of the same unit — the replacement
 can raise a p, for GPD and gamma alike; the gamma branch has no
 goodness-of-fit check and no eligibility filter, and a statistic below its
 fitted support gets a tail survival function of 1, recorded as that cap —
-which is 1 when J equals min_exceedances (reproduced in a helper-level example
-with J = 10; not observed at J = 200/1000 in a limited check); with a bounded
+which is 1 when J equals min_exceedances; with a bounded
 (ξ < 0) GPD fit, one unit beyond the fitted endpoint cancels the fit for the
 whole matrix at that threshold, and when no threshold is accepted the
 empirical p-values are returned unchanged; in the GLM and missing-data paths

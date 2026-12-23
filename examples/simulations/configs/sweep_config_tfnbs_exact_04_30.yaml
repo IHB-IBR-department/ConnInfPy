@@ -1,8 +1,8 @@
 # TFNBS Power Analysis — single-cell (E=0.4, H=3.0) exact-vs-grid parity configuration
 #
 # Companion to sweep_config_power_1000.yaml (the 176-cell (E,H) grid). Here the
-# TFNBS family runs ONE cell, (E=0.4, H=3.0, start_thres=1.65) = the ConnInfPy
-# 2.0.0 / empirical-analysis cell, so that
+# TFNBS family runs ONE cell, (E=0.4, H=3.0, start_thres=1.65) = the
+# default / empirical-analysis cell, so that
 #   tfnbs        — legacy 10-point threshold grid (n_thresholds: 10), and
 #   tfnbs_exact  — exact integration (n=None) in the same cell
 # are compared at parity with the parametric baselines and NBS. Both arms come

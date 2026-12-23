@@ -1,29 +1,29 @@
 # Benchmark results
 
-CSV outputs and PNG plots from `examples/benchmarks/*.py`. Regeneratable — gitignored (only this README is tracked).
+CSV outputs and PNG plots from `examples/benchmarks/performance/*.py`. Regeneratable — gitignored (only this README is tracked).
 
 ## Files produced by each benchmark
 
 | CSV | Plot | Source |
 |---|---|---|
-| `timing_benchmark.csv` | `timing_benchmark.png` | `benchmarks/timing_benchmark.py` |
-| `precompsum.csv` | `precompsum.png` | `benchmarks/benchmark_precompsum.py` (paired / two-sample / enhancement) |
+| `timing_benchmark.csv` | `timing_benchmark.png` | `performance/timing_benchmark.py` |
+| `precompsum.csv` | `precompsum.png` | `performance/benchmark_precompsum.py` (paired / two-sample / enhancement) |
 | `precompsum_composed.csv` | `precompsum_composed.png` | same, composed (pre-comp × GPD) case |
-| `acceleration.csv` | `acceleration.png` | `benchmarks/benchmark_acceleration.py` |
-| `glm_stat.csv` | `glm_stat.png` | `benchmarks/benchmark_glm.py` — GLM stat computation |
-| `glm_pipeline.csv` | `glm_pipeline.png` | `benchmarks/benchmark_glm.py` — full pipeline with permutation |
+| `acceleration.csv` | `acceleration.png` | `performance/benchmark_acceleration.py` |
+| `glm_stat.csv` | `glm_stat.png` | `performance/benchmark_glm.py` — GLM stat computation |
+| `glm_pipeline.csv` | `glm_pipeline.png` | `performance/benchmark_glm.py` — full pipeline with permutation |
 
 ## Workflow
 
 ```bash
 # 1. Run benchmarks (CSVs drop here)
-python examples/benchmarks/benchmark_precompsum.py --topologies within_module_dense hub rich_club scattered_cross_block
-python examples/benchmarks/timing_benchmark.py
-python examples/benchmarks/benchmark_acceleration.py --topologies within_module_dense hub rich_club scattered_cross_block
-python examples/benchmarks/benchmark_glm.py --topologies within_module_dense hub rich_club scattered_cross_block
+python examples/benchmarks/performance/benchmark_precompsum.py --topologies within_module_dense hub rich_club scattered_cross_block
+python examples/benchmarks/performance/timing_benchmark.py
+python examples/benchmarks/performance/benchmark_acceleration.py --topologies within_module_dense hub rich_club scattered_cross_block
+python examples/benchmarks/performance/benchmark_glm.py --topologies within_module_dense hub rich_club scattered_cross_block
 
 # 2. Generate plots from CSVs
-python examples/benchmarks/plot_results.py
+python examples/benchmarks/performance/plot_results.py
 
 # 3. View plots (open in VS Code, preview, or your image viewer)
 ```

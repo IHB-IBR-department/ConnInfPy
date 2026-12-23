@@ -20,7 +20,7 @@ Usage:
         --config examples/simulations/configs/glm_config_1000.yaml \
         --mode calibration
 
-    ConnInfPy 2.0.0 calibration (exact TFNBS integration, one two-sided family):
+    Default calibration (exact TFNBS integration, one two-sided family):
 
     python examples/simulations/glm/glm_validation.py \
         --config examples/simulations/configs/glm_config_2_0_1000.yaml --resume
@@ -29,7 +29,7 @@ Usage:
 (method, scenario, effect_size, repeat_id) power cell already present in the
 per-run checkpoint CSV (or in the finished results CSV); ``tfnbs_n: null`` in
 YAML or ``--tfnbs-n none`` selects exact integration and ``--one-tailed`` the
-legacy per-tail families (default ``two_tailed=True``: the 2.0.0 contract).
+legacy per-tail families (default ``two_tailed=True``).
 """
 
 from __future__ import annotations
@@ -157,16 +157,16 @@ class GLMConfig:
     confound_effect_size: float = 0.15
     confound_scenario: str = "between_modules_dense"
 
-    # Method parameters (ConnInfPy 2.0.0 defaults: e=0.4, h=3.0, exact integration)
+    # Method parameters (package defaults: e=0.4, h=3.0, exact integration)
     tfnbs_e: float = 0.4
     tfnbs_h: float = 3.0
-    tfnbs_n: Optional[int] = None   # None = exact integration (2.0.0); int = legacy grid size
+    tfnbs_n: Optional[int] = None   # None = exact integration; int = legacy grid size
     tfnbs_start_thres: float = 1.65
     nbs_threshold: float = 2.0
     fbc_min_cluster: int = 3
 
     # Directional family: True = one two-sided family against the joint max-null
-    # (ConnInfPy 2.0.0 default); False = legacy per-tail nulls, two one-sided families.
+    # (package default); False = legacy per-tail nulls, two one-sided families.
     two_tailed: bool = True
 
     # Execution
@@ -745,7 +745,7 @@ def _add_joint_two_sided(summary: pd.DataFrame, df: pd.DataFrame, cfg: GLMConfig
     ``fwer_two_sided_joint`` is the share of null runs with any edge of EITHER
     sign having ``min(p_pos, p_neg) <= alpha``. With ``two_tailed=True`` both
     p-maps are corrected against the joint max-null, so this is the FWER of the
-    single two-sided family that the 2.0.0 contract holds at alpha. With
+    single two-sided family that the default holds at alpha. With
     ``two_tailed=False`` it equals the per-tail "either tail at alpha"
     diagnostic (``fwer_either_at_alpha``, expected <= 2*alpha). The per-tail
     ``fwer_pos`` / ``fwer_neg`` / ``fwer_max_tail`` columns stay one-directional
@@ -873,10 +873,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="Override calibration sample sizes.")
     parser.add_argument("--n-permutations", type=int, default=None, help="Override permutations per test.")
     parser.add_argument("--tfnbs-n", type=_parse_tfnbs_n, default=argparse.SUPPRESS, metavar="N|none",
-                        help="TFNBS threshold grid size; 'none' = exact integration (ConnInfPy 2.0.0 default).")
+                        help="TFNBS threshold grid size; 'none' = exact integration (default).")
     tails = parser.add_mutually_exclusive_group()
     tails.add_argument("--two-tailed", dest="two_tailed", action="store_true", default=argparse.SUPPRESS,
-                       help="One two-sided family against the joint max-null (ConnInfPy 2.0.0 default).")
+                       help="One two-sided family against the joint max-null (default).")
     tails.add_argument("--one-tailed", dest="two_tailed", action="store_false",
                        help="Legacy per-tail nulls (two one-sided families, each at alpha).")
     parser.add_argument("--resume", action="store_true",

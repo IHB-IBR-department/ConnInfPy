@@ -3,8 +3,8 @@ Cohort-as-site ComBat harmonization for the pooled IHB + China Open-Close data.
 
 Each cohort comes from a different scanner (IHB: Philips 3T, TR=2.5s; China:
 Siemens 3T, TR=2.0s) with different acquisition windows (120 vs 240 TRs). If
-you want to pool the two cohorts — for §3.7 direct cross-cohort comparison or
-the §3.8 pooled-cohort ML sanity check — scanner-aligned variance confounds the
+you want to pool the two cohorts — for direct cross-cohort comparison or
+the pooled-cohort ML sanity check — scanner-aligned variance confounds the
 Open-vs-Close contrast. ComBat with ``cohort`` as the batch variable removes
 that nuisance while preserving the task effect.
 

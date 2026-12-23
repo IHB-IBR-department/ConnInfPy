@@ -99,7 +99,7 @@ def main():
     atlas_name = "BNA-246 (242 regions, native)" if native else "Schaefer-200 (182 parcels)"
     header = (f"# Brainnetome interpretation of the Open-Close results ({atlas_name})\n\n"
               f"`examples/open_close/brainnetome_interpretation.py --atlas {args.atlas}`, {n_perm} permutations, "
-              "TFNBS E = 0.4, H = 3, α = 0.05 per tail. Descriptive: no test is added and the correction is "
+              "TFNBS E = 0.4, H = 3, α = 0.05. Descriptive: no test is added and the correction is "
               "unchanged. The data used global-signal regression, which induces part of the anticorrelations. "
               "BrainMap domains are literature context of the endpoint regions.\n")
     report = [header]

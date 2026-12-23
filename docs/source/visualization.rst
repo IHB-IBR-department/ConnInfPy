@@ -155,7 +155,7 @@ Keep the matrix and choose **one** of these alternatives in **ROI input**.
   ``radius_mm`` column and enter the radius in the app.
 * **Binary NIfTI masks** — three ways to provide them. **Upload files** keeps
   your selection order. **Select folder** picks the whole **masks/** folder in
-  the browser (Streamlit 1.60 or newer; older builds do not show this choice).
+  the browser.
   **Folder on this machine** takes a folder path and reads it on the machine
   running the app. Both folder ways sort the files by name, so the workspace
   shows the first and last file and asks you to confirm that this is the matrix

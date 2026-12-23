@@ -123,7 +123,7 @@ a p-value. High projected presence overlap alone is insufficient evidence.
 From the repository root with `conninfpy` and development dependencies:
 
 ```bash
-# Corrected two-model smoke run, including post-fit feature analysis.
+# Two-model smoke run, including post-fit feature analysis.
 python examples/open_close/feature_stability/run_feature_stability.py \
   --bootstraps 10 --test-bootstraps 100 \
   --output examples/open_close/results/feature_stability/edge_only_smoke
@@ -138,8 +138,8 @@ python examples/open_close/feature_stability/run_feature_stability.py \
   --split-from examples/open_close/results/feature_stability/edge_only_run1/participant_splits.csv \
   --output examples/open_close/results/feature_stability/edge_only_run0
 
-# Reuse saved edge models from a previous complete run: NO fitting.
-# Legacy aggregate-input models in that folder are ignored.
+# Reuse saved edge models from a complete run: NO fitting.
+# Aggregate-input models in that folder are ignored.
 python examples/open_close/feature_stability/feature_stability.py \
   --input examples/open_close/results/feature_stability/lobe_run1 \
   --output examples/open_close/results/feature_stability/edge_features_run1
@@ -175,9 +175,9 @@ contains the same outputs as the standalone feature-analysis command:
 | `*__pairwise.npz` | Underlying paired-bootstrap correlations and overlap values |
 | `*__bootstrap_patterns.npz` | Every bootstrap's grouped signed/absolute patterns, all derived from the same edge weights |
 
-The previous six-model aggregate-input experiment answers a separate
-prediction-performance question. Its aggregate-model metrics do not answer
-the feature-reproducibility question. Only its saved **edge** fits are reused.
+Metrics of models fitted on aggregate inputs answer a prediction-performance
+question, not the feature-reproducibility question; only saved **edge** fits
+are reused.
 
 Bootstrap stability describes sensitivity of this model's features to the
 training sample, conditional on one split and selected C. Correlated edges
@@ -189,6 +189,6 @@ separate experiment.
 
 ## Code organization
 
-`data.py` defines individual-edge inputs and reporting memberships; `resampling.py` defines participant splits/folds/draws; `fitting.py` owns training-only transforms and edge fits; `experiment.py` coordinates the existing workflow. `run_feature_stability.py` is its entry point. `feature_stability.py` analyzes saved edge fits; `metrics.py` contains numerical summaries. `build_roi_groups.py` creates the atlas crosswalk using canonical resource/interpretation APIs.
+`data.py` defines individual-edge inputs and reporting memberships; `resampling.py` defines participant splits/folds/draws; `fitting.py` owns training-only transforms and edge fits; `experiment.py` coordinates the workflow. `run_feature_stability.py` is its entry point. `feature_stability.py` analyzes saved edge fits; `metrics.py` contains numerical summaries. `build_roi_groups.py` creates the atlas crosswalk using canonical resource/interpretation APIs.
 
-Saved crosswalk hashes and older run provenance are preserved. Newly generated provenance points at the current implementation sources. No model-fitting code is invoked by the atlas contrast-stability runner.
+No model-fitting code is invoked by the atlas contrast-stability runner.

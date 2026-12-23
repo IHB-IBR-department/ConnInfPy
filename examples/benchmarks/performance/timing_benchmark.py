@@ -33,7 +33,7 @@ ALL_METHODS = [
     "glm_tfnbs",
 ]
 # Legacy 10-point threshold-grid rows (``--include-n10``) so exact-vs-grid speed is
-# directly visible next to the 2.0.0 exact rows.
+# directly visible next to the exact-integration rows.
 N10_METHODS = [
     "tfnbs_n10",
     "glm_tfnbs_n10",
@@ -75,9 +75,8 @@ METHOD_TO_API = {
     "glm_tfnbs_n10": "tfnbs",
 }
 
-# ConnInfPy 2.0.0 TFNBS defaults: exact integration (n=None) inside the
-# permutation loop. (Before 2.0.0 this benchmark timed e=0.5, h=2.0, n=30,
-# start_thres=1.25.)
+# Default TFNBS settings: exact integration (n=None) inside the
+# permutation loop.
 TFNBS_200_DEFAULTS = {"e": 0.4, "h": 3.0, "n": None, "start_thres": 1.65}
 
 REALISTIC_SPECS = [
@@ -142,7 +141,7 @@ def time_method(
             Y, interest=age,
             confounds=confounds,
             n_permutations=n_perms,
-            two_tailed=True,                 # 2.0.0 contract (joint max-null)
+            two_tailed=True,                 # joint max-null
             method=api_method,
             use_mp=use_mp,
             n_processes=n_processes if use_mp else None,
@@ -156,7 +155,7 @@ def time_method(
         compute_p_val(
             group1, group2,
             n_permutations=n_perms,
-            two_tailed=True,                 # 2.0.0 contract (joint max-null)
+            two_tailed=True,                 # joint max-null
             test_type="two-sample",
             method=api_method,
             use_mp=use_mp,
@@ -576,7 +575,7 @@ def main():
     parser.add_argument(
         "--include-n10", action="store_true",
         help=f"Also time the legacy 10-point TFNBS threshold grid ({N10_METHODS}) "
-             f"next to the 2.0.0 exact rows.",
+             f"next to the exact-integration rows.",
     )
     parser.add_argument(
         "--realistic", action="store_true",

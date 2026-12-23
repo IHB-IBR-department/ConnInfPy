@@ -1,7 +1,7 @@
 # Exact-integration (n=None) NI-TFNBS and FBC-TFNBS Two-Sample FWER Calibration
 #
 # Companion to fpr_config_1000.yaml in the exact (E=0.4, H=3.0, start_thres=1.65)
-# cell using ConnInfPy 2.0 exact piecewise integration (n=None).
+# cell using exact piecewise integration (n=None).
 
 methods:
   - ni_tfnbs_exact

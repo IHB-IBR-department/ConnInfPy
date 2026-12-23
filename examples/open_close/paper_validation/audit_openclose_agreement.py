@@ -1,5 +1,5 @@
 """
-§3.7 agreement audit — IHB vs China paired TFNBS p-maps on the §2.5 quartet.
+Agreement audit — IHB vs China paired TFNBS p-maps on the agreement metrics.
 
 Computes the four agreement metrics (Jaccard with random baseline + Fisher's exact,
 Spearman on −log10 p, top-k concordance, Yeo-7 block-mass Pearson) between:
@@ -60,7 +60,7 @@ def _load(name: str) -> Dict[str, np.ndarray]:
 
 
 def _quartet(pa_full, pb_full, lab, alpha=0.05):
-    """§2.5 agreement bundle keyed for this script's historical schema."""
+    """Agreement bundle keyed for this script's historical schema."""
     pa = _upper(pa_full); pb = _upper(pb_full)
     sa = pa < alpha; sb = pb < alpha
     ka, kb = int(sa.sum()), int(sb.sum())
@@ -132,7 +132,7 @@ def main() -> None:
     key_cols = ["comparison", "tail", "n_sig_a", "n_sig_b",
                 "jaccard", "jaccard_random", "fisher_exact_p",
                 "spearman_neglog10p", "top100", "block_mass_pearson"]
-    print("\n§3.7 agreement quartet (rounded):")
+    print("\nAgreement quartet (rounded):")
     print(df[key_cols].to_string(index=False, float_format="%.4f"))
     print(f"\nsaved: {out_csv}")
 

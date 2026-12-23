@@ -70,15 +70,14 @@ and supports ``--source-dir`` and ``--output`` for explicit rebuilds.
 ``interpret`` annotates the ROIs/edges of the supplied result. Anatomical
 summaries do not change its parcellation, p-values or inference unit.
 
-Compatibility and v2.0 migration
---------------------------------
+Compatibility
+-------------
 
 Top-level package entry points (``conninfpy.analyze``, ``compute_p_val``,
 ``compute_p_val_glm``, ``InferenceResult``, ``ResultBundle``, etc.) remain
 importable directly from ``conninfpy``.
 
-In v2.0, the 18 legacy root compatibility shims were removed in favour of the
-canonical domain subpackages:
+The legacy root modules are not provided; use the domain subpackages:
 
 - ``conninfpy.pairwise_stats`` -> ``conninfpy.stats.pairwise``
 - ``conninfpy.glm_stats`` -> ``conninfpy.stats.glm``
@@ -88,21 +87,18 @@ canonical domain subpackages:
 - ``conninfpy.brainnetome`` -> ``conninfpy.atlas.brainnetome``
 - ``conninfpy.annotate`` -> ``conninfpy.interpret.annotate``
 - ``conninfpy.synth_datasets`` / ``conninfpy.topologies`` -> ``conninfpy.sim.datasets`` / ``conninfpy.sim.topologies``
-- ``conninfpy.utils`` -> ``conninfpy._shared.utils`` / ``conninfpy.preprocessing``
+- ``conninfpy.utils`` -> ``conninfpy.preprocessing``
 
-Serialization and security migration in v2.0:
+Serialization and security:
 
 - ``ResultBundle.save()`` / ``ResultBundle.load()`` now use a deterministic,
   pickle-free ZIP archive (JSON manifest + NPY arrays). Legacy ``.pkl`` bundles
   are rejected by default instead of calling ``pickle.load``.
 - NumPy loaders and ``conninfpy init-manifest`` default to ``allow_pickle=False``
   (pass ``trust_pickle=True`` / ``--trust-pickle`` only for trusted legacy files).
-- Third-party Brainnetome BNA-246 and SUIT cerebellar atlases are no longer
+- Third-party Brainnetome BNA-246 and SUIT cerebellar atlases are not
   bundled in the MIT wheel; fetch them into ``CONNINFPY_ATLAS_DIR`` (default
-  ``~/.cache/conninfpy/atlases``) with ``scripts/download_atlases.py``.
-
-Private helpers extracted into shared modules should be patched at their
-canonical call site in development tests.
+  ``~/.cache/conninfpy/atlases``) with ``conninfpy download-atlases``.
 
 Process and thread execution
 ----------------------------

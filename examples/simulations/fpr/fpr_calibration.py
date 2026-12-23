@@ -183,7 +183,7 @@ class FPRConfig:
             return nbs_kwargs
 
         if method == "tfnbs_exact":
-            # ConnInfPy 2.0 exact-integration TFNBS in the same (e, h, start_thres)
+            # Exact-integration TFNBS in the same (e, h, start_thres)
             # cell as ``tfnbs``; the legacy ``tfnbs`` entry keeps its ``tfnbs_n`` grid.
             return {"e": self.tfnbs_e, "h": self.tfnbs_h, "n": None,
                     "start_thres": self.tfnbs_start_thres}
@@ -607,7 +607,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--methods", nargs="+", default=None,
         help="Methods to test (overrides config). 'tfnbs_exact' = exact-integration "
-             "TFNBS (ConnInfPy 2.0.0, same e/h cell as 'tfnbs'); nbs_extent_2.0 / "
+             "TFNBS (exact, same e/h cell as 'tfnbs'); nbs_extent_2.0 / "
              "nbs_intensity_2.0 / *_3.0 select the NBS threshold by suffix.",
     )
     parser.add_argument(

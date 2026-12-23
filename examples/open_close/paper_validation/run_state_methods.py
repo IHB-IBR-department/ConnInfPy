@@ -1,10 +1,9 @@
 """Compute paired state-contrast maps for method-agreement plots; no classifiers.
 
 Runs every selector of ``examples.open_close._shared.inference.SELECTORS`` on
-the IHB and China open-vs-close paired contrast under the ConnInfPy 2.0.0
-contract: exact TFNBS integration (``--tfnbs-n none``) and one two-sided family
-(``--two-tailed``). ``--tfnbs-n 10 --one-tailed`` reproduces the legacy settings
-for the 2x2 control. The resolved parameters (``tfnbs_n``, ``two_tailed``,
+the IHB and China open-vs-close paired contrast with the default
+settings: exact TFNBS integration (``--tfnbs-n none``) and one two-sided family
+(``--two-tailed``). ``--tfnbs-n 10 --one-tailed`` reproduces the legacy settings. The resolved parameters (``tfnbs_n``, ``two_tailed``,
 ``n_permutations``, ``seed``, ``git_sha``) are written to ``pmaps_meta.json``
 next to the p-maps.
 """

@@ -1,6 +1,6 @@
 # Reproducing the manuscript figures
 
-The ConnInfPy 2.0 manuscript figures (600 DPI PNG) are built from locked
+The manuscript figures (600 DPI PNG) are built from locked
 `examples/*/results/` outputs and `paper/data/` summary CSVs by two reproducible
 scripts:
 
@@ -18,7 +18,7 @@ into `paper/figures/` (git-ignored):
 
 ```bash
 bash paper/reproduce_figures.sh              # all stages
-bash paper/reproduce_figures.sh collect      # rebuild 2.0 figures from existing results
+bash paper/reproduce_figures.sh collect      # rebuild figures from existing results
 ```
 
 Inputs: ABIDE I CC200/Schaefer-100 data prepared in `examples/abide/results/cc200/`
@@ -27,7 +27,7 @@ and self-contained repository CSVs under `paper/data/` (`exact_grid_paired_compa
 `openclose_agreement_summary.csv`). Simulations and benchmarks require no external
 datasets.
 
-## Figure map (ConnInfPy 2.0)
+## Figure map
 
 | Figure | Produced file (`paper/figures/...`) | Builder |
 |---|---|---|
@@ -51,7 +51,7 @@ datasets.
 ## Notes on simulation baselines
 
 - **Exact integration (`n=None`)**: All TFNBS-family bars/heatmaps in Fig 2 and
-  Fig 3 (`TFNBS`, `NI-TFNBS`, `FBC-TFNBS`) use ConnInfPy 2.0 exact piecewise
+  Fig 3 (`TFNBS`, `NI-TFNBS`, `FBC-TFNBS`) use exact piecewise
   integration (`n=None`, `E=0.4, H=3.0, start_thres=1.65`).
 - **`NBS-intensity`**: Uses the MATLAB NBS v1.2-aligned suprathreshold excess
   $\sum (t - \tau)$.
@@ -64,9 +64,10 @@ datasets.
   $\Delta r = 0.125$ (`n=10`). Panel c shows the paired Monte Carlo difference
   (`Exact n=None` minus `n=10` grid, 95% CI) across $\Delta r \in \{0.075, 0.125, 0.25\}$.
 
-## Calibration and power tables (v2.0)
+## Calibration and power tables
 
-Compact, auditable summaries of the 1,000-null 2.0 runs are committed under
+The tables are historical: they were not recomputed with 1.1.1. Compact,
+auditable summaries of the 1,000-null runs are committed under
 `examples/simulations/results/tables/`; the per-run CSVs they are derived from
 stay local (git-ignored) in `examples/simulations/results/`.
 
@@ -79,17 +80,15 @@ stay local (git-ignored) in `examples/simulations/results/`.
 
 `v2_tables_provenance.json` lists every source file with its SHA-256 and
 modification time, the run parameters, the column semantics and the GLM run's
-recorded commit (a pre-rewrite object whose tree matches the current main
-commit carrying the same message). The three October 2026 tables in the same
-directory predate the 2.0 contract and are kept unchanged.
+recorded commit (not part of the public history). The other three tables in
+the same directory are older and are kept unchanged.
 
 Two points matter when reading the FWER tables:
 
 - **`fwer_two_sided_joint` is not `fwer_max_tail`.** In the GLM table
   `fwer_two_sided_joint` is the share of null runs with any edge of either
   sign at `min(p_pos, p_neg) ≤ α`, both p-maps being corrected against the
-  joint max-null. It is the FWER of the single two-sided family that the 2.0
-  contract holds at α (0.039–0.065 over the 27 cells). `fwer_pos`, `fwer_neg`
+  joint max-null. It is the FWER of the single two-sided family at α (0.039–0.065 over the 27 cells). `fwer_pos`, `fwer_neg`
   and `fwer_max_tail` are one-directional diagnostics (`fwer_max_tail`
   0.021–0.039) and `fwer_two_sided_bonf` the Bonferroni-over-tails one (α/2 per
   tail; 0.013–0.036).
@@ -110,8 +109,8 @@ multi-site GLM path on 200 null datasets × 199 permutations at N = 20 in about
 ## Open-Close: Beijing repeat run and scan order
 
 The Beijing EOEC cohort has two eyes-closed runs per participant. The Fig S3
-repeat-run contrast (EC₁ − EC₀, 47 pairs) yields 556 positive and 416 negative
-edges in the 2.0 pipeline (972 edges;
+repeat-run contrast (EC₁ − EC₀, 47 pairs) yielded 556 positive and 416 negative
+edges in a historical run, not recomputed with 1.1.1 (972 edges;
 `paper/data/openclose_agreement_summary.csv`). This contrast does not serve as an
 empirical null. FWER control at level α bounds the probability of any false
 positive under the complete null, Pr(V ≥ 1) ≤ α: at most about 5 % of

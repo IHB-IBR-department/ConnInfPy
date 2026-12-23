@@ -8,7 +8,7 @@
 #
 #   build          → sdist + wheel via `python -m build`, then twine-check
 #   test           → run the test suite on the tagged commit (3.12–3.14, pytest)
-#   publish-testpypi → only for `-rcN` tags (e.g. v2.0.1-rc1) — dry run
+#   publish-testpypi → only for `-rcN` tags (e.g. v1.2.0-rc1) — dry run
 #   publish-pypi   → only for bare `vX.Y.Z` tags — the real release
 #
 # The two publish jobs are mutually exclusive (`contains(github.ref, '-rc')`
@@ -42,7 +42,7 @@ name: Publish to PyPI
 on:
   push:
     tags:
-      # Any tag starting with "v": v2.0.1, v2.0.1-rc1, v2.0.1-rc2 ...
+      # Any tag starting with "v": v1.2.0, v1.2.0-rc1, v1.2.0-rc2 ...
       - 'v*'
 
 # Read-only by default; the publish jobs opt INTO id-token: write
@@ -134,7 +134,7 @@ jobs:
 
   publish-testpypi:
     needs: [build, test]
-    # Release-candidate tag (v2.0.1-rc1) → dry run on TestPyPI only.
+    # Release-candidate tag (v1.2.0-rc1) → dry run on TestPyPI only.
     if: contains(github.ref, '-rc')
     runs-on: ubuntu-latest
     environment:
@@ -155,7 +155,7 @@ jobs:
 
   publish-pypi:
     needs: [build, test]
-    # Bare version tag (v2.0.1) → the real thing. Pauses for manual
+    # Bare version tag (v1.2.0) → the real thing. Pauses for manual
     # approval of the `pypi` environment before uploading.
     if: ${{ !contains(github.ref, '-rc') }}
     runs-on: ubuntu-latest

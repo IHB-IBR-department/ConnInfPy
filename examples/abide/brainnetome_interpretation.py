@@ -77,7 +77,7 @@ def main():
     roi_section = roi_markdown(rois, "ABIDE, Schaefer-100")
     dataset = "ABIDE I, Schaefer-100 / Yeo-7 (CPAC, FSL MNI152)"
     header = (f"# Brainnetome interpretation of the ABIDE results\n\n`examples/abide/brainnetome_interpretation.py`, "
-              f"{n_perm} permutations, TFNBS E = 0.4, H = 3, α = 0.05 per tail. Descriptive: no test is added and the "
+              f"{n_perm} permutations, TFNBS E = 0.4, H = 3, α = 0.05. Descriptive: no test is added and the "
               "correction is unchanged. The data used global-signal regression, which induces part of the "
               "anticorrelations. BrainMap domains are literature context of the endpoint regions.\n")
     report = [header]

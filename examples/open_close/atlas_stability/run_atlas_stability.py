@@ -4,7 +4,7 @@ Workflow:
 
 1. matched branches on a fixed common cortical support, and a provenance check
    (``adapter.py``);
-2. paired TFNBS per branch with the paper settings (per-tail families,
+2. paired TFNBS per branch with the paper settings (one two-sided family,
    E = 0.4, H = 3, n = 10, 5,000 permutations, seed 42); the Schaefer full set
    must reproduce the stored paper maps;
 3. BNA annotation of the Schaefer result: invariance of every result array,

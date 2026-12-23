@@ -9,7 +9,7 @@ partitions are run once). Subcortex is one module. Every edge belongs to a block
 so every edge is tested.
 
 Native BNA-246 (242 regions, GSR); IHB (84), China EO vs EC1 (47; EC0 as a
-sensitivity); paired, positive = EC > EO; paper settings (per-tail, E = 0.4,
+sensitivity); paired, positive = EC > EO; paper settings (two-sided family, E = 0.4,
 H = 3, n = 10, 5,000 permutations, seed 42). References: standard TFNBS (no
 prior) and NI-TFNBS with the Brainnetome Yeo-7 crosswalk + subcortex.
 
@@ -143,7 +143,7 @@ def main():
 def report(df, scan, agree, n_perm, report_path: Path):
     L = ["# NI-TFNBS with structural-connectivity blocks across resolutions\n",
          f"Native BNA-246 (242 regions, GSR); IHB 84, China 47 (EC1; EC0 sensitivity); {n_perm} permutations, "
-         "per-tail, seed 42. Blocks = pairs of SC modules (Louvain on cortical SC, medoid of 50 seeds) "
+         "two-sided family, seed 42. Blocks = pairs of SC modules (Louvain on cortical SC, medoid of 50 seeds) "
          "with subcortex as one module. References: standard TFNBS and NI-TFNBS with the Yeo-7 crosswalk.\n",
          "\n## Resolution scan\n\n" + markdown_table(scan) + "\n",
          "\n## Results per prior\n\n" + markdown_table(df) + "\n",

@@ -1,6 +1,6 @@
 """Paired edge method maps shared by inference and the separate ML transfer workflow.
 
-Also hosts the ConnInfPy 2.0.0 inference-contract helpers used by the
+Also hosts the inference-setting helpers used by the
 ``paper_validation`` runner scripts: the ``--tfnbs-n`` / ``--two-tailed`` CLI,
 the TFNBS keyword bundle and the resolved-parameter ``*_meta.json`` sidecar, so
 every p-map on disk records how it was produced.
@@ -21,10 +21,9 @@ from conninfpy import compute_p_val
 from examples._shared.paths import ROOT
 from examples.open_close._shared.data import OpenCloseDataset
 
-# ConnInfPy 2.0.0 TFNBS contract: exact integration (n=None) inside the
+# Default TFNBS settings: exact integration (n=None) inside the
 # permutation loop and one two-sided family against the joint max-null.
-# ``n=10`` is the legacy pre-2.0.0 grid, reachable through ``--tfnbs-n 10`` for
-# the 2x2 (grid x per-tail) control.
+# ``n=10`` is the legacy grid, reachable through ``--tfnbs-n 10``.
 TFNBS_200 = {"e": 0.4, "h": 3.0, "n": None, "start_thres": 1.65}
 TFNBS_FAMILY = ("tfnbs", "ni_tfnbs", "fbc_tfnbs")
 
@@ -51,13 +50,13 @@ def parse_tfnbs_n(text) -> Optional[int]:
 
 
 def add_inference_cli(ap, default_two_tailed: bool = True) -> None:
-    """Add ``--tfnbs-n`` and ``--two-tailed`` / ``--one-tailed`` (2.0.0 defaults) to a parser."""
+    """Add ``--tfnbs-n`` and ``--two-tailed`` / ``--one-tailed`` to a parser."""
     ap.add_argument("--tfnbs-n", type=parse_tfnbs_n, default=None, metavar="N|none",
                     help="TFNBS threshold grid size; none (default) = exact integration "
-                         "(ConnInfPy 2.0.0); 10 = legacy grid for the 2x2 control")
+                         "; 10 = legacy grid")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--two-tailed", dest="two_tailed", action="store_true", default=default_two_tailed,
-                   help="one two-sided family against the joint max-null (ConnInfPy 2.0.0 default)")
+                   help="one two-sided family against the joint max-null (default)")
     g.add_argument("--one-tailed", dest="two_tailed", action="store_false",
                    help="legacy per-tail nulls: two one-sided families, each at alpha")
 
@@ -104,7 +103,7 @@ def compute_selector_pmaps(
     """Run every selector on this cohort; return {method_key: {'g1>g2':.., 'g2>g1':..}}.
 
     TFNBS-family selectors use ``tfnbs_n`` (None = exact integration) and every
-    selector runs with ``two_tailed`` (True = one two-sided family, the 2.0.0 default).
+    selector runs with ``two_tailed`` (True = one two-sided family, the default).
     """
     o_z, c_z = ds.connectivity_z(run=0)
     net_labels = ds.net_labels

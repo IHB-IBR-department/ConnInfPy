@@ -73,8 +73,8 @@ def fisher_r_to_z(r):
 ```
 
 Comments are for the *why*, not the *what* — if code needs a comment to
-say what it does, rewrite the code. Doctests run in CI-reachable form
-(`pytest --doctest-modules conninfpy`) and must stay green; every doctest
+say what it does, rewrite the code. Run doctests with
+`pytest --doctest-modules conninfpy` (CI does not run them); every doctest
 is self-contained (sets up its own data).
 
 ## Type checking
@@ -85,8 +85,7 @@ The repo ships a soft-strict mypy config in `pyproject.toml`:
 python -m mypy conninfpy
 ```
 
-There is a known annotation backlog (~108 errors, mostly missing type
-hints); don't introduce new ones in code you touch.
+The package still has mypy errors, mostly from missing type hints; don't introduce new ones in code you touch.
 
 ## Building the docs
 
@@ -103,8 +102,8 @@ The release flow is fully automated by `.github/workflows/publish.yml`
 builds sdist + wheel, runs the test suite against it, twine-checks the
 artefacts, and publishes:
 
-- tag `v2.0.1-rc1` (anything with `-rcN`) → **TestPyPI**, automatic
-- tag `v2.0.1` (bare `vX.Y.Z`) → **real PyPI**, requires manual approval
+- tag `vX.Y.Z-rc1` (anything with `-rcN`) → **TestPyPI**, automatic
+- tag `vX.Y.Z` (bare `vX.Y.Z`) → **real PyPI**, requires manual approval
   of the `pypi` environment in GitHub repo → Settings → Environments
 
 To cut a release:
@@ -113,12 +112,12 @@ To cut a release:
 # 1. Bump the version in conninfpy/_version.py (the single source of truth:
 #    pyproject.toml reads it from there) AND in CITATION.cff (version —
 #    otherwise GitHub's "Cite this repository" button serves stale info).
-#    README.md and docs/source/index.rst name the version as well.
+#    README.md, docs/source/index.rst and installation.rst name the version too.
 # 2. Make sure the working tree is clean and tests pass:
 python -m pytest tests --disable-warnings
 # 3. Tag and push:
-git tag v2.0.1
-git push origin v2.0.1
+git tag vX.Y.Z
+git push origin vX.Y.Z
 # 4. Watch the "Publish to PyPI" Actions run; approve the `pypi`
 #    environment when it pauses for review.
 ```

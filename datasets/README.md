@@ -93,8 +93,8 @@ scan 1 is always eyes closed and precedes eyes open, while scans 2 and 3 are
 eyes open / eyes closed in random order. Close run 0 (EC₀, the paper contrast)
 is therefore always acquired first and is confounded with scan order, whereas
 close run 1 (EC₁) is counterbalanced with eyes open. The EC₁ − EC₀ repeat-run
-contrast is not an empirical null (556 positive / 416 negative edges in the
-2.0 pipeline). The sensitivity arms (`EC₁ − EO` vs `EC₀ − EO` on the 47
+contrast is not an empirical null (556 positive / 416 negative edges in a
+historical run, not recomputed with 1.1.1). The sensitivity arms (`EC₁ − EO` vs `EC₀ − EO` on the 47
 participants with both closed runs) and the evidence are summarised in
 [paper/README.md](../paper/README.md#open-close-beijing-repeat-run-and-scan-order).
 
@@ -102,13 +102,13 @@ Set `CONNINFPY_ATLAS_DIR` for the on-demand Brainnetome/SUIT atlas cache
 (default `~/.cache/conninfpy/atlases/`). Set `CONNINFPY_DATA` to a data root;
 optional BNA probabilistic/tractography maps are resolved in its `brainnetome/`
 subfolder. `CONNINFPY_BNA_DIR` remains a direct override; explicit `data_dir=` takes
-precedence. The retired `datasets/atlases/` location is not searched implicitly.
+precedence. `datasets/atlases/` is not searched implicitly.
 See the [resource documentation](../docs/source/architecture.rst).
 
 ### Separately supplied examples
 
 `conninfpy download-examples --from-file /path/to/examples.zip --dataset abide_1` verifies an explicitly supplied ZIP and installs a selected component under `$CONNINFPY_DATA/datasets`, falling back to `~/.cache/conninfpy/data/datasets`. Repeat `--dataset` or omit it for all components available in the archive; add `--verify-only` to check the ZIP without writing, or omit `--from-file` to verify installed files. The required components are `abide_1`, `ihb_open_close` and `china_open_close`; `visualization` is an optional fourth component that older archives do not contain, and requesting a component that the archive or installation lacks is reported as an error instead of being skipped. Supply a trusted `--sha256` for the whole archive when available. An explicit HTTPS source also requires `--sha256` and `--accept-download`; no default URL is configured. Existing files are not overwritten. The collection's metadata describes data separately from the software; no data DOI has been assigned.
 
-To migrate local results manually, copy them separately from the archive and compare SHA-256 for each original and copy before changing paths. Keep originals and tracked fixtures until explicitly authorized to remove them. `CONNINFPY_ATLAS_DIR` and existing atlas caches are independent of this dataset location; existing repository demos and explicit manifest paths continue to work.
+To migrate local results manually, copy them separately from the archive and compare SHA-256 for each original and copy before changing paths. Keep the originals and the tracked fixtures. `CONNINFPY_ATLAS_DIR` and existing atlas caches are independent of this dataset location; existing repository demos and explicit manifest paths continue to work.
 
 For the shared legacy example helpers only, an existing `datasets/demo/open_close` copy under that data root is selected when present; `CONNINFPY_DATA/results/{abide,open_close,simulations}` is the configured location for working results. Verify copies against the originals with SHA-256 before setting these paths; existing originals remain in place. These are legacy input layouts, not an automatic conversion of the new collection. Other historical scripts and notebooks can continue using their existing paths or an explicit input path; they have not all been migrated. The historical CC200 NPZ is not selected automatically.

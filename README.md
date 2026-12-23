@@ -433,7 +433,7 @@ Pass `method=` to `analyze()` (or to the advanced pipelines):
 | `"cnbs"` | Constrained NBS, mean signed t and null per block; Bonferroni FWER or BH FDR across blocks (Noble & Scheinost, 2020) | `net_labels` |
 | `"ni_tfnbs"` | Network-informed TFNBS (soft block prior) | `net_labels` |
 | `"fbc_tfnbs"` | Functional-block-constrained TFNBS | `net_labels`, `min_cluster_size` |
-| `"bonferroni"` / `"bh_fdr"` | Parametric baselines, no permutation | — |
+| `"bonferroni"` / `"bh_fdr"` | Parametric baselines, no permutation; t-test designs only (not the GLM) | — |
 | `"bh_fdr_perm"` | Permutation-calibrated BH-FDR | — |
 
 Shared numerical defaults (`conninfpy.defaults`):
@@ -661,10 +661,10 @@ outside the package scope:
 
 | Path | What |
 |---|---|
-| [examples/notebooks/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/notebooks/) | Tutorials 01–12 covering quickstart, enhancement, GLM, acceleration, parameter sweeps, topology gallery, export, ABIDE and package features |
+| [examples/notebooks/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/notebooks/) | Tutorials 01–07 and 09–12 covering quickstart, enhancement, GLM, acceleration, parameter sweeps, topology gallery, export, ABIDE and package features |
 | [examples/benchmarks/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/benchmarks/) | Timing / GLM / acceleration benchmarks and external validation (PALM, scipy, statsmodels, nilearn) |
 | [examples/simulations/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/simulations/) | Simulation validation (FPR + power) backing the validation paper |
-| [examples/abide/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/abide/) | Real-data validation on ABIDE (age, diagnosis, motion, within-site replication), CLI analysis files (`configs/`) and the Brainnetome interpretation |
+| [examples/abide/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/abide/) | Real-data validation on ABIDE (age and diagnosis), CLI analysis files (`configs/`) and the Brainnetome interpretation |
 | [examples/fmriprep_nilearn/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/fmriprep_nilearn/) | End-to-end fMRIPrep derivatives + on-demand `nilearn` volumetric atlas workflow (`manifest_template.yaml` and `run_fmriprep_workflow.py`) |
 | [examples/open_close/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/open_close/) | Open-Close (eyes closed vs open; IHB and Beijing): paired validation, bidirectional ML transfer (IHB ↔ China), the Brainnetome interpretation, and the experiments `atlas_stability/` (Schaefer vs native Brainnetome), `structural_prior/` (structural connectivity as an edge mask and as NI-TFNBS blocks) and `feature_stability/` (edge-only EO/EC models: post-fit feature importance and overlap at edge/anatomical/functional levels, with/without training-only ComBat) |
 

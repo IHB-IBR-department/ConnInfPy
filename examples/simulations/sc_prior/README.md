@@ -4,8 +4,7 @@
 Schaefer-100/200/400, their ordered labels and extraction sidecars. These are
 simulation fixtures, separate from the optional Brainnetome tractography maps.
 
-The matrices, labels and original JSON sidecars were relocated byte-for-byte.
-Original sidecars retain the paths recorded at extraction. `data/locations.json`
+The JSON sidecars retain the paths recorded at extraction. `data/locations.json`
 provides current paths and SHA256 hashes without rewriting that provenance.
 
 `extract_enigma_sc.py` regenerates fixtures with the optional ENIGMA Toolbox
@@ -20,4 +19,4 @@ python -m examples.simulations.sc_prior.phase0_feasibility
 ```
 
 Optional Brainnetome PM/SC originals live in the configured external directory;
-see [atlas resource ownership](../../../../docs/source/architecture.rst).
+see [atlas resource ownership](../../../docs/source/architecture.rst).

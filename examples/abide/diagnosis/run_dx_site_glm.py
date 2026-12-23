@@ -66,7 +66,7 @@ def run_dx_strat_d(data: dict, atlas: AtlasInfo, n_perm: int, seed: int,
         method="tfnbs",
         atlas=atlas,
         roi_ids=list(map(str, data["roi_names"])),
-        **tfnbs_kwargs("tfnbs", tfnbs_n, two_tailed),  # 2.0.0: exact integration, one two-sided family
+        **tfnbs_kwargs("tfnbs", tfnbs_n, two_tailed),  # exact integration, one two-sided family
         n_permutations=n_perm,
         rng=seed,
         use_mp=True,

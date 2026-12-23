@@ -7,7 +7,7 @@ on synthetic two-sample (with and without continuous nuisance covariates,
 both one-sided and ``-twotail``), one-sample/paired (``-ise``), and
 site-stratified (``-eb -within``) designs.
 
-Tail convention: ConnInfPy v2.0 defaults to ``two_tailed=True`` (joint
+Tail convention: ConnInfPy defaults to ``two_tailed=True`` (joint
 two-tailed max-statistic null across positive and negative tails), whereas
 PALM's default ``out_dat_tstat_fwep.csv`` without ``-twotail`` is one-sided.
 All one-sided PALM comparisons therefore pass ``two_tailed=False``
@@ -207,7 +207,7 @@ class TestPalmEquivalenceTwoSample(unittest.TestCase):
         Y_3d = _flat_to_3d(self.Y_flat, self.N)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # rng deprecation chatter
-            # ConnInfPy v2.0 defaults to two_tailed=True (joint two-tailed null);
+            # ConnInfPy defaults to two_tailed=True (joint two-tailed null);
             # PALM without -twotail outputs one-sided FWER p-values.
             res = compute_p_val_glm(
                 Y_3d, design_matrix=self.X, contrast=self.contrast,
@@ -329,7 +329,7 @@ class TestPalmEquivalenceOneSample(unittest.TestCase):
         Y_B_3d = _flat_to_3d(self.Y_B_flat, self.N)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            # ConnInfPy v2.0 defaults to two_tailed=True; PALM -ise without -twotail
+            # ConnInfPy defaults to two_tailed=True; PALM -ise without -twotail
             # produces one-sided FWER p-values.
             res = compute_p_val(
                 Y_A_3d, Y_B_3d, test_type="paired", method="tstat",
@@ -566,7 +566,7 @@ class TestPalmEquivalenceNuisanceGLM(unittest.TestCase):
 
 @unittest.skipUnless(_matlab_available(), SKIP_MSG)
 class TestPalmEquivalenceTwoTailed(unittest.TestCase):
-    """ConnInfPy v2.0 default two_tailed=True vs PALM `-twotail`."""
+    """ConnInfPy default two_tailed=True vs PALM `-twotail`."""
 
     @classmethod
     def setUpClass(cls):
@@ -604,7 +604,7 @@ class TestPalmEquivalenceTwoTailed(unittest.TestCase):
         Y_3d = _flat_to_3d(self.Y_flat, self.N)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            # Omit two_tailed to exercise ConnInfPy v2.0's default two_tailed=True.
+            # Omit two_tailed to exercise ConnInfPy's default two_tailed=True.
             res = compute_p_val_glm(
                 Y_3d, design_matrix=self.X, contrast=self.contrast,
                 stat_type="tstat", method="tstat",

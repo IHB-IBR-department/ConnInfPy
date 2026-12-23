@@ -34,7 +34,7 @@ of each BNA region with its most-overlapping Schaefer parcel. It checks consiste
 
 ## Analyses
 
-* **Inference:** paired TFNBS with the paper settings (per-tail, E = 0.4, H = 3, n = 10,
+* **Inference:** paired TFNBS with the paper settings (one two-sided family, E = 0.4, H = 3, n = 10,
   5,000 permutations, seed 42). The Schaefer full set is checked against matching stored paper maps.
 * **Annotation only:** the Schaefer result's arrays are unchanged by annotation.
   Also reported: attribution levels of the detected edges.

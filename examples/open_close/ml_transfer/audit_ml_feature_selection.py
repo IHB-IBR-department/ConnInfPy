@@ -1,5 +1,5 @@
 """
-§3.8 audit — summarise average cross-site AUC performance.
+Summarise average cross-site AUC performance.
 
 Compares the average out-of-sample AUC (averaged across IHB→China and China→IHB) 
 of topologically selected features vs. the all-edges baseline. 
@@ -60,7 +60,7 @@ def main() -> None:
         .reset_index(drop=True)
     )
 
-    print("\n§3.8 Cross-Site Average AUC (IHB <-> China):")
+    print("\nCross-Site Average AUC (IHB <-> China):")
     print("=" * 80)
     print(f"{'Selector':12s} {'Alpha':6s} {'Mean k':8s} {'Mean AUC':10s} {'Delta vs All'}")
     print("-" * 80)

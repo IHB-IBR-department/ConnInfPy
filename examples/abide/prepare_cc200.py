@@ -22,7 +22,7 @@ Differences from examples/abide/prepare_data.py (Schaefer-100):
 Partition rule ``cc200_annotate_rois_bna246_cerebellum_anatom_v1`` — no atlas resampling; the
 200 parcels are annotated against the Brainnetome reference shipped with ConnInfPy
 (``annotate_rois(..., reference=BrainnetomeReference.load(cerebellum="anatom"),
-support="parcel", space="MNI152NLin6Asym")``, see the CC200 audit §4):
+support="parcel", space="MNI152NLin6Asym")``):
   1. ``lobe == "Cerebellum"``                              -> 'Cerebellum'            (13)
   2. ``lobe == "Subcortical"`` and ``yeo7 == "not applicable"`` -> 'Subcortical'      (15)
   3. ``level == "unassigned"``                             -> 'Unassigned'             (7)

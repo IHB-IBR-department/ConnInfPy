@@ -95,7 +95,7 @@ def run_variant(
         harmonize="combat_site_dummies_glm",                   # Strategy D
         fisher_z=False,
         method="tfnbs",
-        **tfnbs_kwargs("tfnbs", tfnbs_n, two_tailed),   # 2.0.0: exact integration, one two-sided family
+        **tfnbs_kwargs("tfnbs", tfnbs_n, two_tailed),   # exact integration, one two-sided family
         n_permutations=n_perm,
         acceleration=None,
         rng=seed,

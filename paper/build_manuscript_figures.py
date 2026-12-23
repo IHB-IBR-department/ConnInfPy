@@ -1,4 +1,4 @@
-"""Build the 600 DPI manuscript figures for ConnInfPy 2.0.0.
+"""Build the 600 DPI manuscript figures for ConnInfPy.
 
 Outputs are written to BOTH:
   - paper/figures/<subdir>/<filename>
@@ -256,7 +256,7 @@ def build_fig2_fwer_calibration() -> None:
     axA.grid(axis="x", ls=":", alpha=0.4)
     axA.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), frameon=True, fontsize=6.8, ncol=3)
 
-    # Panel B: GLM 2.0.0 Joint Two-Sided
+    # Panel B: GLM Joint Two-Sided
     n_vals_b = [30, 60, 100]
     y_pos_b = np.arange(len(GLM_METHOD_ORDER))
     offsets_b = np.linspace(-0.22, 0.22, len(n_vals_b))

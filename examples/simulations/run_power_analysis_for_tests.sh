@@ -4,7 +4,7 @@
 # Uses the full server YAML config but overrides the expensive parameters
 # via CLI flags. CLI flags take priority over YAML values.
 #
-# This script uses the quick refactored YAML and overrides a few parameters
+# This script uses the quick YAML and overrides a few parameters
 # for a local smoke test:
 #   n_permutations=200, n_repeats=5, 3 scenarios, 4 ES
 #   Measured: ~1.4 min per (scenario, ES, repeat) on 16 cores (macOS)

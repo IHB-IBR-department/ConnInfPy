@@ -6,7 +6,7 @@ density only over structurally supported edges (``compute_p_val(edge_mask=...)``
 so FWER is controlled over that family.
 
 Native BNA-246 series (242 regions, GSR), IHB (84) and China EO vs counterbalanced
-EC1 (47); paired tests, positive = EC > EO; paper settings (per-tail, E = 0.4,
+EC1 (47); paired tests, positive = EC > EO; paper settings (two-sided family, E = 0.4,
 H = 3, n = 10, seed 42). NI-TFNBS blocks: Brainnetome Yeo-7 crosswalk + subcortex.
 
 E0  go/no-go: are |t| larger on SC-supported than unsupported pairs at matched

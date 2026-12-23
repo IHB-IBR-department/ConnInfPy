@@ -1,11 +1,11 @@
-# GLM Validation - ConnInfPy 2.0.0 Paper Configuration
+# GLM Validation - Paper Configuration
 #
 # Same grid as glm_config_1000.yaml (which stays untouched as the legacy
-# n=50 / per-tail record), calibrated to the 2.0.0 inference contract:   - exact TFNBS integration inside the permutation loop (tfnbs_n: null),
+# n=50 / per-tail record), with the default inference settings:   - exact TFNBS integration inside the permutation loop (tfnbs_n: null),
 #   - one two-sided family against the joint max-null (two_tailed: true),
 #   - e=0.4, h=3.0, start_thres=1.65 (package defaults), 1000 permutations.
 # `resume: true` makes every invocation skip cells already in the per-run
-# checkpoint / results CSV, so an interrupted overnight run simply continues.
+# checkpoint / results CSV, so an interrupted run simply continues.
 #
 # Usage:
 #   python examples/simulations/glm/glm_validation.py \
@@ -66,7 +66,7 @@ interest_confound_corr: 0.3
 confound_effect_size: 0.15
 confound_scenario: between_modules_dense
 
-# Method parameters: ConnInfPy 2.0.0 defaults (exact integration, two-sided family)
+# Method parameters: package defaults (exact integration, two-sided family)
 tfnbs_e: 0.4
 tfnbs_h: 3.0
 tfnbs_n: null

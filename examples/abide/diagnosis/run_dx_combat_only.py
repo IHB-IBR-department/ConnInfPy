@@ -71,7 +71,7 @@ def run_dx_combat_only(data: dict, atlas: AtlasInfo, n_perm: int, seed: int,
         harmonize=None,  # Already harmonized
         fisher_z=False,
         method="tfnbs",
-        **tfnbs_kwargs("tfnbs", tfnbs_n, two_tailed),  # 2.0.0: exact integration, one two-sided family
+        **tfnbs_kwargs("tfnbs", tfnbs_n, two_tailed),  # exact integration, one two-sided family
         n_permutations=n_perm,
         rng=seed,
         use_mp=True,

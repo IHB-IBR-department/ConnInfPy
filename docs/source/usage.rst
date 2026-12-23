@@ -6,9 +6,9 @@ design, prepares the input, optionally harmonizes sites, and runs permutation
 inference. The pipelines it is built from live in :mod:`conninfpy.stats` and
 share one contract: edge-wise statistics → topology-aware enhancement →
 permutation null → FWER / FDR-corrected p-values. :func:`conninfpy.analyze`
-tests positive and negative effects jointly against a two-sided null by
-default (see :doc:`approach`), while :mod:`conninfpy.stats` entry points keep
-separate per-tail nulls unless ``two_tailed=True`` is passed.
+and the :mod:`conninfpy.stats` entry points test positive and negative
+effects jointly against a two-sided null by default (see :doc:`approach`);
+``two_tailed=False`` keeps separate per-tail nulls.
 
 Quick reference:
 
@@ -73,12 +73,12 @@ Input conventions
   ``positive`` / ``negative`` / ``method`` / ``n_permutations`` /
   ``acceleration`` / ``wall_time_s`` attributes and edge-table exports.
   ``analyze()`` wraps one in an :class:`~conninfpy.analysis.AnalyzeResult`
-  (``.inference``, plus ``flags`` and ComBat diagnostics). The legacy v1.x
+  (``.inference``, plus ``flags`` and ComBat diagnostics). The legacy
   keys ``'g2>g1'`` / ``'g1>g2'`` remain readable with a
-  :class:`DeprecationWarning` until v2.1. F-stat omnibus tests return
+  :class:`DeprecationWarning`. F-stat omnibus tests return
   ``{'omnibus': arr}``.
 - Every entry point shares the defaults in :mod:`conninfpy.defaults`
-  (1000 permutations, exact empirical p-values).
+  (1000 permutations, empirical permutation p-values).
 
 Connectivity from time series
 -----------------------------
@@ -136,8 +136,9 @@ file, use ``connectivity: {kind: partial_correlation, shrinkage: oas}`` when
 the manifest returns raw time series. A loader that constructs matrices itself
 must instead receive its settings in the manifest. In the app, choose the
 estimator and shrinkage before loading. Fisher transformation remains an
-independent option. The built-in demo picker contains ABIDE-mini and OpenClose;
-other datasets can be loaded through a manifest.
+independent option. The built-in demo picker contains ABIDE-mini and OpenClose,
+plus NBS-Schizophrenia outside public mode; other datasets can be loaded through
+a manifest.
 
 Phenotype tables
 ----------------
@@ -297,13 +298,9 @@ dropout) has undefined correlations. ConnInfPy never treats them as zero.
   untested when its pattern has fewer than 2 residual degrees of freedom or
   the contrast is not estimable on its subjects (e.g. a two-group contrast
   where one group lacks the edge); a site whose subjects all lack an edge
-  simply drops out of the site dummies. In 1,000 simulated nulls (36
-  subjects at 3 sites, ComBat + site dummies, within-site permutation, 30 %
-  of subjects missing one region) FWER stayed within Monte-Carlo error of
-  0.05, as on the complete data (every 95 % interval includes 0.05).
-  This simulation covers that design and missingness mechanism. It does
-  not establish joint error control for arbitrary overlapping patterns
-  or for missingness driven by unobserved connectivity.
+  simply drops out of the site dummies. Joint error control is not established for
+  arbitrary overlapping patterns or for missingness driven by unobserved
+  connectivity.
 - **ComBat** (``combat_harmonize(..., missing='available_case')``, and the
   ComBat strategies of ``analyze``) estimates every quantity per feature from
   the subjects who have it. A site with fewer than 2 subjects for a feature
@@ -342,7 +339,7 @@ t-test pipeline — :func:`compute_p_val`
 ---------------------------------------
 
 The simplest entry point. Computes per-edge t-statistics, applies an
-enhancement operator, builds a permutation null of per-tail max
+enhancement operator, builds a permutation null of max
 statistics, and returns FWER- or FDR-corrected p-maps with the +1
 Phipson–Smyth correction.
 
@@ -468,14 +465,12 @@ which is conservative when one of them has a real effect.
    results["age"].positive          # (N, N) FWER p-map
    results["age"].n_significant(0.05)
 
-For ``K`` contrasts the wall-time is roughly that of a single
-:func:`compute_p_val_glm`` call rather than ``K`` calls — typically a
-3× speedup for the canonical age + sex + motion design.
+The permutation indices are drawn once and shared by all contrasts; each
+contrast is still refitted against its own reduced model, so the cost grows
+with the number of contrasts.
 
-By default the reduced model excludes any column touched by *any*
-contrast in the dictionary. Pass ``nuisance_contrast=`` to override
-explicitly, e.g. when you want sex and motion treated as nuisance for
-the age contrast even though you also test them separately. F-stat /
+Pass ``nuisance_contrast=`` to replace the per-contrast reduced models with
+one shared reduced model. F-stat /
 multi-row contrasts are unsupported in this wrapper — call
 :func:`compute_p_val_glm` once per omnibus test.
 
@@ -549,7 +544,7 @@ both accept:
 ==================  ================================================================
 ``method``          Operator
 ==================  ================================================================
-``'tstat'``         No enhancement; per-tail max-statistic FWER on raw t / β / F
+``'tstat'``         No enhancement; max-statistic FWER on raw t / β / F
 ``'tfnbs'``         Threshold-Free NBS (Baggio 2018)
 ``'nbs'``           Classical Network-Based Statistic (Zalesky 2010); supply
                     default ``threshold=3.0`` and ``nbs_stat='extent'`` or ``'intensity'``;
@@ -562,7 +557,8 @@ both accept:
                     supply ``net_labels=``
 ``'fbc_tfnbs'``     Functional-Block-Clustering TFNBS (this work); hard block
                     prior; supply ``net_labels=``, ``min_cluster_size=3``
-``'bh_fdr'``        Parametric Benjamini–Hochberg FDR (no permutation)
+``'bonferroni'``    Parametric Bonferroni FWER, no permutation (:func:`compute_p_val` only)
+``'bh_fdr'``        Parametric Benjamini–Hochberg FDR, no permutation (:func:`compute_p_val` only)
 ``'bh_fdr_perm'``   Empirical edge-wise BH-FDR via permutation null
 ==================  ================================================================
 
@@ -618,10 +614,10 @@ Set ``acceleration='gpd'`` (or ``'gamma'``) on either pipeline to use a
 fitted parametric tail (Generalized Pareto Distribution, Winkler 2016b)
 where the permutation count is too coarse: statistics reached by fewer
 than 10 null maxima get the fitted p-value, all others keep the exact
-permutation p-value. This makes ~200 permutations usable for exploration
-(~25× faster than ~5000). A goodness-of-fit guard (Anderson–Darling on
+permutation p-value. This makes ~200 permutations usable for
+exploration. A goodness-of-fit guard (Anderson–Darling on
 tail exceedances) falls back to permutation p-values when the GPD does
-not fit cleanly. Report exact p-values from a large run.
+not fit cleanly. Report empirical p-values from a large run.
 
 TFNBS integration
 -----------------
@@ -854,8 +850,8 @@ The main-header *Workspace* menu and the results export both write a
 versioned, pickle-free ``workspace/`` layer
 (``workspace/manifest.json`` + ``workspace/state.json`` + ``workspace/arrays/arrays.npz``
 loaded strictly with ``allow_pickle=False``). ``workspace/manifest.json`` declares
-``kind`` and ``workspace_schema_version``; the current schema is version 2, and
-every other version is rejected before anything is applied. The declared version
+``kind`` and ``workspace_schema_version``; the current schema is version 2, version 1
+is also read, and every other version is rejected before anything is applied. The declared version
 must be a JSON integer in both manifests, and every declared section must be a
 JSON object: a document typed otherwise (for example ``[]`` where an object
 belongs, or ``2.0`` instead of ``2``) is rejected as malformed before the active
@@ -1192,10 +1188,9 @@ distance check, evidence packet, connectograms):
   otherwise the Brainnetome division of the tissue each ROI covers. ``yeo7``
   keeps the Brainnetome crosswalk for reference. ``AtlasInfo.bna_246()`` carries
   the same Brainnetome division (``networks='yeo7'`` by default,
-  ``'yeo17'``, or ``'lobe'`` for the lobe grouping). **Changed in October
-  2026:** ``bna_246()`` previously grouped by lobe; network-pair summaries,
+  ``'yeo17'``, or ``'lobe'`` for the lobe grouping). Network-pair summaries,
   network columns of edge tables and network-ordered figures of BNA-246 data
-  now follow the Yeo-7 division unless ``networks='lobe'`` is passed.
+  follow the Yeo-7 division unless ``networks='lobe'`` is passed.
 
 - **Support, not points.** A 6 mm sphere usually covers 2–4 Brainnetome
   regions, and a parcel's centroid can lie outside the parcel, so each ROI
@@ -1317,9 +1312,9 @@ Independent post-analysis summaries
 -----------------------------------
 
 ``ResultBundle`` snapshots a completed result for descriptive reporting without
-original observations, permutation arrays, or statistic/enhanced maps. It uses
-an explicit schema version and trusted Python pickle; never load an untrusted
-pickle. New inference results capture their eligible, effect-estimable and
+original observations, permutation arrays, or statistic/enhanced maps. It is
+saved as a pickle-free ZIP archive with an explicit schema version; legacy
+pickle bundles are rejected. New inference results capture their eligible, effect-estimable and
 actually-tested masks, correction family, model/contrast identity and available
 ROI metadata at the original producer call, so ``result.to_bundle()`` needs no
 manual reconstruction. ``analyze``, ``compute_p_val``, ``compute_p_val_glm``

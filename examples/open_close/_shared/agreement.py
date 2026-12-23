@@ -1,7 +1,7 @@
 """Shared agreement-metric helpers for the validation audit scripts.
 
 The four audit scripts under ``abide/`` and
-``open_close/`` each used to re-implement the same
+``open_close/`` share the same
 agreement quartet with minor formatting variations. This module collects
 the canonical implementations so the audits stay consistent.
 
@@ -27,7 +27,7 @@ block_mass
 block_mass_correlation
     Pearson on the upper-triangle of two block-mass matrices.
 agreement_quartet
-    The full §2.5 bundle: Jaccard (observed + random baseline +
+    The full agreement bundle: Jaccard (observed + random baseline +
     Fisher exact), Spearman on ``−log10 p``, top-{10, 50, 100, 500}
     concordance, and block-mass Pearson. Returns a single dict.
 
@@ -158,7 +158,7 @@ def agreement_quartet(
     alpha: float = 0.05,
     topk_values: tuple = _TOPK_DEFAULTS,
 ) -> Dict[str, float]:
-    """The §2.5 agreement bundle on two full ``(N, N)`` p-value maps.
+    """The agreement bundle on two full ``(N, N)`` p-value maps.
 
     Returns
     -------

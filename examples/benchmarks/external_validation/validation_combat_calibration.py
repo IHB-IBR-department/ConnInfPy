@@ -1,4 +1,4 @@
-"""Tier-2 quick — site_dummies_glm calibration smoke at minimal configuration.
+"""Quick site_dummies_glm calibration smoke at minimal configuration.
 
 One pipeline (site_dummies_glm: single-stage GLM with site as nuisance,
 no ComBat) exercised end-to-end at a small-but-realistic cell:
@@ -10,18 +10,18 @@ no ComBat) exercised end-to-end at a small-but-realistic cell:
 
 Wall budget at the time of writing: ~50 × 0.7 s ≈ 1 min. Gated behind
 ``CONNINFPY_SKIP_SLOW_CI=1`` to keep the per-commit suite fast; runs
-locally / on nightly CI / before kicking off the PR-cal overnight.
+locally; it is not part of the test suite or CI.
 
 What this test does NOT do:
 
 - It does **not** make a tight calibration claim. At 50 reps the
   binomial 2σ around α=0.05 is ~0.06; the assertion is the loose
   bound FWER < 0.20, which only rules out catastrophic regressions.
-  The full multi-site calibration driver is where the calibrated number
-  for the toolbox-paper figure lives.
+  A calibrated number needs a full
+  multi-site run with many more replicates.
 - It does **not** cover the ComBat arms. Add parallel test files
-  for ``combat_only`` / ``combat_site_dummies_glm`` later if the
-  PR-cal driver wants a per-strategy timing assertion.
+  for ``combat_only`` / ``combat_site_dummies_glm`` if a
+  per-strategy timing assertion is needed.
 
 Why site_dummies_glm and not a ComBat arm for the quick test: it has no ComBat
 step, so its wall time is the lower bound and a wall-time regression
@@ -52,7 +52,7 @@ SKIP_SLOW_MSG = "Skipped: CONNINFPY_SKIP_SLOW_CI=1 set."
 
 
 # ABIDE-realistic small cell. Keep the parameters here in one block so
-# the PR-cal driver can copy them verbatim when scaling up.
+# a larger calibration run can copy them verbatim.
 N_SUBJECTS = 100
 N_ROIS = 100                 # Schaefer-100; 4 950 edges
 N_SITES = 4
@@ -68,8 +68,6 @@ N_REPS = 50                  # binomial 2σ ≈ 0.06 around α=0.05
 PER_REP_WALL_BUDGET_S = 5.0
 
 # Loose FWER bound: rules out catastrophic regressions only.
-# A future PR-cal nightly will report the actual point estimate with
-# ~5× tighter MC error.
 FWER_LOOSE_BOUND = 0.20
 
 
@@ -126,7 +124,7 @@ class TestSiteDummiesGlmQuickCalibration(unittest.TestCase):
         ci = (max(0.0, fwer - 1.96 * se), min(1.0, fwer + 1.96 * se))
 
         # Diagnostic line — printed even on pass so the operator sees
-        # the actual number before running the full PR-cal overnight.
+        # the actual number.
         msg = (
             f"\n[site_dummies_glm quick calibration]\n"
             f"  Cell: N={N_SUBJECTS}, K={N_SITES}, Schaefer-{N_ROIS}, "
@@ -159,8 +157,8 @@ class TestSiteDummiesGlmQuickCalibration(unittest.TestCase):
                 f"site_dummies_glm empirical FWER ({fwer:.3f}) exceeds the loose "
                 f"bound ({FWER_LOOSE_BOUND}). This is a serious regression "
                 f"in the GLM/permutation core — site_dummies_glm should be "
-                f"approximately calibrated under H₀. The PR-cal overnight "
-                f"will report the tighter number; this test exists to "
+                f"approximately calibrated under H₀. This test does not "
+                f"estimate calibration tightly; it exists to "
                 f"catch catastrophic regressions only."
             ),
         )
