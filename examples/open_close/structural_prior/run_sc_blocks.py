@@ -84,7 +84,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="500 permutations")
     ap.add_argument("--output", type=Path, default=OUT)
-    ap.add_argument("--report", type=Path, help="Optional Markdown report path in the project vault")
+    ap.add_argument("--report", type=Path, help="Optional Markdown report output path")
     args = ap.parse_args()
     OUT = args.output.resolve()
     n_perm = 500 if args.quick else 5000

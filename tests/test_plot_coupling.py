@@ -1,4 +1,4 @@
-"""Tests for the descriptive coupling-class plot (NETSTAT-49).
+"""Tests for the descriptive coupling-class plot.
 
 The classes are read from :meth:`InferenceResult.coupling` only; the plot
 must not reclassify, and homotopy markers must come from BNA metadata

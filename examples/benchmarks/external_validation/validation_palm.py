@@ -54,8 +54,8 @@ from conninfpy.stats.glm import compute_glm_stat
 # or PALM is unavailable, so CI on machines without MATLAB stays green.
 # ---------------------------------------------------------------------------
 
-DEFAULT_MATLAB_BIN = "/Applications/MATLAB_R2025a.app/bin/matlab"
-DEFAULT_PALM_DIR = str(Path.home() / "Work" / "tools" / "palm-alpha119")
+DEFAULT_MATLAB_BIN = shutil.which("matlab") or ""
+DEFAULT_PALM_DIR = ""
 
 MATLAB_BIN = os.environ.get("CONNINFPY_MATLAB_BIN", DEFAULT_MATLAB_BIN)
 PALM_DIR = os.environ.get("CONNINFPY_PALM_DIR", DEFAULT_PALM_DIR)

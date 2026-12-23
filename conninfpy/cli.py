@@ -1230,7 +1230,7 @@ def run(
             "resolved_strategy": getattr(res, "resolved_strategy", None),
             "combat_diagnostics": res.combat_diagnostics,
             "design_diagnostics": res.design_diagnostics,
-            # NETSTAT-28: additive descriptive side-car (absent unless opted in).
+            # Additive descriptive side-car (absent unless opted in).
             "motion_qc": getattr(res, "motion_qc", None),
             "missing_report": missing_summary,
             "fisher": (prov.get("fisher") if isinstance(prov, dict) else None),
@@ -1707,7 +1707,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_cmp.add_argument("--drop-missing", action="store_true", help="explicitly exclude rows with missing design values (--group/--interest)")
     p_cmp.add_argument("--dry-run", action="store_true", help="validate sample, exclusions, design, site policy, atlas, and seed without writing files or running permutations")
     p_cmp.add_argument("--force", action="store_true", help="overwrite an existing non-empty --out directory")
-    p_cmp.add_argument("--plot", action="store_true", help="render separate per-tail connectograms via NETSTAT-96")
+    p_cmp.add_argument("--plot", action="store_true", help="render separate per-tail connectograms")
 
     p_infl = sub.add_parser(
         "influence",

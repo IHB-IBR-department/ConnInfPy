@@ -20,7 +20,7 @@ contribution is a 0/1 indicator summed as float64 (exact below 2**53)
 and chunks fold in seed order, the totals are bitwise identical to a
 serial fold over the same seeds.
 
-Progress and cancellation (NETSTAT-27) are parent-side only: the parent
+Progress and cancellation are parent-side only: the parent
 reports ``(done, total)`` at chunk boundaries for permutations that were
 actually folded, and checks a parent-side cancel callable before handing
 out the next chunk. Nothing but ordinary per-seed / per-chunk results

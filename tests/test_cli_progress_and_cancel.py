@@ -1,4 +1,4 @@
-"""NETSTAT-27: ``conninfpy info`` reports resources and honest unknowns.
+"""``conninfpy info`` reports resources and honest unknowns.
 
 Isolated subprocess with its own temporary environment: the command must not
 create a numba cache for diagnostics, must not change anything on the user's
@@ -50,7 +50,7 @@ def test_info_reports_worker_context_without_starting_a_pool(tmp_path):
 def test_info_cache_presence_is_not_a_hit_and_writes_no_cache(tmp_path):
     """``info`` creates no cache directory, writes no entries, claims no hit.
 
-    NETSTAT-27 R1-5 (round 2): enhancement kernels enable numba caching
+    enhancement kernels enable numba caching
     lazily on first real use, so neither the package import nor this command
     creates the configured cache directory. With a nonexistent
     ``NUMBA_CACHE_DIR`` the directory must still be absent afterwards, and

@@ -8,24 +8,28 @@ metadata, so ``pip`` refuses other versions instead of failing later inside
 From PyPI
 ---------
 
+In an activated virtual environment, install the Python API and CLI from
+`PyPI <https://pypi.org/project/conninfpy/>`_ and check the installation.
+
 .. code-block:: bash
 
     python -m pip install conninfpy
+    conninfpy info
+    conninfpy selftest
 
-To add the Streamlit app, quote the extra so the shell does not treat ``[app]``
-as a glob pattern:
+For the interactive workspace, install the app extra. It includes the API
+and CLI. The app runs locally and opens in a browser.
 
 .. code-block:: bash
 
     python -m pip install "conninfpy[app]"
+    conninfpy app
 
-Dependencies are resolved on installation; a source checkout is not needed.
+For a specific version, use a pin such as
+``python -m pip install "conninfpy[app]==1.1.1"``.
 
 From a clone (development version)
 ----------------------------------
-
-Use this to work on ConnInfPy itself or to try changes that are not released
-yet:
 
 .. code-block:: bash
 
@@ -38,25 +42,17 @@ yet:
 From a built artifact
 ----------------------
 
-After ``python -m pip install build``, ``python -m build`` produces
-``dist/conninfpy-<version>-py3-none-any.whl`` and
-``dist/conninfpy-<version>.tar.gz``. Either installs with its dependencies and
-the bundled atlas data, and the checkout is no longer needed afterwards. Run
-these commands from the folder containing the built files:
+After ``python -m pip install build``, run ``python -m build`` from the
+repository root to create a wheel and source distribution in ``dist/``.
+Install either file with ``python -m pip install <path>``, replacing
+``<path>`` with the actual filename. For the app extra, use a direct
+reference to the wheel, for example on macOS or Linux:
 
 .. code-block:: bash
 
-    python -m pip install build
-    python -m build
-    python -m pip install ./conninfpy-<version>-py3-none-any.whl   # or the .tar.gz
-
-To add the Streamlit app when installing a wheel, use a quoted PEP 508 direct
-reference so ``[app]`` is not lost to shell globbing (appending ``[app]`` to a
-plain wheel filename does not select the extra):
-
-.. code-block:: bash
-
-    python -m pip install "conninfpy[app] @ file://$(pwd)/conninfpy-<version>-py3-none-any.whl"
+    # In a clean build directory with exactly one wheel
+    set -- dist/conninfpy-*.whl
+    python -m pip install "conninfpy[app] @ file://$(pwd)/$1"
 
 Optional extras
 ---------------
@@ -70,22 +66,21 @@ Extra              Adds
 ``[dev]``          ``pytest``, Sphinx and the other tools used to test and build the docs
 =================  ==============================================================
 
-For example ``python -m pip install "conninfpy[app,dev]"``, or
-``python -m pip install -e ".[app,dev]"`` inside a clone. Contributor setup is
+For example ``python -m pip install -e ".[app,dev]"``. Contributor setup is
 described in ``CONTRIBUTE.md``.
 
 Data archive (optional)
 -----------------------
 
-The single data archive is ``conninfpy-demo-v2.zip``; it contains
+The example archive (shown as ``zenodo.zip``) contains
 ``visualization/START_HERE.html`` and a two-CSV connectogram example. There is
 no second archive and no nested ZIP. From the folder containing the archive,
 verify it without writing anything, then extract only that component:
 
 .. code-block:: bash
 
-    conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --verify-only
-    conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --dest ./work
+    conninfpy download-examples --from-file ./zenodo.zip --dataset visualization --verify-only
+    conninfpy download-examples --from-file ./zenodo.zip --dataset visualization --dest ./work
     cd work/visualization
     conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --preview-only
     conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --out example.png
@@ -111,7 +106,7 @@ Core: ``numpy``, ``scipy``, ``pandas``, ``matplotlib``,
 
    .. code-block:: bash
 
-       python -m pip install conninfpy --no-deps
+       python -m pip install -e . --no-deps
        python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2"
 
    Which code runs instead depends on the method and scoring path: exact TFNBS

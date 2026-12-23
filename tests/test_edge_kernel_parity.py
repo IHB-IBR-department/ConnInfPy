@@ -1,4 +1,4 @@
-"""NETSTAT-35 closing suite (AC1): degenerate, tie, empty, signed-only and ID cases.
+"""degenerate, tie, empty, signed-only and ID cases.
 
 Every case runs the same inputs through two *permutation* implementations:
 
@@ -530,7 +530,7 @@ def test_no_numba_ties_and_use_mp_together(method, extra, module):
 
 
 # ---------------------------------------------------------------------------
-# 7. Stitching with NETSTAT-31 paired IDs: alignment happens before the
+# 7. Stitching with paired IDs: alignment happens before the
 #    edge-vector path, and unordered ID containers are rejected
 # ---------------------------------------------------------------------------
 

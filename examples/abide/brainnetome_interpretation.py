@@ -65,7 +65,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="500 permutations (smoke test)")
     ap.add_argument("--analyses", nargs="+", default=list(ANALYSES), choices=list(ANALYSES))
-    ap.add_argument("--report", type=Path, help="Optional combined Markdown report path in the project vault")
+    ap.add_argument("--report", type=Path, help="Optional combined Markdown report output path")
     args = ap.parse_args()
     n_perm = 500 if args.quick else 5000
     data = dict(np.load(ABIDE_FILE, allow_pickle=True))

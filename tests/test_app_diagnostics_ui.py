@@ -1,4 +1,4 @@
-"""Tests for NETSTAT-22: design_diagnostics wiring, accurate flags, UI summaries, and provenance round-trip."""
+"""Tests for design_diagnostics wiring, accurate flags, UI summaries, and provenance round-trip."""
 
 from __future__ import annotations
 

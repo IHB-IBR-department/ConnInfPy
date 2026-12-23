@@ -1,7 +1,6 @@
 """Open-Close inference restricted to structurally supported edges (binarised Brainnetome SC).
 
-Implements the structural part of the vault plan
-``openclose_gsr_sc_followup_plan_2026-10-10``. The idea: binarise the Brainnetome
+Binarises the Brainnetome
 structural connectivity (SC) and compute TFNBS cluster support and NI-TFNBS block
 density only over structurally supported edges (``compute_p_val(edge_mask=...)``),
 so FWER is controlled over that family.
@@ -70,7 +69,7 @@ def main():
     ap.add_argument("--masks", type=int, default=None, help="random masks for E3 (default 40; quick 10)")
     ap.add_argument("--nulls", type=int, default=None, help="null datasets for E4 (default 200; quick 20)")
     ap.add_argument("--output", type=Path, default=OUT)
-    ap.add_argument("--report", type=Path, help="Optional Markdown report path in the project vault")
+    ap.add_argument("--report", type=Path, help="Optional Markdown report output path")
     args = ap.parse_args()
     OUT = args.output.resolve()
     stages = set(args.stage.split(","))
@@ -186,7 +185,7 @@ def _binom_ci(k, n):
 def report(n_perm, n_masks, n_null, null_perm, n_boot, report_path: Path):
     L = ["# Open-Close inference restricted to structurally supported edges\n",
          f"Native BNA-246 (242 regions, GSR); IHB 84, China EC1 47; paired, positive = EC > EO; "
-         f"{n_perm} permutations; seed {SEED}. Plan: `openclose_gsr_sc_followup_plan_2026-10-10` (vault).\n"]
+         f"{n_perm} permutations; seed {SEED}.\n"]
     if (OUT / "masks.csv").exists():
         L.append("\n## Masks\n\n" + _md(pd.read_csv(OUT / "masks.csv")) + "\n")
     if (OUT / "e0_enrichment.csv").exists():

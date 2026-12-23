@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pickle
 import re
 import shutil
@@ -608,7 +609,10 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
     )
 
     ref_suit = BrainnetomeReference.load(cerebellum="anatom")
-    cc200_img = "/Users/irina/nilearn_data/ABIDE_pcp/cc200_roi_atlas.nii.gz"
+    cc200_img = os.environ.get(
+        "CC200_ATLAS_PATH",
+        str(Path.home() / "nilearn_data" / "ABIDE_pcp" / "cc200_roi_atlas.nii.gz"),
+    )
     rois_suit = annotate_rois(
         reference=ref_suit,
         names=roi_names,

@@ -4,7 +4,7 @@ Validates directory-based connectivity matrices and phenotype tables with
 strict one-to-one alignment, explicit exclusions, unambiguous contrast
 resolution, explicit site policy, dry-run inspection, replayable
 ``manifest.yaml`` + ``analysis.yaml`` emission, and optional per-tail
-``NETSTAT-96`` connectogram plotting.
+connectogram plotting.
 """
 
 from __future__ import annotations
@@ -386,7 +386,7 @@ def _render_compare_plots(
     ref_val: Any = None,
     interest_col: str | None = None,
 ) -> list[Path]:
-    """Plot each tested tail separately via the shared NETSTAT-96 external path."""
+    """Plot each tested tail separately via the shared external connectogram path."""
     import matplotlib
 
     matplotlib.use("Agg")

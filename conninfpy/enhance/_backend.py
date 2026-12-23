@@ -20,7 +20,7 @@ except ImportError:
     _numba_njit = None
 
 
-# NETSTAT-27 R1-5: numba's ``@njit(cache=True)`` creates the configured cache
+# numba's ``@njit(cache=True)`` creates the configured cache
 # directory at decoration time, i.e. while ``import conninfpy`` runs — even
 # for pure diagnostics such as ``conninfpy info``. Kernels are therefore
 # decorated without caching here, and caching is enabled lazily on the first
@@ -101,8 +101,8 @@ _SUPPRESS_WARNINGS: ContextVar[bool] = ContextVar(
 @contextmanager
 def _enhance_call_scope() -> Iterator[Dict[str, Any]]:
     """Scope diagnostic deduplication and executed-backend tracking to one user call."""
-    # First real enhancement use activates numba kernel caching (NETSTAT-27
-    # R1-5); package import and diagnostics never create the cache directory.
+    # First real enhancement use activates numba kernel caching;
+    # package import and diagnostics never create the cache directory.
     _enable_kernel_caching()
     existing = _ENHANCE_CTX.get()
     if existing is not None:

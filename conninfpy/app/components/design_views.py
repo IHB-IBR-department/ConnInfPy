@@ -1,4 +1,4 @@
-"""Desktop Design and Analysis views for the ConnInfPy app (NETSTAT-111).
+"""Desktop Design and Analysis views for the ConnInfPy app.
 
 Design owns the single model draft (research question, bindings, covariates,
 site handling, hypothesis and missing-observation policy) and renders a live,
@@ -2652,7 +2652,7 @@ def _render_analysis_view(base_atlas, tabs_list):
             n_processes = None if workers_choice == "auto" else int(workers_choice)
             st.caption(
                 "Resource measurements come only from the small bounded local benchmark "
-                "recorded in the NETSTAT-27 evidence note (<=24 observations, <=64 permutations, "
+                "(<=24 observations, <=64 permutations, "
                 "<=2 workers); they are not universal limits. For large runs use the CLI "
                 "(`conninfpy run`) and set n_processes explicitly."
             )

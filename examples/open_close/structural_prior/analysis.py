@@ -1,7 +1,6 @@
 """Open-Close inference restricted to structurally supported edges (binarised Brainnetome SC).
 
-Implements the structural part of the vault plan
-``openclose_gsr_sc_followup_plan_2026-10-10``. The idea: binarise the Brainnetome
+Binarises the Brainnetome
 structural connectivity (SC) and compute TFNBS cluster support and NI-TFNBS block
 density only over structurally supported edges (``compute_p_val(edge_mask=...)``),
 so FWER is controlled over that family.

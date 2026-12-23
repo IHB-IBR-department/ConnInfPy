@@ -1,4 +1,4 @@
-"""NETSTAT-27: real spawn/forkserver cancellation, cleanup and restart.
+"""real spawn/forkserver cancellation, cleanup and restart.
 
 No mocked pools: every check below starts actual worker processes, cancels at
 a permutation chunk boundary, and asserts that the children are terminated and

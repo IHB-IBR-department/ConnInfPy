@@ -37,7 +37,7 @@ import pandas as pd
 
 
 WORKSPACE_ARCHIVE_KIND = "conninfpy-workspace"
-# Version 2 drops the retired LLM narrative surface (NETSTAT-39) from the
+# Version 2 drops the retired LLM narrative surface from the
 # contract. Version 1 archives stay readable: their narrative/LLM fields are
 # skipped and reported, never restored.
 WORKSPACE_SCHEMA_VERSION = 2
@@ -84,7 +84,7 @@ LEGACY_TAB_REDIRECTS = {
     "5. Help & Documentation": "6. Workspace Documentation",
 }
 
-# Fields of the retired LLM narrative report (NETSTAT-39). They are never
+# Fields of the retired LLM narrative report. They are never
 # exported and never restored; values found in an old archive are skipped and
 # reported as legacy, so no narrative state, token, or widget can be revived.
 LEGACY_NARRATIVE_ANNOTATION_KEYS = (
@@ -675,7 +675,7 @@ class _Codec:
                 "design_diagnostics": self.encode(value.design_diagnostics, hint=f"{hint}_design"),
                 "flags": self.encode(list(value.flags), hint=f"{hint}_flags"),
                 "resolved_strategy": self.encode(value.resolved_strategy, hint=f"{hint}_strategy"),
-                # NETSTAT-28: additive opt-in descriptive side-car. Absent in
+                # Additive opt-in descriptive side-car. Absent in
                 # older states (decoded as None), never reconstructed.
                 "motion_qc": self.encode(getattr(value, "motion_qc", None), hint=f"{hint}_motion_qc"),
             }
@@ -841,7 +841,7 @@ class _Codec:
             "combat_diagnostics", "e_grid", "h_grid", "missing_report",
             "block_report", "component_report", "two_tailed", "tested_tail",
             "tail_selection", "beta", "design", "analysis_provenance",
-            # NETSTAT-32 Monte-Carlo precision contract. Listed explicitly (not
+            # Monte-Carlo precision contract. Listed explicitly (not
             # left to the `extra` catch-all) so a restore cannot silently drop
             # counts/kind/RNG/space; absent keys in an older archive decode as
             # None = "unavailable", never as an inferred value.
@@ -869,7 +869,7 @@ class _Codec:
             "preserve_provided", "strata_provided", "combat_diagnostics",
             "missing_report", "block_report", "component_report", "beta",
             "design", "analysis_provenance",
-            # See _encode_inference_result: explicit NETSTAT-32 contract.
+            # See _encode_inference_result: explicit precision contract.
             "exceedance_counts", "count_kind", "rng_provenance",
             "permutation_space",
         )
@@ -1067,7 +1067,7 @@ class _Decoder:
                 "combat_diagnostics", "e_grid", "h_grid", "missing_report",
                 "block_report", "two_tailed", "tested_tail", "tail_selection",
                 "beta", "design", "analysis_provenance", "component_report",
-                # NETSTAT-32: legacy archives simply omit these keys.
+                # Legacy archives simply omit these keys.
                 "exceedance_counts", "count_kind", "rng_provenance",
                 "permutation_space",
             }}
@@ -1085,7 +1085,7 @@ class _Decoder:
                 "preserve_provided", "strata_provided", "combat_diagnostics",
                 "missing_report", "block_report", "beta", "design",
                 "analysis_provenance", "component_report",
-                # NETSTAT-32: legacy archives simply omit these keys.
+                # Legacy archives simply omit these keys.
                 "exceedance_counts", "count_kind", "rng_provenance",
                 "permutation_space",
             }}
@@ -1316,14 +1316,14 @@ def build_workspace_archive(
     """Build a deterministic safe workspace ZIP archive (no pickle).
 
     When ``inference_result`` and ``run_plan`` are present, returns the unified
-    analysis-archive ZIP containing both the standard ``NETSTAT-24`` files and
+    analysis-archive ZIP containing both the standard analysis-archive files and
     the additive ``workspace/`` layer covered in root ``manifest.json``.
     Otherwise returns a clean workspace ZIP with ``workspace/*`` + root
     ``manifest.json``.
 
     This is the default workspace save path (sidebar *Save workspace*, Cloud
     save): it omits the separate ``result_bundle.zip`` member (and never writes
-    Python pickle files). The explicit ``NETSTAT-24`` *Download Full Analysis
+    Python pickle files). The explicit *Download Full Analysis
     Archive* button keeps calling ``build_analysis_archive`` directly
     (``include_bundle=True``) to include the pickle-free ``result_bundle.zip``.
     """

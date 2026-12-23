@@ -516,7 +516,7 @@ def test_read_only_local_fixture_cli_and_projection_modes(tmp_path):
         assert parc_nodes['coverage'].min() > 0.9
 
 
-def test_netstat95_control_order_17_3_42(tmp_path):
+def test_connectogram_control_order_17_3_42(tmp_path):
     """AC #7: verify pair 17-42 under order 17, 3, 42 in native BNA mode."""
     _require_bna_246_table()
     ids = ['17', '3', '42']

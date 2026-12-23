@@ -1,4 +1,4 @@
-"""Shared desktop navigation and density regressions for NETSTAT-112."""
+"""Shared desktop navigation and density regressions."""
 
 from pathlib import Path
 

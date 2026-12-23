@@ -6,7 +6,6 @@ parcellation? This folder compares two things:
 * **native Brainnetome parcellation**: signals measured in BNA-246 regions;
 * **Brainnetome annotation**: the same Schaefer-200 result, labelled with BNA anatomy.
 
-Plan: vault note `openclose_atlas_contrast_stability_plan_2026-10-10`.
 
 ## Branches
 
@@ -70,9 +69,9 @@ Everything is descriptive: no new hypothesis test, and the TFNBS correction is u
 
 ## Implementation and artifact reuse
 
-`adapter.py` defines study inputs, support and reporting memberships; `metrics.py` computes signed effects and bootstrap summaries; `inference.py` handles paired edge inference/cache validation; `reporting.py` creates figures and an optional vault narrative. The runner coordinates these components.
+`adapter.py` defines study inputs, support and reporting memberships; `metrics.py` computes signed effects and bootstrap summaries; `inference.py` handles paired edge inference/cache validation; `reporting.py` creates figures and an optional Markdown narrative. The runner coordinates these components.
 
-Use `--data-dir`, `--reference-dir`, `--schaefer-image` and `--output` to select inputs and artifact destinations. `--report` accepts an explicit Markdown path in the project vault; no narrative is written by default. Native BNA label images use the package resource resolver.
+Use `--data-dir`, `--reference-dir`, `--schaefer-image` and `--output` to select inputs and artifact destinations. `--report` accepts an explicit Markdown output path; no narrative is written by default. Native BNA label images use the package resource resolver.
 
 `--reuse` requires matching FC hashes, participant/ROI order, permutation budget, method settings and library source hashes, with valid map shapes. A quick cache cannot silently serve a full run. Older caches without metadata are rejected; their historical bytes remain unchanged until an explicit recomputation.
 

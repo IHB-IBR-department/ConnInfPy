@@ -1,11 +1,10 @@
-"""NETSTAT-48: cerebellar atlas data package and the BNA-preserving composite spike.
+"""cerebellar atlas data package and the BNA-preserving composite spike.
 
 Scope of this module is deliberately *test-only*: the prototype helpers below
 (``lattice_mapping``, ``gather_exact``, ``composite``, ``crosswalk``,
 ``companion_modality_status``) are not a public API and are not imported by
 ``conninfpy``. They pin the facts that a future optional companion layer must
-respect; the GO/NO-GO decision itself is recorded in the NETSTAT-48 evidence,
-not here.
+respect.
 
 Tiny fixture (built in ``tmp_path``, never committed): two 4x4x3 NIfTI images on
 the *same* 1 mm world lattice but with different orientation/origin, mirroring

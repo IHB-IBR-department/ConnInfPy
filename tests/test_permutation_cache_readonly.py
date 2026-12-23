@@ -1,4 +1,4 @@
-"""NETSTAT-27 R1-5 round 2: read-only diagnostics, caching preserved on runs.
+"""read-only diagnostics, caching preserved on runs.
 
 Owner-side complement to the writer's info() fix: enhancement kernels are
 decorated without ``cache=True`` and numba caching is enabled lazily on the

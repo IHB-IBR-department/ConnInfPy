@@ -1,4 +1,4 @@
-"""NETSTAT-27 round 3: launch-signature completeness (R2-1, R2-2, audit).
+"""launch-signature completeness.
 
 Scope: the GUI launch signature only. Engine/progress/cancel/CLI code is not
 touched in this round (``git diff 0e8745f -- conninfpy/`` is empty).

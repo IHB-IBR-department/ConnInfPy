@@ -1,4 +1,4 @@
-"""NETSTAT-37: mixed atlas fixtures and the honest limits of the spatial annotation.
+"""mixed atlas fixtures and the honest limits of the spatial annotation.
 
 The fixture is a synthetic 16x16x16 NIfTI (8 mm voxels, MNI-mm affine) with
 six non-sequential label values and a user LUT, plus one label that the LUT
@@ -103,7 +103,7 @@ def _image_and_lut(drop_lut_id=None):
 @functools.lru_cache(maxsize=None)
 def _atlas():
     img, lut = _image_and_lut(drop_lut_id=NO_LUT_ID)     # region_599 has no LUT record
-    return AtlasInfo.from_nifti(img, lut=lut, source="synthetic mixed atlas (NETSTAT-37 fixture)")
+    return AtlasInfo.from_nifti(img, lut=lut, source="synthetic mixed atlas (fixture)")
 
 
 @functools.lru_cache(maxsize=None)

@@ -89,7 +89,7 @@ def main():
     ap.add_argument("--atlas", default="schaefer200", choices=["schaefer200", "brainnetome"])
     ap.add_argument("--quick", action="store_true", help="500 permutations (smoke test)")
     ap.add_argument("--analyses", nargs="+", default=["openclose_ihb", "openclose_china"], choices=list(ANALYSES))
-    ap.add_argument("--report", type=Path, help="Optional combined Markdown report path in the project vault")
+    ap.add_argument("--report", type=Path, help="Optional combined Markdown report output path")
     args = ap.parse_args()
     n_perm = 500 if args.quick else 5000
     native = args.atlas == "brainnetome"

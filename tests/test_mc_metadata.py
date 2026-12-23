@@ -1,5 +1,5 @@
 """Monte-Carlo precision metadata: exceedance counts, Wilson intervals,
-permutation space and RNG provenance (NETSTAT-32).
+permutation space and RNG provenance.
 
 Synthetic only. The baseline test pins p-values bitwise against arrays
 computed with the unmodified code before the metadata was added; the
@@ -418,7 +418,7 @@ def _workspace_state(result, n_rois=4):
 
 
 def _remove_mc_fields_from_state_doc(state_doc):
-    """Simulate an archive written before the NETSTAT-32 attributes existed."""
+    """Simulate an archive written before the Monte Carlo metadata attributes existed."""
     node = state_doc["results"]["primary"]["inference_result"]
     for key in MC_FIELDS:
         node["attrs"].pop(key, None)

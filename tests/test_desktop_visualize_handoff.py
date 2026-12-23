@@ -1,4 +1,4 @@
-"""Focused NETSTAT-111 Visualize handoff regressions with synthetic results."""
+"""Focused Visualize handoff regressions with synthetic results."""
 import json
 from pathlib import Path
 

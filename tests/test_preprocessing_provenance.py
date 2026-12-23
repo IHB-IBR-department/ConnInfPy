@@ -1,4 +1,4 @@
-"""NETSTAT-29: preprocessing provenance, shared Fisher policies, floor docs.
+"""preprocessing provenance, shared Fisher policies, floor docs.
 
 Covers the four acceptance criteria with small oracles:
 
@@ -644,7 +644,7 @@ class TestPerformedFactsOverrideDeclarations:
         # Independent upstream facts and their declaration sources survive.
         assert record["gsr"] == {"value": False, "source": SOURCE_MANIFEST}
         assert record["tr_seconds"] == {"value": 2.0, "source": SOURCE_MANIFEST}
-        # The legacy connectivity provenance is unchanged NETSTAT-14 behaviour.
+        # The legacy connectivity provenance is unchanged behaviour.
         assert dataset.provenance["connectivity"] == {
             "kind": "correlation", "shrinkage": None, "standardize": True}
 

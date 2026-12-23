@@ -281,7 +281,7 @@ def test_reduce_nested_worker_runs_serially(worker_context):
 
 
 def test_reduce_batch_fold_never_holds_two_batches(worker_context):
-    """NETSTAT-33 rework: the previous batch is dead before the next is built.
+    """the previous batch is dead before the next is built.
 
     Weakref counter: while seeds of batch k+1 are produced, batch k must
     already be folded and dropped, so at most ``_FOLD_BATCH`` per-seed

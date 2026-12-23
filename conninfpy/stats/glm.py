@@ -955,7 +955,7 @@ def compute_p_val_glm(
     seeds = rng.randint(0, 2**32 - 1, size=n_permutations, dtype=np.int64)
 
     # ---- Build permutation task ----
-    # NETSTAT-34: the null needs only the E = N(N-1)/2 upper-triangle edges
+    # The null needs only the E = N(N-1)/2 upper-triangle edges
     # (the stack is exactly symmetric with a zero diagonal, see
     # check_connectivity), so each draw refits and scores an (n, E) edge
     # vector instead of rebuilding several (n, N, N) arrays. The observed
@@ -1489,7 +1489,7 @@ def compute_p_val_glm_multi(
     reference_shape = (N, N)
 
     # ---- Fixed-residuals reduced fits (one per distinct reduced model) ----
-    # NETSTAT-34 C2: the shared pass runs on (n, E) edge payloads — one
+    # The shared pass runs on (n, E) edge payloads — one
     # reduced fit + residual pair per distinct reduced model (a joint null
     # stores one, not K), reusing the bitwise-guaranteed C1 payload builder.
     # Each contrast then draws and scores its own (n, E) stack; no n x N**2

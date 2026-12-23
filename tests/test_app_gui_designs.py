@@ -1,4 +1,4 @@
-"""NETSTAT-26: guided GUI exposure of already-supported package designs.
+"""guided GUI exposure of already-supported package designs.
 
 One scientific question per run. No new statistical engine and no change to the
 numerical inference: the tests below check that the guided interface passes

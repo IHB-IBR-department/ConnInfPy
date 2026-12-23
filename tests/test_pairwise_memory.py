@@ -1,4 +1,4 @@
-"""NETSTAT-33: bounded-memory empirical p-values and streaming bh_fdr_perm.
+"""bounded-memory empirical p-values and streaming bh_fdr_perm.
 
 Two properties are pinned down here:
 

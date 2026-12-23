@@ -1,6 +1,6 @@
-"""NETSTAT-21 tests: shared defaults across UI, worker dispatch, and docs.
+"""tests: shared defaults across UI, worker dispatch, and docs.
 
-Also hosts the NETSTAT-86 fast public-API default regression (signature
+Also hosts the fast public-API default regression (signature
 inspection plus the tail-policy resolver — no simulation, no UI).
 """
 
@@ -287,7 +287,7 @@ def test_readme_and_start_thres_docstring_accuracy():
 
 
 # ---------------------------------------------------------------------------
-# NETSTAT-86: fast public-API default regression (no simulation, no UI).
+# fast public-API default regression (no simulation, no UI).
 # ---------------------------------------------------------------------------
 
 

@@ -3,13 +3,13 @@
 repository for the structural-prior validation pipeline.
 
 Run this script ONCE under an environment with `enigmatoolbox` installed
-(e.g. the `fmri-fitting` conda env on this machine); the resulting
+(in a Python environment with `enigmatoolbox` installed); the resulting
 ``.npy`` + ``.json`` sidecar pair is committed to the repo so that
 downstream validation does not require enigmatoolbox at runtime.
 
 Usage
 -----
-    conda activate fmri-fitting
+    conda activate <env-with-enigmatoolbox>
     python examples/simulations/sc_prior/extract_enigma_sc.py
 
 Outputs (under ``examples/simulations/sc_prior/data/``):

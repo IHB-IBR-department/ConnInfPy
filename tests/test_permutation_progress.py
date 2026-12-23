@@ -1,4 +1,4 @@
-"""NETSTAT-27: parent-side permutation progress and cooperative cancellation.
+"""parent-side permutation progress and cooperative cancellation.
 
 The progress callback reports permutations that were actually folded, in the
 parent process only; cancellation happens at a permutation chunk boundary and

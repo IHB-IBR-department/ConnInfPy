@@ -1,4 +1,4 @@
-"""NETSTAT-109 desktop layout, toolbar, banner and shared-scale regressions.
+"""desktop layout, toolbar, banner and shared-scale regressions.
 
 The screenshots and graphical abstract are durable evidence in the project vault;
 these tests pin the implementation-level contracts exercised by that evidence.

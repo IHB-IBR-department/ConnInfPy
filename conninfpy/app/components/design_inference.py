@@ -14,7 +14,7 @@ from conninfpy.app.utils.helpers import (
 class InferenceTask:
     """Background inference job with progress reporting.
 
-    NETSTAT-27: ``status`` also takes ``cancelled`` (a cooperative cancel at
+    ``status`` also takes ``cancelled`` (a cooperative cancel at
     a permutation chunk boundary, or a job superseded by a newer run). A
     cancelled task never carries a result: ``result``/``edges``/``run_plan``
     stay ``None`` so nothing can be published or exported from an
@@ -32,7 +32,7 @@ class InferenceTask:
         self.comp_edges = None
         self.run_plan = None
         self.error = None
-        # Parent-side progress / cooperative cancellation (NETSTAT-27).
+        # Parent-side progress / cooperative cancellation.
         self.cancel_event = threading.Event()
         self.cancel_reason = None
         self.generation = 0
@@ -1669,7 +1669,7 @@ def _run_inference_background(
             # The scale the inference ran on: the loaded one, never converted here.
             "analysis_scale": {"r": "correlation", "z": "fisher_z"}.get(input_kind),
             "preprocessing": preprocessing,
-            # NETSTAT-28: descriptive side-car opted in before this run (the
+            # Descriptive side-car opted in before this run (the
             # computed diagnostic itself rides on the result, not here).
             "motion_qc_enabled": motion_qc is not None,
             # Upstream Fisher transforms captured at load/button time (the
@@ -1694,7 +1694,7 @@ def _run_inference_background(
             "started_at": started_at_utc,
             "wall_time_s": getattr(getattr(res, "inference", res), "wall_time_s", None),
             "use_mp": bool(use_mp),
-            # NETSTAT-27 resource facts: requested vs engine-resolved workers.
+            # Resource facts: requested vs engine-resolved workers.
             # The BLAS library and which enhancement backend ran are not
             # measured, so they stay explicitly unknown.
             "n_processes_requested": n_processes,

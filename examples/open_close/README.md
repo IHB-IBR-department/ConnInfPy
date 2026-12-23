@@ -39,7 +39,7 @@ Outputs are git-ignored except publication plots and a few small summary tables.
 
 ## Brainnetome interpretation
 
-`brainnetome_interpretation.py` applies Brainnetome anatomy to the stored Schaefer paired maps (`--atlas schaefer200`, default) or runs the separate native Brainnetome contrast (`--atlas brainnetome`). Annotation preserves the Schaefer result arrays; parcel overlap, purity and attribution level constrain anatomical precision. Native parcellation changes the measured signals and edge family. Each analysis folder gets its tables, connectograms and `report.md`; `--report PATH` also writes one combined Markdown narrative (e.g. into the project vault). The atlas-stability workflow provides the matched participant/bootstrap comparison; annotation alone is not evidence of improved reproducibility.
+`brainnetome_interpretation.py` applies Brainnetome anatomy to the stored Schaefer paired maps (`--atlas schaefer200`, default) or runs the separate native Brainnetome contrast (`--atlas brainnetome`). Annotation preserves the Schaefer result arrays; parcel overlap, purity and attribution level constrain anatomical precision. Native parcellation changes the measured signals and edge family. Each analysis folder gets its tables, connectograms and `report.md`; `--report PATH` also writes one combined Markdown narrative. The atlas-stability workflow provides the matched participant/bootstrap comparison; annotation alone is not evidence of improved reproducibility.
 
 ## Run
 

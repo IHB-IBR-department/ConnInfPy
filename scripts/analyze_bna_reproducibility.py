@@ -2,8 +2,8 @@
 
 Reads the saved annotation/ML tables and computes ordinary Pearson FC from the
 existing Open-Close time series. No permutations, feature selection, or model
-training are performed. Pass --output to a supporting-records directory in the
-project's Obsidian wiki; review notes do not belong in this repository.
+training are performed. Pass --output to a supporting-records directory outside
+this repository; review notes do not belong in this repository.
 """
 from __future__ import annotations
 

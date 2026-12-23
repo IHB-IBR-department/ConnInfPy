@@ -125,7 +125,7 @@ class TestLouvainOnBlockSC(unittest.TestCase):
 
 
 class TestConnectedComponentsPrior(unittest.TestCase):
-    """The thresholded-CC prior (Option A2 in the wiki note) is a valid
+    """The thresholded-CC prior is a valid
     alternative SC-derived partition: thresholding the block-SC matrix
     at any point between the within/between weight ranges should yield
     one component per block."""

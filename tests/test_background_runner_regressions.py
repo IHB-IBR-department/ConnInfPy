@@ -1,4 +1,4 @@
-"""NETSTAT-27 round 2: regressions for the parent's five blocking findings.
+"""regressions for worker lifecycle and cancellation.
 
 R1-1 stale thread must not touch the newer generation's state (both the
      generation guard and a fresh task object per launch).

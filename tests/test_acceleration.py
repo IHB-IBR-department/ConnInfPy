@@ -404,7 +404,7 @@ class TestAccelerationGLMPipeline(unittest.TestCase):
 
 
 class TestEmpiricalPContract(unittest.TestCase):
-    """_empirical_p stays an exact tie-inclusive counter (NETSTAT-33)."""
+    """_empirical_p stays an exact tie-inclusive counter."""
 
     def test_ties_out_of_range_and_dtype(self):
         from conninfpy.stats.acceleration import _empirical_p

@@ -1,4 +1,4 @@
-"""NETSTAT-52: runtime cerebellar companion layer (SUIT atl-Anatom) tests."""
+"""runtime cerebellar companion layer (SUIT atl-Anatom) tests."""
 from __future__ import annotations
 
 import matplotlib

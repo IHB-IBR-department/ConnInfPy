@@ -1,6 +1,6 @@
 """Edge-vector Freedman-Lane kernel for the single-contrast GLM permuter.
 
-Internal module (NETSTAT-34). The permutation null of
+Internal module. The permutation null of
 :func:`conninfpy.stats.glm.compute_p_val_glm` only ever needs the ``E = N(N-1)/2``
 upper-triangle edges: the stack is exactly symmetric with a zero diagonal
 (enforced by ``check_connectivity``) and every statistic, floor and

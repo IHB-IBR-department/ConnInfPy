@@ -1,4 +1,4 @@
-"""NETSTAT-100 end-to-end tests: 2-entry UI, sidebar isolation, widget state survival,
+"""end-to-end tests: 2-entry UI, sidebar isolation, widget state survival,
 public-mode restrictions, coordinate-free BNA matching, constant-ROI QC, and CLI/YAML export parity.
 """
 
@@ -405,7 +405,7 @@ def test_cli_yaml_export_accuracy_and_cli_dry_run_parity(tmp_path: Path):
     # (B) An independent matrix-directory `conninfpy compare` dry-run parity check
     # is intentionally NOT run here: it would require generating a new dataset,
     # outside the screened inputs for these tasks. Recorded as unverified in the
-    # NETSTAT-100 evidence; (A) covers real CLI/YAML equivalence via load_config
+    # (A) covers real CLI/YAML equivalence via load_config
     # plus `conninfpy run --dry-run` on the agreed ABIDE-mini manifest.
 
     # (C) Unavailable cases must NOT fabricate runnable CLI commands

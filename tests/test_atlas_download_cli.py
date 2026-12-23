@@ -1,4 +1,4 @@
-"""NETSTAT-84: ``conninfpy download-atlases`` CLI and reproducible BNA derivations.
+"""``conninfpy download-atlases`` CLI and reproducible BNA derivations.
 
 Covers the package CLI (help, --verify-only on an empty cache, consent gate),
 the thin ``scripts/download_atlases.py`` wrapper, and the deterministic

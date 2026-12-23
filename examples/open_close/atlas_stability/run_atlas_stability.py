@@ -1,6 +1,6 @@
 """Open-Close EC−EO contrast stability: Schaefer-200 vs native BNA-246 vs BNA-gyrus.
 
-Implements the vault plan ``openclose_atlas_contrast_stability_plan_2026-10-10``:
+Workflow:
 
 1. matched branches on a fixed common cortical support, and a provenance check
    (``adapter.py``);
@@ -74,7 +74,7 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--reuse", action="store_true", help="Reuse only maps with matching data/order/settings/source provenance")
     ap.add_argument("--output", type=Path, default=OUT)
-    ap.add_argument("--report", type=Path, help="Optional Markdown report path in the project vault")
+    ap.add_argument("--report", type=Path, help="Optional Markdown report output path")
     ap.add_argument("--data-dir", type=Path, default=A.DEFAULT_INPUTS.data_dir)
     ap.add_argument("--reference-dir", type=Path, default=A.DEFAULT_INPUTS.reference_dir)
     ap.add_argument("--schaefer-image", type=Path, default=A.SCHAEFER_IMG)

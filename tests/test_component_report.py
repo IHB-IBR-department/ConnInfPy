@@ -857,7 +857,7 @@ class TestAnalyzeDelegation(unittest.TestCase):
 
 
 class TestSerialization(unittest.TestCase):
-    """NETSTAT-8 mechanism: the report is part of __dict__ and round-trips."""
+    """the report is part of __dict__ and round-trips."""
 
     @classmethod
     def setUpClass(cls):

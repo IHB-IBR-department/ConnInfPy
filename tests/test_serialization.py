@@ -1,4 +1,4 @@
-"""Serialization tests for inference results (NETSTAT-8).
+"""Serialization tests for inference results.
 
 ``pickle.dumps``/``pickle.loads`` (at ``pickle.DEFAULT_PROTOCOL`` and
 ``pickle.HIGHEST_PROTOCOL``), ``copy.copy`` and ``copy.deepcopy`` must

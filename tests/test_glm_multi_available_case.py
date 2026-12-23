@@ -1,4 +1,4 @@
-"""NETSTAT-34 C2 regression: multi-contrast edge null, available-case reuse.
+"""multi-contrast edge null, available-case reuse.
 
 What must not move after moving the shared multi-contrast permutation pass and
 the available-case permutation task onto the edge-vector kernel:

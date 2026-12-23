@@ -460,7 +460,7 @@ def prepare_external_connectogram(
 
     effective_project_to: str | None
     if coordinates is not None and project_to is None:
-        effective_project_to = "bna"  # preserve NETSTAT-95 coordinate API default
+        effective_project_to = "bna"  # preserve coordinate API default
     else:
         effective_project_to = "bna" if project_to == "bna" else None
 

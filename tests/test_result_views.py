@@ -1,4 +1,4 @@
-"""Tests for NETSTAT-23: network summaries, scale/units, predicted/coupling, null max, companion checks, and UI parity."""
+"""Tests for network summaries, scale/units, predicted/coupling, null max, companion checks, and UI parity."""
 
 from __future__ import annotations
 

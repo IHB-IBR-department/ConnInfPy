@@ -635,7 +635,7 @@ Describes the ROIs and the detected connections with the Brainnetome atlas (BNA-
 """,
     "workspace_documentation": """
 **Workspace Documentation**
-- Indexes and displays active research notes, design plans, and implementation logs from the wiki.
+- Reference guide for atlas preparation, experimental designs, missing-data policies, enhancement operators, and BrainMap profile caveats.
 """
 }
 

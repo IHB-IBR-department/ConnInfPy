@@ -5,7 +5,6 @@ support and NI-TFNBS block density only over structurally supported edges,
 using `compute_p_val(..., edge_mask=mask)` / `analyze(..., edge_mask=mask)`.
 Correction applies to that family; calibration must be evaluated under the relevant null and assumptions. Edges outside it are untested (NaN).
 
-Plan: vault note `openclose_gsr_sc_followup_plan_2026-10-10`, SC section.
 
 ## Design
 
@@ -50,4 +49,4 @@ python examples/open_close/structural_prior/draw_sc_block_connectograms.py
 
 Outputs go to `../results/structural_prior/blocks/` (git-ignored).
 
-`analysis.py` contains shared data, mask and inference primitives; module-resolution inference does not import a runner or mutate its cohort selection. Both inference runners accept `--output` and optional `--report` (an explicit vault Markdown path).
+`analysis.py` contains shared data, mask and inference primitives; module-resolution inference does not import a runner or mutate its cohort selection. Both inference runners accept `--output` and optional `--report` (an explicit Markdown output path).

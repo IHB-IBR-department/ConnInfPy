@@ -1,4 +1,4 @@
-"""Offline checks for the fMRIPrep + nilearn workflow example (NETSTAT-63)."""
+"""Offline checks for the fMRIPrep + nilearn workflow example."""
 from __future__ import annotations
 
 import importlib.util

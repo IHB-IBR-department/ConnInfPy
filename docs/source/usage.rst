@@ -300,6 +300,9 @@ dropout) has undefined correlations. ConnInfPy never treats them as zero.
   subjects at 3 sites, ComBat + site dummies, within-site permutation, 30 %
   of subjects missing one region) FWER stayed within Monte-Carlo error of
   0.05, as on the complete data (every 95 % interval includes 0.05).
+  This simulation covers that design and missingness mechanism. It does
+  not establish joint error control for arbitrary overlapping patterns
+  or for missingness driven by unobserved connectivity.
 - **ComBat** (``combat_harmonize(..., missing='available_case')``, and the
   ComBat strategies of ``analyze``) estimates every quantity per feature from
   the subjects who have it. A site with fewer than 2 subjects for a feature

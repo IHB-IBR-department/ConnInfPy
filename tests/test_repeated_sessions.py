@@ -1,4 +1,4 @@
-"""NETSTAT-38 regression: the narrow balanced complete repeated-sessions
+"""regression: the narrow balanced complete repeated-sessions
 omnibus F recipe (design D1).
 
 Verified design D1 (owner-verified; do not redesign)
@@ -72,7 +72,7 @@ reconstructs Yhat0 + R0[perm] and can differ by rounding. In general,
 Freedman-Lane is approximate. The designs that are NOT covered are
 documented, not tested, in
 ``docs/source/workflows.rst`` (:ref:`wf-repeated-sessions`): pairwise /
-single-session contrasts on the stack (stay with the NETSTAT-16/31
+single-session contrasts on the stack (stay with the existing
 ``test_type='paired'`` contract), between-subject effects, group x session
 interaction, temporally autocorrelated within-subject errors, mixed /
 random-effects models, and unbalanced or missing-session data

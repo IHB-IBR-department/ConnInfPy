@@ -176,7 +176,7 @@ class TestAnalyzeAndSummaries(unittest.TestCase):
 
 
 class TestStreamingBhFdrPerm(unittest.TestCase):
-    """NETSTAT-33: available-case bh_fdr_perm streams partial counts.
+    """available-case bh_fdr_perm streams partial counts.
 
     Serial and 2-worker runs must stay identical for both tailings, and the
     untested-edge NaN semantics must survive the streaming reduction.

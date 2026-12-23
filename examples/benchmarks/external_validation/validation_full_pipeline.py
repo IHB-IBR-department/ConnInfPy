@@ -20,7 +20,7 @@ mimic Schaefer-100 scale:
 4. **Strata relative protection under confound** (50 reps, ~30 s) —
    under ``corr(site, interest)=0.6``, ``strata=site`` should not
    produce *higher* FWER than ``strata=None``. Regression guard for
-   PR-3's stratified-permutation wiring.
+   stratified-permutation wiring.
 
 Wall-time budget: ~50s total at N=100, 200 perms × GPD × ``use_mp=False``.
 Marked behind ``CONNINFPY_SKIP_SLOW_CI=1`` so users can opt out on
@@ -118,7 +118,7 @@ class TestRecipeSmoke(unittest.TestCase):
             iu = np.triu_indices(N_ROIS, k=1)
             self.assertTrue((p[iu] >= 0).all() and (p[iu] <= 1).all())
 
-        # PR-2 stat maps populated; stat_signed reconstructs the t-stat
+        # stat maps populated; stat_signed reconstructs the t-stat
         self.assertIsNotNone(out.inference.stat_positive)
         self.assertIsNotNone(out.inference.stat_negative)
         signed = out.inference.stat_signed
@@ -155,7 +155,7 @@ class TestVanillaGLMFWERCalibration(unittest.TestCase):
     α=0.05 the binomial 2σ is ~0.031; the bound at 0.12 gives ~2σ
     headroom for TFNBS/GPD approximation drift.
 
-    Isolates the PR-2 / PR-3 wiring from the ComBat-then-permutation
+    Isolates the stat-map and stratified permutation logic from the ComBat-then-permutation
     interaction. The ``sites=`` path has its own known calibration
     issue in this compact synthetic generator and is
     covered by the smoke + strata-protection tests below."""
@@ -176,18 +176,18 @@ class TestVanillaGLMFWERCalibration(unittest.TestCase):
             msg=(
                 f"Vanilla-GLM H₀ FWER = {fwer:.3f} at α={ALPHA} across "
                 f"{N_REPS_CALIBRATION} reps — exceeds bound "
-                f"{FWER_VANILLA_BOUND}. Either a regression in PR-2 stat-"
-                "map handling or PR-3's permutation wiring; investigate."
+                f"{FWER_VANILLA_BOUND}. Either a regression in stat-"
+                "map handling or permutation wiring; investigate."
             ),
         )
 
 
 @unittest.skipIf(SKIP_SLOW, SKIP_SLOW_MSG)
 class TestStrataRelativeProtection(unittest.TestCase):
-    """Regression guard for PR-3 under site/group confound.
+    """Regression guard for stratification under site/group confound.
 
     Under ``corr(site, interest)=0.6`` the unrestricted permutation
-    path (``strata=None``) leaks Type I; PR-3's auto-stratified
+    path (``strata=None``) leaks Type I; auto-stratified
     permutation should produce *no more* false-alarms than the
     unrestricted path. We assert ``fwer_strata <= fwer_no_strata +
     margin`` rather than tight calibration: the ComBat-then-
@@ -222,7 +222,7 @@ class TestStrataRelativeProtection(unittest.TestCase):
             msg=(
                 f"strata=site FWER ({fwer_strata:.3f}) much higher than "
                 f"strata=None FWER ({fwer_nostrata:.3f}) — possible "
-                "regression in PR-3's stratified-permutation wiring."
+                "regression in stratified-permutation wiring."
             ),
         )
 

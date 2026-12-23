@@ -1,4 +1,4 @@
-"""Tests for NETSTAT-25: safe versioned workspace save & restore (no pickle)."""
+"""Tests for safe versioned workspace save & restore (no pickle)."""
 
 from __future__ import annotations
 
@@ -1024,7 +1024,7 @@ def test_default_workspace_archive_roundtrips_without_pickle(tmp_path: Path, mon
 
 
 def test_full_analysis_archive_keeps_trusted_bundle(tmp_path: Path):
-    """AC3(c): the explicit NETSTAT-24 archive still carries result_bundle.zip (safe ZIP)."""
+    """The explicit analysis archive still carries result_bundle.zip (safe ZIP)."""
     state = _make_full_state(tmp_path)
     kwargs = dict(project_root=tmp_path, workspace_state=state)
     zip_bytes, manifest = build_analysis_archive(

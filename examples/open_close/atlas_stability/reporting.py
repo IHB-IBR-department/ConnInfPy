@@ -56,7 +56,7 @@ def _md(df: pd.DataFrame, floatfmt: str = "{:.3f}") -> str:
 def write_report(args, n_perm, n_boot, support_rec, support, prov, branches, results, repro, ann, prim, diffs,
                  xa, stab, dprof, units_df, common, diag, report_path: Path):
     L = ["# Open-Close EC−EO contrast stability: Schaefer-200 vs native BNA-246 vs BNA-gyrus\n",
-         f"Plan: `openclose_atlas_contrast_stability_plan_2026-10-10` (vault). {n_perm} permutations, "
+         f"{n_perm} permutations, "
          f"{n_boot} bootstrap draws, seed {SEED}; per-tail TFNBS (E = 0.4, H = 3, n = 10). Descriptive comparisons.\n"]
 
     excl = support_rec[support_rec.excluded != ""].groupby(["atlas", "excluded"]).size().reset_index(name="n")

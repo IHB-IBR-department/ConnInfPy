@@ -1,4 +1,4 @@
-"""Focused synthetic regressions for the NETSTAT-111 Results overview."""
+"""Focused synthetic regressions for the Results overview."""
 
 import matplotlib
 

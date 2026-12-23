@@ -1,4 +1,4 @@
-"""Small Markdown table formatter used by optional vault reports."""
+"""Small Markdown table formatter used by optional reports."""
 import pandas as pd
 
 

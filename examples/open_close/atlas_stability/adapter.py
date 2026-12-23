@@ -1,6 +1,6 @@
 """Matched atlas branches for the Open-Close contrast-stability comparison.
 
-Plan: vault note ``openclose_atlas_contrast_stability_plan_2026-10-10``. Everything
+Everything
 here is fixed before any contrast is examined:
 
 * the common cortical support (both label images share the FSL MNI152 2 mm grid):

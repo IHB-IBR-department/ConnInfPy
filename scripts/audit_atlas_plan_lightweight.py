@@ -16,8 +16,8 @@ from conninfpy.results import summarize_by_network
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--plan', type=Path, default=Path('/Users/irina/Work/Obsidian/MainVault/Projects/NetworkStatistics/_wiki/atlas_coordinate_rois_implementation_plan_2026-10-07.md'))
-parser.add_argument('--output', type=Path, help='Audit evidence path; defaults to the plan folder in the Obsidian vault.')
+parser.add_argument('--plan', type=Path, required=True, help='Path to the design plan Markdown file.')
+parser.add_argument('--output', type=Path, help='Audit evidence output path; defaults to the plan folder.')
 args = parser.parse_args()
 PLAN = args.plan
 paths = [ROOT / 'conninfpy/atlas.py', ROOT / 'conninfpy/loaders/manifest.py', ROOT / 'conninfpy/_export.py', PLAN]

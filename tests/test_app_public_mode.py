@@ -212,7 +212,7 @@ def test_public_mode_suppresses_st_exception_on_load_error(monkeypatch):
 
 
 def test_bundled_atlas_sidebar_with_empty_cache(monkeypatch, tmp_path):
-    """NETSTAT-84: an empty atlas cache must not offer (or crash on) BNA-246."""
+    """an empty atlas cache must not offer (or crash on) BNA-246."""
     monkeypatch.setenv('CONNINFPY_ATLAS_DIR', str(tmp_path / 'empty_atlases'))
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
     app = AppTest.from_file(str(APP), default_timeout=120).run()
@@ -233,7 +233,7 @@ def test_bundled_atlas_sidebar_with_empty_cache(monkeypatch, tmp_path):
 
 
 def test_bna_selection_without_cache_shows_download_hint(monkeypatch, tmp_path):
-    """NETSTAT-84: even if BNA-246 is offered, a missing file is a friendly error."""
+    """even if BNA-246 is offered, a missing file is a friendly error."""
     from conninfpy.atlas import resources as atlas_resources
     monkeypatch.setenv('CONNINFPY_ATLAS_DIR', str(tmp_path / 'empty_atlases'))
     monkeypatch.setenv('CONNINFPY_PUBLIC_MODE', '1')
@@ -248,7 +248,7 @@ def test_bna_selection_without_cache_shows_download_hint(monkeypatch, tmp_path):
 
 
 def test_public_mode_failure_never_renders_traceback(monkeypatch):
-    """NETSTAT-84: CONNINFPY_PUBLIC_MODE=1 hides task.error tracebacks/paths."""
+    """CONNINFPY_PUBLIC_MODE=1 hides task.error tracebacks/paths."""
 
     def script():
         # AppTest.from_function re-executes the source in a fresh namespace,

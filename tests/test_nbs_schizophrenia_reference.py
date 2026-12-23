@@ -161,7 +161,7 @@ class TestNBSSchizophreniaAgainstMatlab(unittest.TestCase):
         self.assertAlmostEqual(row["p_fwer"], float(np.atleast_1d(self.ref["extent"]["p"])[0]), delta=0.02)
 
     def test_component_report_is_the_matlab_component(self):
-        """NETSTAT-15 AC #1: one component of 40 edges; statistic and p as in NBS v1.2."""
+        """one component of 40 edges; statistic and p as in NBS v1.2."""
         t_ref = np.asarray(self.ref["t_upper"])
         edges = _edge_set(self.ref["extent"]["edges"])
         nodes = sorted({n for edge in edges for n in edge})

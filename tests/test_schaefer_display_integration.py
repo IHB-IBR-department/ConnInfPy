@@ -1,4 +1,4 @@
-"""NETSTAT-111 stage 4: display-only Schaefer/Yeo labels in plots and tables."""
+"""display-only Schaefer/Yeo labels in plots and tables."""
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt

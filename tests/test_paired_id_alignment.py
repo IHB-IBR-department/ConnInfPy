@@ -1,4 +1,4 @@
-"""NETSTAT-31: optional subject IDs in the paired Python API.
+"""optional subject IDs in the paired Python API.
 
 Synthetic data only (small n, few regions, few permutations). The oracle for
 every alignment test is the *same analysis on already ordered rows*: aligning
@@ -397,7 +397,7 @@ def test_observed_statistics_are_bit_identical_after_alignment():
 
 
 # ---------------------------------------------------------------------------
-# AC#4 — NETSTAT-16 designs, low-level entry points, CLI equivalence
+# AC#4 — designs, low-level entry points, CLI equivalence
 # ---------------------------------------------------------------------------
 
 def test_paired_interest_with_interactions_and_condition_confounds():
@@ -430,7 +430,7 @@ def test_paired_interest_with_interactions_and_condition_confounds():
                                    aligned[name].inference.stat_signed, atol=1e-12)
         np.testing.assert_allclose(ordered[name].inference.effect_map(),
                                    aligned[name].inference.effect_map(), atol=1e-12)
-    # NETSTAT-16: the condition-confound difference is still B - A per subject.
+    # the condition-confound difference is still B - A per subject.
     assert aligned["listed"].inference.design[
         "paired_difference"]["condition_confound_transform"] == "B - A"
     np.testing.assert_array_equal(

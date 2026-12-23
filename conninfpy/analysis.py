@@ -71,7 +71,7 @@ class AnalyzeResult:
     design_diagnostics: Optional[Dict[str, Any]] = None
     flags: list = field(default_factory=list)
     resolved_strategy: Optional[str] = None
-    #: Optional descriptive motion / QC-FC side-car (NETSTAT-28); ``None``
+    #: Optional descriptive motion / QC-FC side-car; ``None``
     #: unless the caller opted in with ``motion_qc=``. It never affects
     #: inference and carries its own provenance and unavailable reasons.
     motion_qc: Optional[Dict[str, Any]] = None

@@ -1,4 +1,4 @@
-"""Regression tests for NETSTAT-67 CLI & atlas fixes."""
+"""Regression tests for CLI & atlas fixes."""
 from __future__ import annotations
 
 import contextlib

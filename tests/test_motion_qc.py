@@ -1,4 +1,4 @@
-"""NETSTAT-28: additive, opt-in descriptive motion / QC-FC side-car diagnostics.
+"""additive, opt-in descriptive motion / QC-FC side-car diagnostics.
 
 Synthetic data only. The diagnostics are descriptive (Spearman without
 p-values), computed on the native input before inference, and must leave the

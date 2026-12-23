@@ -1,4 +1,4 @@
-"""NETSTAT-111 stage 1: Design/Analysis boundary, live preview and truthful resolution."""
+"""Design/Analysis boundary, live preview and truthful resolution."""
 
 from __future__ import annotations
 

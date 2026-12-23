@@ -474,7 +474,7 @@ def _render_analyze_decisions_and_diagnostics(res_wrapper, run_plan=None, method
 
 
 def _render_motion_qc_sidecar(diag, *, key_prefix: str = "results_motion_qc"):
-    """Render the saved descriptive motion / QC-FC side-car (NETSTAT-28).
+    """Render the saved descriptive motion / QC-FC side-car.
 
     The diagnostic was computed before inference and never fed the run; the
     section shows its FD provenance, per-observation table, descriptive

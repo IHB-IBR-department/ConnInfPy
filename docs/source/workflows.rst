@@ -685,7 +685,7 @@ this heading):
 - **Pairwise or single-session t contrasts on the stacked design.** They are
   outside the verified recipe — the reduced-model nuisance can break null
   invariance. A separately pre-specified two-condition A/B comparison stays
-  the NETSTAT-16/31 contract: without condition-varying confounds use
+  the paired-contrast contract: without condition-varying confounds use
   ``analyze(..., test_type='paired')`` (:ref:`wf-paired`); with
   condition-varying confounds use
   :func:`conninfpy.compute_p_val_paired_glm` (:ref:`wf-repeated-glm`).

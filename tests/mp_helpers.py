@@ -73,7 +73,7 @@ def nested_reduction(seed):
     )
 
 
-# -- NETSTAT-27: cancellation fixtures -------------------------------------
+# -- cancellation fixtures -------------------------------------
 def slow_square_logging_pid(log_path, seed):
     """Sleep per seed and log the worker PID (terminate/join assertions).
 

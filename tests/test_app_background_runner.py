@@ -1,4 +1,4 @@
-"""NETSTAT-27: GUI progress/cancel/stale-job contract (real worker thread).
+"""GUI progress/cancel/stale-job contract (real worker thread).
 
 These tests drive the real background worker (real ``analyze()`` on synthetic
 data, real engine cancellation) and render the real Streamlit app with

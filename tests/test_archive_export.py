@@ -1,4 +1,4 @@
-"""NETSTAT-24: the application analysis archive and its CLI replay contract.
+"""the application analysis archive and its CLI replay contract.
 
 Covers the ZIP allowlist and schema, determinism, post-analysis from the
 extracted bundle without observations, the honest replay statuses, secret

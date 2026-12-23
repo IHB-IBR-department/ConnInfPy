@@ -13,7 +13,7 @@ from conninfpy.loaders.manifest import ManifestLoader
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest
 
-from tests.test_netstat106_catalog import (
+from tests.test_downloaded_study_catalog import (
     _open_catalog,
     _write_abide,
     _write_open_close,

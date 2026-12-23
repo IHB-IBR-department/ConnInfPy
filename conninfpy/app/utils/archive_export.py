@@ -1,7 +1,7 @@
 """Self-contained analysis archive exported from a finished GUI run.
 
-One ZIP download stores the safe post-analysis ``result_bundle.zip`` (NETSTAT-3
-``ResultBundle``: JSON metadata + NumPy arrays, no Python pickle), the corrected
+One ZIP download stores the safe post-analysis ``result_bundle.zip``
+(``ResultBundle``: JSON metadata + NumPy arrays, no Python pickle), the corrected
 evidence and coefficient arrays, the
 edge / network / node / component / block tables, figures built by the
 shared ``result_views`` builders, a deterministic ``methods.md`` written
@@ -1372,7 +1372,7 @@ def build_analysis_archive(
     include_bundle : bool, default True
         Whether to snapshot the safe ``result_bundle.zip`` ResultBundle archive
         (JSON metadata + NumPy arrays, no pickle). ``True`` is the
-        full analysis archive (NETSTAT-24) behaviour. ``False`` builds a
+        full analysis archive behaviour. ``False`` builds a
         pickle-free archive: no ``result_bundle.zip`` member is produced and the
         manifest/methods state that omission honestly. Default workspace saves
         (``build_workspace_archive``) always pass ``False``.
