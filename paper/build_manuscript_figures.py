@@ -9,6 +9,11 @@ Usage:
   python paper/build_manuscript_figures.py --group sim
   python paper/build_manuscript_figures.py --group abide
   python paper/build_manuscript_figures.py --group openclose
+  python paper/build_manuscript_figures.py --only fig4 figS2
+
+Figures 4, 6a, S2 and S3b-c read the full-permutation reference maps of the
+conninf_examples archive (CONNINF_EXAMPLES_DIR, default
+~/conninfpy_data/conninf_examples/conninf_examples).
 """
 
 from __future__ import annotations
@@ -40,6 +45,7 @@ from conninfpy.harmonize import combat_harmonize
 from conninfpy.interpret import annotate_bna_regions, annotate_rois
 from conninfpy.plot import plot_connectogram, plot_coupling_classes
 from examples.open_close._shared.agreement import block_mass as _block_mass
+from examples.open_close._shared.agreement import block_mass_correlation, jaccard, upper_triangle
 from examples.open_close._shared.data import OpenCloseDataset
 
 mpl.rcParams.update({
@@ -63,6 +69,21 @@ OUT_PAPER = (
 )
 PAPER_DATA = REPO_ROOT / "paper" / "data"
 OUTPUT_DIRS = (OUT_REPO, OUT_PAPER)
+# Full-permutation reference maps shipped with the conninf_examples archive.
+EXAMPLES_DIR = Path(os.environ.get(
+    "CONNINF_EXAMPLES_DIR",
+    Path.home() / "conninfpy_data" / "conninf_examples" / "conninf_examples",
+))
+ALPHA = 0.05
+
+
+def _reference_maps(archive: str, key: str) -> dict[str, np.ndarray]:
+    """Arrays stored under ``key`` in one reference file of the examples archive."""
+    path = EXAMPLES_DIR / f"{archive}_reference.npz"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found; set CONNINF_EXAMPLES_DIR to the extracted archive")
+    with np.load(path) as d:
+        return {k.split(":", 1)[1]: d[k] for k in d.files if k.split(":", 1)[0] == key}
 
 
 def _save_both(fig: plt.Figure, rel_path: str, dpi: int = 600) -> None:
@@ -252,7 +273,7 @@ def build_fig2_fwer_calibration() -> None:
     axA.invert_yaxis()
     axA.set_xlim(0.0, 0.10)
     axA.set_xlabel("Max-tail FWER\n95% CI from simultaneous per-tail intervals")
-    axA.set_title("a   Two-sample null", fontweight="bold", loc="left")
+    axA.set_title("A   Two-sample null", fontweight="bold", loc="left")
     axA.grid(axis="x", ls=":", alpha=0.4)
     axA.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), frameon=True, fontsize=6.8, ncol=3)
 
@@ -288,7 +309,7 @@ def build_fig2_fwer_calibration() -> None:
     axB.invert_yaxis()
     axB.set_xlim(0.0, 0.10)
     axB.set_xlabel("Joint two-sided FWER\n95% Clopper–Pearson CI")
-    axB.set_title("b   Freedman–Lane GLM null", fontweight="bold", loc="left")
+    axB.set_title("B   Freedman–Lane GLM null", fontweight="bold", loc="left")
     axB.grid(axis="x", ls=":", alpha=0.4)
     axB.legend(loc="upper center", bbox_to_anchor=(0.5, -0.17), frameon=True, fontsize=6.8, ncol=3)
 
@@ -341,7 +362,7 @@ def build_fig3_power_heatmap() -> None:
         tpr_piv, annot=True, fmt=".2f", cmap="YlGnBu", vmin=0.0, vmax=1.0,
         linewidths=0.4, cbar_kws={"label": "Mean TPR"}, ax=ax1, annot_kws={"size": 7.2}
     )
-    ax1.set_title("a   Mean edge-level true positive rate", fontweight="bold", loc="left")
+    ax1.set_title("A   Mean edge-level true positive rate", fontweight="bold", loc="left")
     ax1.set_ylabel("")
     ax1.set_xlabel("")
 
@@ -350,7 +371,7 @@ def build_fig3_power_heatmap() -> None:
         fdp_piv, annot=True, fmt=".2f", cmap="YlOrRd", vmin=0.0, vmax=max(0.1, fdp_max),
         linewidths=0.4, cbar_kws={"label": "Mean FDP"}, ax=ax2, annot_kws={"size": 7.2}
     )
-    ax2.set_title("b   Mean edge-level false discovery proportion", fontweight="bold", loc="left")
+    ax2.set_title("B   Mean edge-level false discovery proportion", fontweight="bold", loc="left")
     ax2.set_ylabel("")
     ax2.set_xlabel("Planted Signal Topology")
     ax2.set_xticklabels(col_labels, rotation=28, ha="right")
@@ -421,8 +442,8 @@ def build_figS5_tfnbs_eh_sweep_and_paired_diff() -> None:
     grid = fig.add_gridspec(2, 2, height_ratios=[1.15, 1.0])
     ax1, ax2, ax3 = fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1]), fig.add_subplot(grid[1, :])
     for ax, values, title, palette, precision in [
-        (ax1, tpr_grid, "a   Mean TPR", "YlGnBu", ".2f"),
-        (ax2, fdp_grid, "b   Mean FDP", "YlOrRd", ".3f"),
+        (ax1, tpr_grid, "A   Mean TPR", "YlGnBu", ".2f"),
+        (ax2, fdp_grid, "B   Mean FDP", "YlOrRd", ".3f"),
     ]:
         sns.heatmap(values, cmap=palette, ax=ax)
         ax.set_title(title, fontweight="bold", loc="left")
@@ -456,7 +477,7 @@ def build_figS5_tfnbs_eh_sweep_and_paired_diff() -> None:
     ax3.set_xticks(x)
     ax3.set_xticklabels([rf"$\Delta r = {d}$" for d in drs])
     ax3.set_ylabel("Paired Difference (Exact vs 10-Point Grid)")
-    ax3.set_title("c   Paired differences between integration schemes (95% Monte Carlo CI)", fontweight="bold", loc="left")
+    ax3.set_title("C   Paired differences between integration schemes (95% Monte Carlo CI)", fontweight="bold", loc="left")
     ax3.legend(loc="upper left", frameon=True, fontsize=7.0)
     ax3.grid(axis="y", ls=":", alpha=0.4)
 
@@ -483,20 +504,17 @@ def build_fig4_abide_cc200_workflow() -> None:
     net_labels = data["net_labels"]
     network_order = list(data["network_order"])
     n_nets = len(network_order)
-    cc200_dir = REPO_ROOT / "examples" / "abide" / "results" / "cc200"
 
-    def _agg_edges(csv_path: Path) -> tuple[np.ndarray, int, int]:
-        df = pd.read_csv(csv_path)
+    def _count_matrix(p_map: np.ndarray) -> np.ndarray:
+        i, j = np.where(np.triu(p_map <= ALPHA, k=1))
         mat = np.zeros((n_nets, n_nets), dtype=int)
-        n_pos = int((df["tail"] == "positive").sum()) if "tail" in df.columns else 0
-        n_neg = int((df["tail"] == "negative").sum()) if "tail" in df.columns else 0
-        for _, r in df.iterrows():
-            ni = int(net_labels[int(r["roi_i"])])
-            nj = int(net_labels[int(r["roi_j"])])
-            mat[ni, nj] += 1
-            if ni != nj:
-                mat[nj, ni] += 1
-        return mat, n_pos, n_neg
+        np.add.at(mat, (net_labels[i], net_labels[j]), 1)
+        return mat + mat.T - np.diag(np.diag(mat))
+
+    def _load_counts(key: str) -> tuple[np.ndarray, np.ndarray, int, int]:
+        maps = _reference_maps("validation", f"abide/{key}")
+        n_pos, n_neg = (int((upper_triangle(maps[s]) <= ALPHA).sum()) for s in ("positive", "negative"))
+        return _count_matrix(maps["positive"]), _count_matrix(maps["negative"]), n_pos, n_neg
 
     # Short network labels for readability
     short_nets = [
@@ -512,17 +530,20 @@ def build_fig4_abide_cc200_workflow() -> None:
     ]
 
     strategies = [
-        ("Naive (no age, sex, FD or site)", "dx_naive"),
-        ("ComBat only (no site indicators)", "dx_combat_only"),
-        ("Site GLM (Strategy E)", "dx_strategy_e"),
-        ("ComBat + site GLM (Strategy D)", "dx_strategy_d"),
+        ("Unadjusted (diagnosis only)", "dx_naive"),
+        ("ComBat, no site indicators", "dx_combat_only"),
+        ("Site indicators, no ComBat", "dx_strategy_e"),
+        ("ComBat + site indicators (primary)", "dx_strategy_d"),
     ]
-    counts = [_agg_edges(cc200_dir / arm / f"{arm}_edges.csv") for _, arm in strategies]
+    counts = []
+    for _, arm in strategies:
+        pos, neg, n_pos, n_neg = _load_counts(arm)
+        counts.append((pos + neg, n_pos, n_neg))
     vmax_a = max(int(mat.max()) for mat, _, _ in counts)
 
     fig = plt.figure(figsize=(7.4, 9.2), layout="constrained")
     grid = fig.add_gridspec(5, 3, height_ratios=[0.08, 1, 1, 0.08, 1], width_ratios=[1, 1, 0.07])
-    for row, title in [(0, "a   ASD–HC site-handling strategies"), (3, "b   Age contrast (Strategy D)")]:
+    for row, title in [(0, "A   ASD–HC contrast under four adjustment models"), (3, "B   Age contrast (ComBat + site indicators)")]:
         heading = fig.add_subplot(grid[row, :])
         heading.set_axis_off()
         heading.text(0, 0.5, title, weight="bold", va="center")
@@ -542,29 +563,19 @@ def build_fig4_abide_cc200_workflow() -> None:
     for idx, ((title, _), (mat, n_pos, n_neg)) in enumerate(zip(strategies, counts)):
         ax = fig.add_subplot(grid[1 + idx // 2, idx % 2])
         scale_a = draw(ax, mat, f"{title}\n+{n_pos} / −{n_neg} edges", vmax_a, "Blues")
-    fig.colorbar(scale_a, cax=fig.add_subplot(grid[1:3, 2]), label="Detected edges (both tails)")
+    fig.colorbar(scale_a, cax=fig.add_subplot(grid[1:3, 2]), label="Detected edges (both directions)")
 
-    # Panel B: Age Strategy D 11-block positive vs negative profile
-    age_df = pd.read_csv(cc200_dir / "age" / "age_strategy_d_edges.csv")
-    mat_pos = np.zeros((n_nets, n_nets), dtype=int)
-    mat_neg = np.zeros((n_nets, n_nets), dtype=int)
-    for _, r in age_df.iterrows():
-        ni = int(net_labels[int(r["roi_i"])])
-        nj = int(net_labels[int(r["roi_j"])])
-        target = mat_pos if r["tail"] == "positive" else mat_neg
-        target[ni, nj] += 1
-        if ni != nj:
-            target[nj, ni] += 1
+    # Panel B: age contrast, one matrix per direction
+    mat_pos, mat_neg, n_age_pos, n_age_neg = _load_counts("age_strategy_d")
 
     vmax_b = max(int(mat_pos.max()), int(mat_neg.max()))
-    for column, (mat_b, tail, sign) in enumerate([
-        (mat_pos, "positive", "+"),
-        (mat_neg, "negative", "−"),
+    for column, (mat_b, title, n) in enumerate([
+        (mat_pos, "Increasing with age", n_age_pos),
+        (mat_neg, "Decreasing with age", n_age_neg),
     ]):
         ax = fig.add_subplot(grid[4, column])
-        n = int((age_df["tail"] == tail).sum())
-        scale_b = draw(ax, mat_b, f"{tail.title()} tail ({sign}{n} edges)", vmax_b, "Purples")
-    fig.colorbar(scale_b, cax=fig.add_subplot(grid[4, 2]), label="Detected edges per tail")
+        scale_b = draw(ax, mat_b, f"{title} ({n} edges)", vmax_b, "Purples")
+    fig.colorbar(scale_b, cax=fig.add_subplot(grid[4, 2]), label="Detected edges per direction")
     _save_both(fig, "abide/fig4_abide_cc200_workflow.png")
 
 
@@ -634,7 +645,7 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
     plot_connectogram(
         dx_res, rois_suit, tail="positive", level="gyrus",
         max_links=80, labels="none", ax=axA,
-        title="a   ASD > HC connectogram (Strategy D)"
+        title="A   ASD > HC connectogram (Strategy D)"
     )
     _place_connectogram_legend(axA, fig.add_subplot(chord_grid[1]), ncol=5)
     for label in axA.texts:
@@ -675,7 +686,7 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
     axC.set_xticklabels(cats, fontsize=7.5)
     axC.set_ylabel("Count")
     axC.set_ylim(0, max(bna_only_vals) * 1.18)
-    axC.set_title("b   Atlas coverage", fontweight="bold", loc="left")
+    axC.set_title("B   Atlas coverage", fontweight="bold", loc="left")
     axC.legend(loc="upper left", frameon=True)
     axC.grid(axis="y", ls=":", alpha=0.4)
 
@@ -686,7 +697,7 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
     plot_coupling_classes(
         dx_res_ord,
         ax=axD,
-        title="c   Coupling classes (HC → ASD)",
+        title="C   Coupling classes (HC → ASD)",
     )
     coupling_legend = axD.get_legend()
     legend_ax = fig.add_subplot(gs[3, :])
@@ -788,7 +799,7 @@ def build_figS1_abide_cc200_combat_qc() -> None:
     sns.boxplot(data=df_box, x="Site", y="Mean Residual FC", hue="Status", palette=["#E69F00", "#009E73"], ax=ax1, fliersize=2)
     ax1.axhline(0, color="gray", ls="--", lw=0.8)
     ax1.tick_params(axis="x", labelrotation=38, labelsize=6.5)
-    ax1.set_title("a   Mean residual connectivity by site", fontweight="bold", loc="left")
+    ax1.set_title("A   Mean residual connectivity by site", fontweight="bold", loc="left")
     ax1.set_xlabel(
         f"Between-site / total feature variance (ComBat diagnostics): "
         f"{r_before:.4f} → {r_after:.4f} (×{r_ratio:.3f})"
@@ -805,7 +816,7 @@ def build_figS1_abide_cc200_combat_qc() -> None:
         ("Long-range |r| (Q4)", all_s["distance_dependence"]["mean_abs_r_longest_quartile"]),
         ("Mean FD ~ Mean FC (ρ)", all_s["subject_level"]["spearman_mean_fd_vs_mean_fc_rho"]),
     ]
-    qc.set_title("b   Motion diagnostics before inference", fontweight="bold", loc="left")
+    qc.set_title("B   Motion diagnostics before inference", fontweight="bold", loc="left")
     qc.text(
         0, 0.91,
         f"Mean framewise displacement: ASD {all_s['mean_fd_asd_mm']:.3f} mm, "
@@ -826,10 +837,30 @@ def build_figS1_abide_cc200_combat_qc() -> None:
 
 
 def build_figS2_abide_cc200_eh_multiverse() -> None:
-    eh_dir = REPO_ROOT / "examples" / "abide" / "results" / "cc200" / "eh_sensitivity"
-    sp = pd.read_csv(eh_dir / "spearman_matrix.csv", index_col=0)
-    jc = pd.read_csv(eh_dir / "jaccard_matrix.csv", index_col=0)
-    gs = pd.read_csv(eh_dir / "grid_summary.csv")
+    grids = {
+        method: _reference_maps("sensitivity", f"abide/eh_sensitivity/pmaps_{method}")
+        for method in ("tfnbs", "ni_tfnbs", "fbc_tfnbs")
+    }
+    e_values, h_values = grids["tfnbs"]["E_values"], grids["tfnbs"]["H_values"]
+    all_cells = [f"E{e:.2f}_H{h:.2f}" for e, h in zip(e_values, h_values, strict=True)]
+    iu = np.triu_indices(grids["tfnbs"]["positive"].shape[0], k=1)
+    records = []
+    for method, maps in grids.items():
+        cells = [tuple(float(v) for v in re.findall(r"\d+(?:\.\d+)?", str(c))) for c in maps["cells"]]
+        if cells != list(zip(e_values, h_values, strict=True)):
+            raise ValueError(f"{method}: the (E, H) cells are ordered differently from TFNBS")
+        n_pos = (maps["positive"][iu] <= ALPHA).sum(axis=0)
+        n_neg = (maps["negative"][iu] <= ALPHA).sum(axis=0)
+        records.append(pd.DataFrame({
+            "method": method, "E": e_values, "H": h_values, "n_sig_pos": n_pos, "n_sig_neg": n_neg,
+        }))
+    gs = pd.concat(records, ignore_index=True)
+    p_pos = grids["tfnbs"]["positive"][iu]
+    sig = (p_pos <= ALPHA).astype(int)
+    shared = sig.T @ sig
+    union = sig.sum(axis=0)[:, None] + sig.sum(axis=0)[None, :] - shared
+    sp = pd.DataFrame(stats.spearmanr(-np.log10(p_pos)).statistic, index=all_cells, columns=all_cells)
+    jc = pd.DataFrame(np.where(union > 0, shared / np.maximum(union, 1), 1.0), index=all_cells, columns=all_cells)
 
     fig = plt.figure(figsize=(7.3, 7.9), layout="constrained")
     grid = fig.add_gridspec(2, 1, height_ratios=[1.05, 1.0])
@@ -841,8 +872,8 @@ def build_figS2_abide_cc200_eh_multiverse() -> None:
     centers = (boundaries[1:] + boundaries[:-1]) / 2
     group_labels = [f"{e:g}" for e in groups.index]
     for j, (matrix, title, cmap, low, metric) in enumerate([
-        (sp, "a   Positive-tail rank stability", "viridis", min(0.5, float(sp.min().min())), "Spearman ρ"),
-        (jc, "b   Detected-edge overlap", "magma", 0.0, "Jaccard"),
+        (sp, "A   Rank agreement of p-maps", "viridis", min(0.5, float(sp.min().min())), "Spearman ρ"),
+        (jc, "B   Detected-edge overlap", "magma", 0.0, "Jaccard"),
     ]):
         ax = fig.add_subplot(heatmaps[0, j])
         sns.heatmap(
@@ -861,7 +892,7 @@ def build_figS2_abide_cc200_eh_multiverse() -> None:
     counts = grid[1].subgridspec(4, 3, height_ratios=[0.19, 1, 1, 0.22])
     title_ax = fig.add_subplot(counts[0, :])
     title_ax.axis("off")
-    title_ax.text(0, 0.5, "c   Detected edges by E and H (both tails, α = 0.05)", weight="bold", va="center")
+    title_ax.text(0, 0.5, "C   Detected edges by E and H (both directions, α = 0.05)", weight="bold", va="center")
     first_ax = None
     h_values = sorted(settings["H"].unique())
     max_count = gs["total_sig"].max()
@@ -899,15 +930,15 @@ def build_figS2_abide_cc200_eh_multiverse() -> None:
 
 def build_fig6_openclose_bna242_showcase() -> None:
     oc_dir = REPO_ROOT / "examples" / "open_close" / "results" / "paper_validation" / "v2_0_0"
-    ihb = np.load(oc_dir / "ihb_paired_tfnbs.npz")
-    china = np.load(oc_dir / "china_paired_tfnbs_run0.npz")
+    ihb = _reference_maps("validation", "open_close/ihb_schaefer182")
+    china = _reference_maps("validation", "open_close/china_schaefer182")
     ds = OpenCloseDataset.load("ihb")
     lab = ds.net_labels
     names = ds.get_label_names()
     K = len(names)
 
-    agr = pd.read_csv(PAPER_DATA / "openclose_agreement_summary.csv")
-    agr_v2 = agr[(agr["source"] == "v2") & (agr["comparison"] == "IHB vs China run0")].set_index("tail")
+    def _n_detected(maps: dict[str, np.ndarray], tail: str) -> int:
+        return int((upper_triangle(maps[tail]) <= ALPHA).sum())
 
     # Native BNA-242 result + annotation
     bna_dir = oc_dir / "bna242"
@@ -926,13 +957,16 @@ def build_fig6_openclose_bna242_showcase() -> None:
     bna_res.atlas = bna_atlas
     rois_bna = annotate_bna_regions(bna_atlas_meta["label_ids"], reference=ref_bna)
 
-    fig = plt.figure(figsize=(8.1, 10.1), layout="constrained")
-    gs = fig.add_gridspec(5, 2, height_ratios=[1.1, 0.26, 1.5, 0.25, 0.46])
+    fig = plt.figure(figsize=(8.1, 9.6), layout="constrained")
+    gs = fig.add_gridspec(5, 2, height_ratios=[0.86, 0.22, 1.75, 0.25, 0.46], width_ratios=[1.12, 1])
 
-    # Panel A: Schaefer-200 block sums (IHB vs Beijing positive tail)
-    ma = _block_mass(ihb["positive"], lab)
-    mb = _block_mass(china["positive"], lab)
-    vmax = max(float(ma.max()), float(mb.max()))
+    # Panel A: Schaefer-200 block sums, both cohorts and both directions
+    block_panels = [
+        (_block_mass(maps[tail], lab), f"{cohort} {direction}\n({_n_detected(maps, tail):,} edges)")
+        for tail, direction in (("positive", "EC > EO"), ("negative", "EO > EC"))
+        for cohort, maps in (("IHB", ihb), ("Beijing", china))
+    ]
+    vmax = max(float(m.max()) for m, _ in block_panels)
     short_n = [
         n.replace("Default Mode", "DMN")
         .replace("Default", "DMN")
@@ -946,41 +980,50 @@ def build_fig6_openclose_bna242_showcase() -> None:
         for n in names
     ]
     block_axes = []
-    for c, (M, ttl) in enumerate([
-        (ma, f"a   IHB EC > EO ({int(agr_v2.loc['positive', 'n_sig_a']):,} edges)"),
-        (mb, f"Beijing EC > EO ({int(agr_v2.loc['positive', 'n_sig_b']):,} edges)"),
-    ]):
-        ax = fig.add_subplot(gs[0, c])
+    block_grid = gs[0, :].subgridspec(1, 4)
+    for c, (M, ttl) in enumerate(block_panels):
+        ax = fig.add_subplot(block_grid[0, c])
         block_axes.append(ax)
         im = ax.imshow(M, cmap="viridis", vmin=0, vmax=vmax)
-        ax.set_xticks(range(K), short_n, rotation=45, ha="right")
-        ax.set_yticks(range(K), short_n)
-        ax.set_title(ttl, fontweight="bold")
-    fig.colorbar(im, ax=block_axes, shrink=0.86, label=r"Yeo-7 block sum of $-\log_{10}p$")
+        ax.set_xticks(range(K), short_n, rotation=60, ha="right", rotation_mode="anchor")
+        ax.set_yticks(range(K), short_n if c == 0 else [])
+        ax.set_title(ttl, fontsize=8)
+    block_axes[0].set_title("A", fontweight="bold", loc="left", x=-0.45)
+    fig.colorbar(im, ax=block_axes, shrink=0.8, label=r"Block sum of $-\log_{10}p$")
     agreement_ax = fig.add_subplot(gs[1, :])
     agreement_ax.axis("off")
-    r_pos, r_neg = agr_v2.loc[["positive", "negative"], "pearson_of_block_sum_neglog10p"]
-    j_pos, j_neg = agr_v2.loc[["positive", "negative"], "jaccard"]
+    r_pos, r_neg = (block_mass_correlation(ihb[s], china[s], lab) for s in ("positive", "negative"))
+    j_pos, j_neg = (
+        jaccard(upper_triangle(ihb[s]) <= ALPHA, upper_triangle(china[s]) <= ALPHA)
+        for s in ("positive", "negative")
+    )
     agreement_ax.text(
-        0.5, 0.68, "Schaefer-200  ·  Cross-cohort agreement by tail",
+        0.5, 0.68, "Schaefer-200 (182 parcels): descriptive cross-cohort agreement",
         weight="bold", va="center", ha="center",
     )
     agreement_ax.text(
         0.5, 0.22,
-        f"Yeo-7 block Pearson r: {r_pos:.3f} (positive), {r_neg:.3f} (negative)     "
-        f"Edge Jaccard: {j_pos:.3f} (positive), {j_neg:.3f} (negative)",
+        f"Network-pair Pearson r: {r_pos:.3f} (EC > EO), {r_neg:.3f} (EO > EC)     "
+        f"Edge Jaccard: {j_pos:.3f} (EC > EO), {j_neg:.3f} (EO > EC)",
         va="center", ha="center",
     )
 
     # Panel B: Native BNA-242 Connectogram (IHB EC > EO)
-    chord_grid = gs[2, 0].subgridspec(2, 1, height_ratios=[3, 0.85])
+    chord_grid = gs[2, 0].subgridspec(2, 1, height_ratios=[4, 0.7])
     axB = fig.add_subplot(chord_grid[0])
     n_bna_positive = int((bna_res.positive[np.triu_indices_from(bna_res.positive, k=1)] < 0.05).sum())
     plot_connectogram(
         bna_res, rois_bna, tail="positive", level="gyrus",
         max_links=90, labels="none", ax=axB,
-        title=f"b   Native BNA-242 connectogram\nIHB EC > EO ({n_bna_positive:,} edges)"
+        title="",
     )
+    axB.set_title(f"B   Native BNA-242 connectogram, IHB EC > EO ({n_bna_positive:,} edges)",
+                  fontsize=8.5, fontweight="bold", loc="left")
+    for label in axB.texts:
+        if re.fullmatch(r"[A-Z]{3}-[LR]", label.get_text()):
+            x_pos, y_pos = label.get_position()
+            label.set_position((x_pos * 1.09, y_pos * 1.05))
+            label.set_fontsize(7)
     _place_connectogram_legend(axB, fig.add_subplot(chord_grid[1]), ncol=3)
 
     # Panel C + 1D zoomed homotopic strip: Native BNA-242 Coupling Classes
@@ -1051,8 +1094,10 @@ def build_fig6_openclose_bna242_showcase() -> None:
         atlas=bna_atlas_ord,
         reference=ref_bna,
         ax=axC,
-        title="c   Native BNA-242 coupling classes (EO → EC)",
+        title="",
     )
+    axC.set_title("")
+    axC.set_title("C   Coupling classes, IHB (EO → EC)", fontsize=8.5, fontweight="bold", loc="left")
     homotopy_pairs = axC.attrs["homotopy_pairs"]
     assert len(homotopy_pairs) == 120, f"Expected 120 homotopy pairs, got {len(homotopy_pairs)}"
     expected_pairs = {(k, k + 121) for k in range(120)}
@@ -1116,7 +1161,7 @@ def build_fig6_openclose_bna242_showcase() -> None:
             lobe_centers.append(float(np.mean(idxs)))
             lobe_lbls.append(lobe_short[lb])
             if idxs[0] > 0:
-                axStrip.axvline(idxs[0] - 0.5, color="white", lw=1.1, zorder=3)
+                axStrip.axvline(idxs[0] - 0.5, ymax=1 / 1.85, color="white", lw=1.1, zorder=3)
 
     # Mark significant homotopic pairs above strip
     if sig_pos_k:
@@ -1139,7 +1184,7 @@ def build_fig6_openclose_bna242_showcase() -> None:
     _save_both(fig, "openclose/fig6_openclose_bna242_showcase.png")
 
 
-def build_figS3_openclose_retest_agreement() -> None:
+def build_figS3_openclose_repeat_run() -> None:
     maps_dir = REPO_ROOT / "examples" / "open_close" / "results" / "paper_validation" / "v2_0_0" / "methods"
     methods = ["tstat", "tfnbs", "ni_tfnbs", "fbc_tfnbs", "nbs_20", "nbs_30", "bh_fdr"]
     pretty = {
@@ -1164,43 +1209,68 @@ def build_figS3_openclose_retest_agreement() -> None:
     state_n = [_nsig(maps_dir / f"pmap_china_{m}.npz") for m in methods]
     retest_n = [_nsig(maps_dir / f"pmap_china_retest_{m}.npz") for m in methods]
 
-    agr = pd.read_csv(PAPER_DATA / "openclose_agreement_summary.csv")
-    ret = agr[(agr["source"] == "v2") & (agr["comparison"] == "China run0 paired vs China retest")].set_index("tail")
+    state = _reference_maps("validation", "open_close/china_schaefer182")
+    repeat = _reference_maps("validation", "open_close/china_retest_schaefer182")
 
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(7.2, 6.7), layout="constrained")
+    fig = plt.figure(figsize=(7.2, 6.9), layout="constrained")
+    grid = fig.add_gridspec(2, 2, height_ratios=[1, 1.05], width_ratios=[1, 1.1])
+    ax1 = fig.add_subplot(grid[0, :])
     x = np.arange(len(methods))
     w = 0.36
-    ax1.bar(x - w / 2, state_n, w, label="State (EC₀ − EO)", color="#009E73", edgecolor="black", lw=0.6)
-    ax1.bar(x + w / 2, retest_n, w, label="Repeat run (EC₁ − EC₀)", color="#D55E00", edgecolor="black", lw=0.6, hatch="//")
+    ax1.bar(x - w / 2, state_n, w, label="State (EC₀ − EO)", color="#009E73")
+    ax1.bar(x + w / 2, retest_n, w, label="Repeat run (EC₁ − EC₀)", color="#D55E00", hatch="//", edgecolor="white", lw=0)
+    for offset, values in ((-w / 2, state_n), (w / 2, retest_n)):
+        for k, n in enumerate(values):
+            ax1.text(k + offset, n + 70, f"{n:,}", ha="center", va="bottom", fontsize=6.5)
     ax1.set_xticks(x)
-    ax1.set_xticklabels([pretty[m] for m in methods], rotation=28, ha="right")
-    ax1.set_ylabel("Detected edges (either tail, α = 0.05)")
-    ax1.set_title("a   Beijing state and repeat-run contrasts share EC₀", fontweight="bold", loc="left")
-    ax1.legend(loc="upper left", frameon=True, fontsize=7.5)
+    ax1.set_xticklabels([pretty[m] for m in methods], rotation=20, ha="right")
+    ax1.set_ylabel("Detected edges\n(either direction, α = 0.05)")
+    ax1.set_ylim(0, max(state_n) * 1.12)
+    ax1.set_title("A   Beijing state and repeat-run contrasts", fontweight="bold", loc="left")
+    ax1.legend(loc="upper left", frameon=False, fontsize=7.5)
     ax1.grid(axis="y", ls=":", alpha=0.4)
-    ax1.set_xlabel("NBS counts the member edges of detected components")
+    ax1.set_axisbelow(True)
 
-    # Panel B: Spatial agreement between contrasts
-    tails = ["Positive tail", "Negative tail"]
-    r_vals = [float(ret.loc["positive", "pearson_of_block_sum_neglog10p"]), float(ret.loc["negative", "pearson_of_block_sum_neglog10p"])]
-    j_vals = [float(ret.loc["positive", "jaccard"]), float(ret.loc["negative", "jaccard"])]
-    sp_vals = [float(ret.loc["positive", "spearman_neglog10p"]), float(ret.loc["negative", "spearman_neglog10p"])]
+    # Panel B: the two contrast estimates, edge by edge
+    ax2 = fig.add_subplot(grid[1, 0])
+    b_state, b_repeat = upper_triangle(state["beta_contrast"]), upper_triangle(repeat["beta_contrast"])
+    hexes = ax2.hexbin(b_state, b_repeat, gridsize=(45, 14), bins="log", mincnt=1, cmap="Blues", linewidths=0.2)
+    ax2.axhline(0, color="#666666", lw=0.6)
+    ax2.axvline(0, color="#666666", lw=0.6)
+    r = float(np.corrcoef(b_state, b_repeat)[0, 1])
+    ax2.text(0.97, 0.96, f"r = {r:.2f}".replace("-", "−"), transform=ax2.transAxes, ha="right", va="top")
+    ax2.set(xlabel="EC₀ − EO (mean Fisher z difference)", ylabel="EC₁ − EC₀ (mean Fisher z difference)")
+    ax2.margins(0.04)
+    ax2.set_title("B   Contrast estimates", fontweight="bold", loc="left")
+    fig.colorbar(hexes, ax=ax2, label="Edges per bin", shrink=0.8)
 
-    xb = np.arange(len(tails))
-    wb = 0.24
-    ax2.bar(xb - wb, r_vals, wb, label=r"Block-mass Pearson $r$", color="#0072B2", edgecolor="black", lw=0.6)
-    ax2.bar(xb, sp_vals, wb, label=r"Edge Spearman $\rho$ of $-\log_{10} p$", color="#CC79A7", edgecolor="black", lw=0.6, hatch="//")
-    ax2.bar(xb + wb, j_vals, wb, label="Edge Jaccard", color="#E69F00", edgecolor="black", lw=0.6, hatch="..")
-    ax2.axhline(0, color="black", lw=0.8)
-    ax2.set_xticks(xb)
-    ax2.set_xticklabels(tails)
-    ax2.set_ylim(-0.22, 0.15)
-    ax2.set_ylabel("Agreement")
-    ax2.set_title("b   Spatial agreement between state and repeat-run contrasts (TFNBS)", fontweight="bold", loc="left")
-    ax2.legend(loc="lower center", ncol=3, frameon=True, fontsize=7.2)
-    ax2.grid(axis="y", ls=":", alpha=0.4)
+    # Panel C: shared TFNBS detections for every pairing of directions
+    ax3 = fig.add_subplot(grid[1, 1])
+    n_edges = b_state.size
+    labels, observed, expected = [], [], []
+    for s_tail, s_label in (("positive", "EC₀ > EO"), ("negative", "EO > EC₀")):
+        for r_tail, r_label in (("positive", "EC₁ > EC₀"), ("negative", "EC₀ > EC₁")):
+            m_s = upper_triangle(state[s_tail]) <= ALPHA
+            m_r = upper_triangle(repeat[r_tail]) <= ALPHA
+            labels.append(f"{s_label}\nand {r_label}")
+            observed.append(int((m_s & m_r).sum()))
+            expected.append(float(m_s.sum()) * float(m_r.sum()) / n_edges)
+    y = np.arange(len(labels))
+    ax3.barh(y, observed, 0.55, color="#0072B2", label="Shared edges")
+    ax3.plot(expected, y, linestyle="none", marker="D", ms=5, color="black", mfc="white",
+             label="Expected if edges were independent")
+    for k, n in enumerate(observed):
+        ax3.text(n + 3, k, str(n), va="center", fontsize=7.5)
+    ax3.set_yticks(y, labels)
+    ax3.invert_yaxis()
+    ax3.set_xlim(0, max(observed) * 1.15)
+    ax3.set_xlabel("Edges detected in both contrasts (TFNBS)")
+    ax3.set_title("C   Overlap by direction", fontweight="bold", loc="left")
+    ax3.legend(loc="upper center", bbox_to_anchor=(0.4, -0.18), frameon=False, ncol=1, fontsize=7)
+    ax3.grid(axis="x", ls=":", alpha=0.4)
+    ax3.set_axisbelow(True)
 
-    _save_both(fig, "openclose/figS3_openclose_retest_orthogonality.png")
+    _save_both(fig, "openclose/figS3_openclose_repeat_run.png")
 
 
 def main() -> None:
@@ -1208,8 +1278,17 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--group", choices=["all", "sim", "abide", "openclose"], default="all")
     parser.add_argument("--repo-only", action="store_true", help="Write only the repository PNGs")
+    parser.add_argument("--only", nargs="+", metavar="FIG", help="Build only these figures, e.g. --only fig4 figS2")
     args = parser.parse_args()
     OUTPUT_DIRS = (OUT_REPO,) if args.repo_only else (OUT_REPO, OUT_PAPER)
+
+    if args.only:
+        for name in args.only:
+            matches = [f for n, f in globals().items() if n.startswith(f"build_{name}_")]
+            if len(matches) != 1:
+                parser.error(f"unknown figure: {name}")
+            matches[0]()
+        return
 
     if args.group in ("all", "sim"):
         build_fig2_fwer_calibration()
@@ -1226,7 +1305,7 @@ def main() -> None:
 
     if args.group in ("all", "openclose"):
         build_fig6_openclose_bna242_showcase()
-        build_figS3_openclose_retest_agreement()
+        build_figS3_openclose_repeat_run()
 
 
 if __name__ == "__main__":

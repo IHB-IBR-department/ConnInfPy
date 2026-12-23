@@ -25,7 +25,7 @@ block_mass
     K × K block-mass matrix summing ``−log10 p`` over edges binned by
     pairs of network labels.
 block_mass_correlation
-    Pearson on the upper-triangle of two block-mass matrices.
+    Pearson over the non-empty network pairs of two block-mass matrices.
 agreement_quartet
     The full agreement bundle: Jaccard (observed + random baseline +
     Fisher exact), Spearman on ``−log10 p``, top-{10, 50, 100, 500}
@@ -142,11 +142,19 @@ def block_mass_correlation(
     p_b_full: npt.NDArray[np.float64],
     net_labels: npt.NDArray[np.int_],
 ) -> float:
-    """Pearson on the upper-triangle of two block-mass matrices."""
+    """Pearson over the network pairs that contain at least one edge.
+
+    A network with a single region has no within-network edge, so its diagonal
+    block is empty and is left out rather than entered as a pair of zeros.
+    """
     M_a = block_mass(p_a_full, net_labels)
     M_b = block_mass(p_b_full, net_labels)
-    tri = np.triu_indices_from(M_a)
-    r, _ = stats.pearsonr(M_a[tri], M_b[tri])
+    size = np.bincount(net_labels.astype(int), minlength=M_a.shape[0])
+    n_edges = np.outer(size, size)
+    np.fill_diagonal(n_edges, size * (size - 1) // 2)
+    i, j = np.triu_indices_from(M_a)
+    keep = n_edges[i, j] > 0
+    r, _ = stats.pearsonr(M_a[i, j][keep], M_b[i, j][keep])
     return float(r)
 
 

@@ -21,7 +21,12 @@ bash paper/reproduce_figures.sh              # all stages
 bash paper/reproduce_figures.sh collect      # rebuild figures from existing results
 ```
 
-Inputs: ABIDE I CC200/Schaefer-100 data prepared in `examples/abide/results/cc200/`
+Figures 4, 6a, S2 and S3b–c read the full-permutation reference maps
+(`validation_reference.npz`, `sensitivity_reference.npz`) of the
+`conninf_examples` archive; set `CONNINF_EXAMPLES_DIR` to the extracted folder.
+`--only fig4 figS2` builds single figures.
+
+Other inputs: ABIDE I CC200/Schaefer-100 data prepared in `examples/abide/results/cc200/`
 (via `examples/abide/prepare_cc200.py`), Open-Close data in `datasets/demo/open_close/`,
 and self-contained repository CSVs under `paper/data/` (`exact_grid_paired_comparison.csv`,
 `openclose_agreement_summary.csv`). Simulations and benchmarks require no external
@@ -40,7 +45,7 @@ datasets.
 | Fig 7 | `figures/fig7_timing_benchmark.png` | `examples/benchmarks/performance/timing_benchmark.py` → `build_manuscript_figures.py --group sim` |
 | Fig S1 | `abide/figS1_abide_cc200_combat_qc.png` | `paper/build_manuscript_figures.py --group abide` |
 | Fig S2 | `abide/figS2_abide_cc200_eh_multiverse.png` | `paper/build_manuscript_figures.py --group abide` |
-| Fig S3 | `openclose/figS3_openclose_retest_orthogonality.png` | `paper/build_manuscript_figures.py --group openclose` |
+| Fig S3 | `openclose/figS3_openclose_repeat_run.png` | `paper/build_manuscript_figures.py --group openclose` |
 | Fig S4 | `simulation/figS4_topologies_gallery.png` | `paper/build_manuscript_figures.py --group sim` |
 | Fig S5 | `simulation/figS5_tfnbs_eh_sweep_and_paired_diff.png` | `paper/build_manuscript_figures.py --group sim` |
 
@@ -118,12 +123,16 @@ exchangeable null datasets yield even one significant edge. It does not bound
 the number of edges flagged in a single run — with dependent edges, one
 significant component can contain hundreds of edges — so the 972 edges here
 are not by themselves evidence of miscalibration, but the contrast cannot be
-used as a null reference. Its spatial agreement with the state
-contrast EC₀ − EO (1,919 / 1,344 edges) is close to zero or negative (edge
-Jaccard 0.004 / 0.001, Spearman −0.10 / −0.12, block-mass Pearson +0.02 / −0.11),
-so it does not reproduce the eyes-closed pattern. Session or vigilance drift
-between the two runs is a plausible hypothesis for the EC₁ − EC₀ difference,
-not an established cause.
+used as a null reference. It is inversely
+related to the state contrast EC₀ − EO (1,919 / 1,344 edges): the contrast
+estimates correlate at r = −0.33 over 16,471 edges, detections in the same
+direction rarely coincide (9 and 1 shared edges; 65 and 34 expected if edges were
+independent), and detections in opposite directions coincide more often (124 and
+139; 48 and 45 expected). An inverse relation is expected because EC₀ enters the
+two contrasts with opposite signs, so the comparison cannot separate a first-run
+effect from noise shared through EC₀, nor measure specificity. Session or
+vigilance drift between the two runs is a plausible hypothesis for the
+EC₁ − EC₀ difference, not an established cause.
 
 Scan order is a known confound of the primary China contrast. Beijing scan 1 is
 always eyes closed and precedes eyes open; scans 2 and 3 are eyes open / eyes
@@ -156,7 +165,9 @@ should be read together.
   Panel b reports descriptive counts. Panel c shows descriptive coupling
   classes alongside a separate edge-significance mask. Homology is unknown
   for the CC200 ROIs.
-- **Fig 6**: Panel a uses Schaefer-200 edges grouped by Yeo-7 network. Panels
+- **Fig 6**: Panel a uses Schaefer-200 edges grouped by Yeo-7 network. The
+  correlations cover the 27 network pairs with at least one edge; the single
+  Limbic region has no within-network edge. Panels
   b–c use native BNA-242. The connectogram shows 90 chords covering 554 of
   1,257 detected positive edges. All 120 matched homologs have positive
   coupling in both eyes-open and eyes-closed conditions.
@@ -170,4 +181,5 @@ should be read together.
   increasing H within each E group.
 - **Fig S3**: The state contrast uses 48 pairs and the repeat-run contrast
   uses 47. Both use the first eyes-closed run (EC₀). NBS counts are member
-  edges of detected components. The overlap metrics in b refer to TFNBS.
+  edges of detected components. Panels b–c refer to TFNBS. The expected overlap
+  assumes independent edges and is only a yardstick.
