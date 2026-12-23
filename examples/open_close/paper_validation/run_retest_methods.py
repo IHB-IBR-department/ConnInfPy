@@ -1,11 +1,11 @@
 """
 Per-method run of the China close-run0 vs close-run1 paired contrast.
 
-Counterbalanced ordering across subjects ⇒ this contrast acts as a
-matched-design empirical null for the open-vs-close state contrast.
-Running every method in the SELECTORS bundle on this contrast lets us
-build a specificity panel (state vs empirical-null per-method edge
-counts at FWER α = 0.05).
+Descriptive repeat-run comparison, confounded with scan order: close run 0
+was always acquired first, and only the open run and close run 1 were
+randomized. The contrast is not an empirical null, so its edge counts do not
+measure FWER or specificity. The maps are shown next to the state contrast,
+method by method, at α = 0.05.
 
 The state-contrast pmaps already live in ``results/paper_validation/methods/pmap_china_*.npz``;
 this script writes the matching retest pmaps as

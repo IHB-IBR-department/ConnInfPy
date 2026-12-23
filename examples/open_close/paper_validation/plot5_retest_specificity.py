@@ -1,18 +1,18 @@
 """
-State-vs-empirical-null specificity per method (China cohort).
+State contrast and repeat-run contrast per method (China cohort).
 
-The China cohort has two close-eyes runs collected with the open-eyes
-condition counterbalanced across subjects. Under this design the
-close-run0 vs close-run1 paired contrast is a matched-design empirical
-null for the open-vs-close state contrast: same paired structure, no
-state manipulation, time-ordered drift averaged out by counterbalancing.
+Descriptive edge counts at α=0.05 for open vs close (EC0 - EO) and for the
+two close-eyes runs (EC1 - EC0), side by side for each method (TFNBS,
+NI-TFNBS, FBC-TFNBS, NBS τ=2.0, NBS τ=3.0, BH-FDR, t-stat).
 
-Per method (TFNBS, NI-TFNBS, FBC-TFNBS, NBS τ=2.0, NBS τ=3.0, BH-FDR, t-stat)
-we compare n_sig at α=0.05, state vs empirical-null, grouped bars.
-Lower retest bar ⇒ better FWER specificity.
+The repeat-run contrast is confounded with scan order: the first close run
+was always acquired first, and only the open run and the second close run were
+randomized. It is not an empirical null. Its counts do not measure FWER or
+specificity, and a lower count can also reflect lower sensitivity.
+False-positive control is assessed by simulation in examples/simulations.
 
 Inputs : results/paper_validation/methods/pmap_china_{method}.npz           (state contrast)
-         results/paper_validation/methods/pmap_china_retest_{method}.npz    (empirical null)
+         results/paper_validation/methods/pmap_china_retest_{method}.npz    (repeat runs)
 Output : results/plots/plot5_retest_specificity.png
 """
 from __future__ import annotations
@@ -70,13 +70,10 @@ def main() -> None:
 
     # ---- counts for left panel -----------------------------------
     state_n = []
-    null_n = []
+    repeat_n = []
     for m in METHODS:
         state_n.append(_n_sig(MAPS_DIR / f"pmap_china_{m}.npz", ALPHA))
-        null_n.append(_n_sig(MAPS_DIR / f"pmap_china_retest_{m}.npz", ALPHA))
-
-    n_edges_total = 182 * 181 // 2  # for axis annotation
-    null_floor = ALPHA * n_edges_total  # expected n_sig under perfect uniform null at α=0.05
+        repeat_n.append(_n_sig(MAPS_DIR / f"pmap_china_retest_{m}.npz", ALPHA))
 
     fig, ax_bar = plt.subplots(figsize=(10, 7), constrained_layout=True)
 
@@ -85,27 +82,24 @@ def main() -> None:
     w = 0.4
     ax_bar.bar(x - w/2, state_n, w, label="State (Open vs Close)",
                color="#2a8a4a", edgecolor="black")
-    ax_bar.bar(x + w/2, null_n, w, label="Empirical null (Close vs Close)",
+    ax_bar.bar(x + w/2, repeat_n, w, label="Repeat runs (Close 1 vs Close 0)",
                color="#aa3030", edgecolor="black")
-    ax_bar.axhline(null_floor, ls="--", lw=1, color="gray",
-                   label=f"Uniform-null expected (α·E ≈ {null_floor:.0f})")
     ax_bar.set_xticks(x)
     ax_bar.set_xticklabels([PRETTY[m] for m in METHODS], rotation=30, ha="right")
     ax_bar.set_ylabel(f"# edges significant at α={ALPHA} (pos ∪ neg)")
     ax_bar.set_title(
-        "Edge counts: state vs empirical null (China paired)\n"
-        "Specificity ratio = state / null  ↑ better"
+        "Edge counts: state and repeat-run contrasts (China paired)\n"
+        "Descriptive; the repeat-run contrast includes scan order"
     )
     ax_bar.legend(loc="upper left")
-    for i, (s, n_) in enumerate(zip(state_n, null_n)):
-        ratio = s / max(1, n_)
-        ax_bar.text(i, max(s, n_) * 1.02, f"{ratio:.1f}×",
-                    ha="center", fontsize=9, color="black")
-    ax_bar.set_ylim(0, max(max(state_n), max(null_n)) * 1.18)
+    for i, (s, r) in enumerate(zip(state_n, repeat_n)):
+        ax_bar.text(i - w/2, s, str(s), ha="center", va="bottom", fontsize=9)
+        ax_bar.text(i + w/2, r, str(r), ha="center", va="bottom", fontsize=9)
+    ax_bar.set_ylim(0, max(1, *state_n, *repeat_n) * 1.18)
 
     fig.suptitle(
-        "Specificity under Matched-Design Empirical Null (TF-NBS: E=0.4, H=3.0)\n"
-        "(China close-run0 vs close-run1, counterbalanced)",
+        "State and Repeat-Run Contrasts by Method (TF-NBS: E=0.4, H=3.0)\n"
+        "(China, eyes closed: run 0 always first)",
         fontsize=16, fontweight='bold'
     )
     out = PLOTS / "plot5_retest_specificity.png"
@@ -114,11 +108,10 @@ def main() -> None:
     print(f"saved: {out}")
 
     # Headline table
-    print("\nSpecificity headline (state / empirical-null ratio):")
-    print(f"  {'method':10s}  {'state':>8s}  {'null':>8s}  {'ratio':>8s}")
-    for m, s, n_ in zip(METHODS, state_n, null_n):
-        ratio = s / max(1, n_)
-        print(f"  {PRETTY[m]:10s}  {s:8d}  {n_:8d}  {ratio:8.2f}")
+    print("\nEdge counts (descriptive):")
+    print(f"  {'method':10s}  {'state':>8s}  {'repeat':>8s}")
+    for m, s, r in zip(METHODS, state_n, repeat_n):
+        print(f"  {PRETTY[m]:10s}  {s:8d}  {r:8d}")
 
 
 if __name__ == "__main__":

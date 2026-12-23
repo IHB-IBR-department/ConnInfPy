@@ -529,7 +529,7 @@ Choose Fisher-z output or correlation-scale output (r). Confound effects and var
     "china_close_close": """
 **China Close-Close Test-Retest Example**
 
-This is a paired null/control comparison of two Eyes-Closed runs from the same China participants. It is useful for checking method specificity: a valid Open-Close result should not be reproduced strongly when comparing repeated closed-eyes runs. One participant with an incomplete second run is excluded automatically.
+This is a descriptive paired comparison of two Eyes-Closed runs from the same China participants. The first closed-eyes run was always acquired first, so the contrast includes scan order. It is not an empirical null and does not measure false positives or method specificity. One participant with an incomplete second run is excluded automatically.
 """,
     "nbs_schizophrenia": """
 **NBS Schizophrenia Example (reference check)**

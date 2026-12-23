@@ -5,9 +5,9 @@ Computes the four agreement metrics (Jaccard with random baseline + Fisher's exa
 Spearman on −log10 p, top-k concordance, Yeo-7 block-mass Pearson) between:
 
   A. IHB paired map  vs  China (run 0) paired map — cross-cohort replication
-  B. China run 0 paired map vs China run 0↔run 1 retest map — should show
-     that "open vs close" differs from "close vs close" (sanity + test-retest
-     characterisation)
+  B. China run 0 paired map vs China run 0↔run 1 retest map —
+     descriptive comparison of "open vs close" with "close vs close", which
+     includes scan order and is not an empirical null
 
 Also reports per-tail Yeo-7 block-mass matrices side-by-side for IHB & China
 as a secondary figure.

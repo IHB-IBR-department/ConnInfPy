@@ -1,8 +1,9 @@
 """
-Hierarchy of Network Constraint for the Open-Close paired contrast (Retest/Null).
+Repeat-run contrast (close run 1 vs close run 0) by network block and method.
 
-Shows the specificity of network methods by applying them to the 'close-close'
-empirical null contrast. Ideally, these heatmaps should be nearly empty.
+Descriptive comparison. The first close run was always acquired first, so the
+contrast includes scan order. It is not an empirical null, and the heatmaps are
+not expected to be empty.
 """
 from __future__ import annotations
 
@@ -82,15 +83,15 @@ def main() -> None:
             xticklabels=names, yticklabels=names,
             ax=ax, cbar_kws={"shrink": 0.7},
         )
-        ax.set_title(f"CHINA RETEST (NULL) — {title}\n(n_sig={n_sig})",
+        ax.set_title(f"CHINA REPEAT RUNS — {title}\n(n_sig={n_sig})",
                      fontsize=12, fontweight='bold')
         ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right",
                            fontsize=9)
         ax.set_yticklabels(ax.get_yticklabels(), rotation=0, fontsize=9)
 
     fig.suptitle(
-        "Specificity of Network Constraint — Empirical Null (Close vs Close paired, α=0.05)\n"
-        "Ideally these heatmaps should show near-zero edges.",
+        "Repeat-Run Contrast by Network Block (Close 1 vs Close 0 paired, α=0.05)\n"
+        "Descriptive; includes scan order.",
         fontsize=16, fontweight='bold'
     )
     fig.tight_layout(rect=[0, 0.02, 1, 0.95])

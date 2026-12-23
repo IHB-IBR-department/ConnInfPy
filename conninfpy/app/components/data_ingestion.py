@@ -1582,7 +1582,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                 elif dataset_choice == "China-CloseClose":
                     close_close_col, close_close_help_col = st.columns([0.7, 0.3])
                     with close_close_col:
-                        st.caption("China test-retest null example")
+                        st.caption("China repeat-run example (two closed-eyes runs)")
                     with close_close_help_col:
                         render_help("china_close_close")
                     close_path = _demo_path(

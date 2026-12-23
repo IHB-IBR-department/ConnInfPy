@@ -27,12 +27,12 @@ def main():
         mb = _block_mass(china[tail], lab)
         mc = _block_mass(china_retest[tail], lab)
         vmax = max(ma.max(), mb.max(), mc.max())
-        for c, (M, title) in enumerate([(ma, f"IHB {tail}"), (mb, f"Beijing China State {tail}"), (mc, f"Beijing China Retest (Null) {tail}")]):
+        for c, (M, title) in enumerate([(ma, f"IHB {tail}"), (mb, f"Beijing China State {tail}"), (mc, f"Beijing China Repeat Runs {tail}")]):
             im = axes[r, c].imshow(M, cmap="viridis", vmin=0, vmax=vmax)
             axes[r, c].set_xticks(range(K)); axes[r, c].set_xticklabels(names, rotation=60, ha="right", fontsize=8)
             axes[r, c].set_yticks(range(K)); axes[r, c].set_yticklabels(names, fontsize=8)
             axes[r, c].set_title(title); fig.colorbar(im, ax=axes[r, c], fraction=0.046)
-    plt.suptitle("Block-Mass Matrix Convergence: Cross-Cohort Replication & Specificity (TF-NBS: E=0.4, H=3.0)\nComparison of topological integration patterns (Σ −log10 p)", fontsize=16)
+    plt.suptitle("Block-Mass Matrix Convergence: Cohorts and Repeat Runs (TF-NBS: E=0.4, H=3.0)\nComparison of topological integration patterns (Σ −log10 p)", fontsize=16)
     plt.tight_layout(rect=[0, 0.03, 1, 0.95]); plt.savefig(PLOTS / "plot2_block_mass_convergence.png", dpi=150); plt.close()
 
 if __name__ == "__main__":

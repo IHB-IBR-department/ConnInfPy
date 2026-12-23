@@ -284,9 +284,10 @@ dropout) has undefined correlations. ConnInfPy never treats them as zero.
                                        # regions without signal, Fisher test
                                        # of missingness by group
 
-  Report the coverage, and check ``missing_by_group_p``: missingness that
-  differs between groups is not a validity problem for the test, but the
-  groups are then compared on slightly different subsets per edge.
+  Report the coverage, and check ``missing_by_group_p``. The test assumes
+  that, given the design, missingness does not depend on unobserved
+  connectivity. Missingness that differs between groups calls for a
+  sensitivity analysis, for example on the complete cases.
 - **GLM designs** (:func:`compute_p_val_glm`, the multi-contrast and paired
   GLMs, ``analyze(Y, interest=...)``) use the same option: edges are grouped
   by missingness pattern, each pattern gets its own full and reduced

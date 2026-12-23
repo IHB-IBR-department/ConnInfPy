@@ -4,7 +4,7 @@ The IHB and Beijing cohorts contain paired eyes-open (EO) and eyes-closed (EC) s
 
 | Folder | Scientific question | Entry point |
 |---|---|---|
-| [paper_validation/](paper_validation/) | Paired state contrasts, EC-run control, method and parameter agreement, publication plots | `run_paired_tfnbs.py`, `run_state_methods.py`, `run_retest_methods.py`, `plot*.py` |
+| [paper_validation/](paper_validation/) | Paired state contrasts, EC repeat-run comparison, method and parameter agreement, publication plots | `run_paired_tfnbs.py`, `run_state_methods.py`, `run_retest_methods.py`, `plot*.py` |
 | [atlas_stability/](atlas_stability/) | Contrast stability across Schaefer, native BNA and a coarser BNA resolution control | `run_atlas_stability.py` |
 | [structural_prior/](structural_prior/) | SC-restricted edge families versus SC-defined NI-TFNBS blocks | `run_sc_inference.py`, `run_sc_blocks.py` |
 | [ml_transfer/](ml_transfer/) | Existing significant-edge cross-cohort transfer experiment | `run_ml_feature_selection.py` |
