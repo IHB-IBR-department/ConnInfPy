@@ -497,6 +497,7 @@ def init_config(
     force: bool = False,
 ) -> str:
     """Generate a commented ``analysis.yaml`` template from a dataset manifest."""
+    from conninfpy._version import __version__
     from conninfpy.interpret.motion_qc import detect_fd_column
     from conninfpy.loaders import load
 
@@ -540,7 +541,7 @@ def init_config(
     if n_subjects != len(pheno):
         subjects_note += f" (observations={len(pheno)})"
     lines = [
-        f"# ConnInfPy 2.0 analysis configuration generated from {m_path.name}",
+        f"# ConnInfPy {__version__} analysis configuration generated from {m_path.name}",
         f"# Dataset: kind={dataset.data_kind}, {subjects_note}, regions={n_regions}",
         "# Phenotype columns:",
     ]

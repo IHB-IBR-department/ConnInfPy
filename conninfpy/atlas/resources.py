@@ -22,6 +22,11 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Union
 
+from conninfpy._version import __version__
+
+# Identifies the client to atlas hosts.
+USER_AGENT = f"conninfpy/{__version__}"
+
 _RESOURCE_CONTEXTS = ExitStack()
 atexit.register(_RESOURCE_CONTEXTS.close)
 
@@ -392,7 +397,7 @@ def fetch_bna_behavioral_decoding(
         if force_download or not target.exists() or target.stat().st_size == 0:
             req = urllib.request.Request(
                 url,
-                headers={"User-Agent": "conninfpy/2.0"},
+                headers={"User-Agent": USER_AGENT},
             )
             try:
                 with urllib.request.urlopen(req, timeout=30) as resp:

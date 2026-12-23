@@ -46,6 +46,7 @@ from conninfpy.atlas.resources import (
     brainnetome_data_dir,
     bundled_path,
     verify_brainnetome_resource,
+    USER_AGENT,
 )
 
 LICENSE_NOTICE = """
@@ -141,7 +142,7 @@ def _deterministic_gzip(raw: bytes) -> bytes:
 
 
 def _download_bytes(url: str) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "conninfpy/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return resp.read()
 
@@ -222,7 +223,7 @@ def _fetch_cc200(url: str, temp_dir: Path) -> Path:
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
         raise ValueError("CC200 source must be an HTTPS URL")
-    request = urllib.request.Request(url, headers={"User-Agent": "conninfpy/2.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     target = temp_dir / "cc200-download"
     opener = urllib.request.build_opener(_HTTPSRedirectHandler())
     with opener.open(request, timeout=60) as response:
