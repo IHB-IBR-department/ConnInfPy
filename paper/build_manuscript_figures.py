@@ -13,7 +13,8 @@ Usage:
 
 Figures 4, 6a, S2 and S3b-c read the full-permutation reference maps of the
 conninf_examples archive (CONNINF_EXAMPLES_DIR, default
-~/conninfpy_data/conninf_examples/conninf_examples).
+~/conninfpy_data/conninf_examples/conninf_examples). Figures 5 and S1 read the
+saved ABIDE results under CONNINFPY_DATA (default ~/conninfpy_data).
 """
 
 from __future__ import annotations
@@ -74,6 +75,8 @@ EXAMPLES_DIR = Path(os.environ.get(
     "CONNINF_EXAMPLES_DIR",
     Path.home() / "conninfpy_data" / "conninf_examples" / "conninf_examples",
 ))
+# Saved ABIDE I CC200 results behind figures 5 and S1.
+ABIDE_RESULTS = Path(os.environ.get("CONNINFPY_DATA", Path.home() / "conninfpy_data")) / "results" / "abide"
 ALPHA = 0.05
 
 
@@ -106,8 +109,27 @@ def _place_connectogram_legend(ax, legend_ax, ncol: int) -> None:
     for label in list(ax.texts):
         if "ROIs placed" in label.get_text():
             label.remove()
+    # Networks drawn in the same color share one entry; line widths get their own column.
+    entries: dict[object, tuple[object, list[str]]] = {}
+    for handle, label in zip(handles, labels, strict=True):
+        key = label if "connection" in label else mpl.colors.to_hex(handle.get_color())
+        entries.setdefault(key, (handle, []))[1].append(label)
+    networks = [(h, ", ".join(names)) for h, names in entries.values() if "connection" not in names[0]]
+    widths = [(h, names[0]) for h, names in entries.values() if "connection" in names[0]]
+    n_rows = -(-(len(networks) + len(widths)) // ncol)
+    while len(networks) % n_rows:
+        networks.append((mpl.lines.Line2D([], [], color="none"), ""))
     legend_ax.axis("off")
-    legend_ax.legend(handles, labels, loc="center", ncol=ncol, frameon=False)
+    legend_ax.legend(*zip(*networks, *widths, strict=True), loc="center", ncol=ncol, frameon=False)
+
+
+def _move_lobe_labels_outward(ax) -> None:
+    """Keep the lobe labels clear of the ring when the connectogram is drawn small."""
+    for label in ax.texts:
+        if re.fullmatch(r"[A-Z]{3}-[LRM]", label.get_text()):
+            x_pos, y_pos = label.get_position()
+            label.set_position((x_pos * 1.09, y_pos * 1.05))
+            label.set_fontsize(7)
 
 
 def _clopper_pearson(k: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
@@ -609,7 +631,7 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
     network_order = list(data["network_order"])
     roi_networks = [network_order[int(i)] for i in net_labels]
 
-    cc200_dir = REPO_ROOT / "examples" / "abide" / "results" / "cc200"
+    cc200_dir = ABIDE_RESULTS / "cc200_v2"
     dx_res = _load_cc200_result(cc200_dir / "dx_strategy_d" / "dx_strategy_d.result.pkl")
     # Ensure original CC200 ROI names are bound
     dx_res.atlas = AtlasInfo(
@@ -622,7 +644,7 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
     ref_suit = BrainnetomeReference.load(cerebellum="anatom")
     cc200_img = os.environ.get(
         "CC200_ATLAS_PATH",
-        str(Path.home() / "nilearn_data" / "ABIDE_pcp" / "cc200_roi_atlas.nii.gz"),
+        str(ABIDE_RESULTS.parents[1] / "atlases" / "cc200_roi_atlas.nii.gz"),
     )
     rois_suit = annotate_rois(
         reference=ref_suit,
@@ -636,33 +658,31 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
 
     with open(cc200_dir / "annotation" / "cerebellum_coverage_diff.json") as f:
         cov = json.load(f)
+    # Parcel-level coverage depends on the atlases only, not on the fitted map.
+    with open(ABIDE_RESULTS / "cc200" / "annotation" / "cerebellum_coverage_diff.json") as f:
+        cov["roi_level"] = json.load(f)["roi_level"]
 
     fig = plt.figure(figsize=(7.3, 9.7), layout="constrained")
-    gs = fig.add_gridspec(4, 2, height_ratios=[1.6, 0.76, 1.0, 0.25])
+    gs = fig.add_gridspec(4, 2, height_ratios=[2.0, 0.55, 1.0, 0.2])
 
-    chord_grid = gs[0, :].subgridspec(2, 1, height_ratios=[4.1, 0.7])
+    chord_grid = gs[0, :].subgridspec(2, 1, height_ratios=[5.4, 0.6])
     axA = fig.add_subplot(chord_grid[0])
     plot_connectogram(
         dx_res, rois_suit, tail="positive", level="gyrus",
         max_links=80, labels="none", ax=axA,
-        title="A   ASD > HC connectogram (Strategy D)"
+        title="",
     )
-    _place_connectogram_legend(axA, fig.add_subplot(chord_grid[1]), ncol=5)
-    for label in axA.texts:
-        x_pos, y_pos = label.get_position()
-        if label.get_text() == "CBM-L":
-            label.set_x(x_pos - 0.10)
-        elif label.get_text() == "CBM-R":
-            label.set_x(x_pos + 0.10)
-        elif label.get_text() == "CBM-M":
-            label.set_y(y_pos - 0.11)
+    n_asd = int((upper_triangle(np.asarray(dx_res.positive)) <= ALPHA).sum())
+    axA.set_title(f"A   ASD > HC connectogram ({n_asd} edges)", fontsize=9, fontweight="bold", loc="left")
+    _place_connectogram_legend(axA, fig.add_subplot(chord_grid[1]), ncol=4)
+    _move_lobe_labels_outward(axA)
 
     # Panel B: Descriptive BNA-only vs BNA+SUIT coverage bar chart
     axC = fig.add_subplot(gs[1, :])
     cats = [
         "Unassigned ROIs\n(out of 200)",
-        "Age sig. edges\nwith unassigned end\n(out of 881)",
-        "ASD–HC sig. edges\nwith unassigned end\n(out of 1,144)",
+        "Age: detected edges with\nan unassigned end\n(out of 881)",
+        "ASD–HC: detected edges with\nan unassigned end\n(out of 1,144)",
     ]
     bna_only_vals = [
         cov["roi_level"]["bna_only"]["n_unassigned"],
@@ -690,15 +710,17 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
     axC.legend(loc="upper left", frameon=True)
     axC.grid(axis="y", ls=":", alpha=0.4)
 
-    # Panel C: Coupling-class matrix on ASD-HC Strategy D, reordered by 11 network blocks
+    # Panel C: Coupling-class matrix for ASD-HC, reordered by 11 network blocks
     axD = fig.add_subplot(gs[2, 0])
     net_order = np.argsort(net_labels, kind="stable")
     dx_res_ord = _permute_inference_result(dx_res, net_order)
     plot_coupling_classes(
         dx_res_ord,
         ax=axD,
-        title="C   Coupling classes (HC → ASD)",
+        title="",
     )
+    axD.set_title("")
+    axD.set_title("C   Coupling classes (HC → ASD)", fontsize=9, fontweight="bold", loc="left")
     coupling_legend = axD.get_legend()
     legend_ax = fig.add_subplot(gs[3, :])
     legend_ax.axis("off")
@@ -718,7 +740,7 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
     j = detected["roi_j"].to_numpy(dtype=int)
     significant[i, j] = significant[j, i] = True
     ax_mask.imshow(significant, cmap="Greys", vmin=0, vmax=1, interpolation="nearest")
-    ax_mask.set_title("Significant edges (α = 0.05)")
+    ax_mask.set_title("Detected edges, both directions (α = 0.05)", fontsize=9)
     sorted_nets = net_labels[net_order]
     short_nets = [
         s.replace("Somatomotor", "SMN")
@@ -748,7 +770,8 @@ def build_fig5_abide_cc200_bna_suit_showcase() -> None:
 
 
 def build_figS1_abide_cc200_combat_qc() -> None:
-    data = _load_cc200_data()
+    with np.load(ABIDE_RESULTS / "cc200" / "abide_cc200_prepared_v2.npz", allow_pickle=True) as d:
+        data = {k: d[k] for k in ("connectivity_z", "site", "age", "sex", "mean_fd")}
     Y_raw = data["connectivity_z"]
     sites = data["site"]
     confounds = np.column_stack([data["age"].astype(float), data["sex"].astype(float), data["mean_fd"].astype(float)])
@@ -781,7 +804,7 @@ def build_figS1_abide_cc200_combat_qc() -> None:
     resid_raw = _resid_masked(Y_raw_flat, confounds, valid_mask)
     resid_harm = _resid_masked(Y_harm_flat, confounds, valid_mask)
 
-    with open(REPO_ROOT / "examples" / "abide" / "results" / "cc200" / "motion_qc_summary.json") as f:
+    with open(ABIDE_RESULTS / "cc200_v2" / "motion_qc_summary.json") as f:
         mqc = json.load(f)
 
     fig = plt.figure(figsize=(7.3, 5.8), layout="constrained")
@@ -794,12 +817,13 @@ def build_figS1_abide_cc200_combat_qc() -> None:
     df_box = pd.DataFrame({
         "Site": np.concatenate([sites, sites]),
         "Mean Residual FC": np.concatenate([np.nanmean(resid_raw, axis=1), np.nanmean(resid_harm, axis=1)]),
-        "Status": ["Before ComBat"] * len(sites) + ["After ComBat (nuisance_only)"] * len(sites),
+        "Status": ["Before ComBat"] * len(sites) + ["After ComBat"] * len(sites),
     })
     sns.boxplot(data=df_box, x="Site", y="Mean Residual FC", hue="Status", palette=["#E69F00", "#009E73"], ax=ax1, fliersize=2)
     ax1.axhline(0, color="gray", ls="--", lw=0.8)
     ax1.tick_params(axis="x", labelrotation=38, labelsize=6.5)
     ax1.set_title("A   Mean residual connectivity by site", fontweight="bold", loc="left")
+    ax1.set_ylabel("Mean residual connectivity")
     ax1.set_xlabel(
         f"Between-site / total feature variance (ComBat diagnostics): "
         f"{r_before:.4f} → {r_after:.4f} (×{r_ratio:.3f})"
@@ -1019,11 +1043,7 @@ def build_fig6_openclose_bna242_showcase() -> None:
     )
     axB.set_title(f"B   Native BNA-242 connectogram, IHB EC > EO ({n_bna_positive:,} edges)",
                   fontsize=8.5, fontweight="bold", loc="left")
-    for label in axB.texts:
-        if re.fullmatch(r"[A-Z]{3}-[LR]", label.get_text()):
-            x_pos, y_pos = label.get_position()
-            label.set_position((x_pos * 1.09, y_pos * 1.05))
-            label.set_fontsize(7)
+    _move_lobe_labels_outward(axB)
     _place_connectogram_legend(axB, fig.add_subplot(chord_grid[1]), ncol=3)
 
     # Panel C + 1D zoomed homotopic strip: Native BNA-242 Coupling Classes

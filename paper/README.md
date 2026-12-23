@@ -24,6 +24,7 @@ bash paper/reproduce_figures.sh collect      # rebuild figures from existing res
 Figures 4, 6a, S2 and S3b–c read the full-permutation reference maps
 (`validation_reference.npz`, `sensitivity_reference.npz`) of the
 `conninf_examples` archive; set `CONNINF_EXAMPLES_DIR` to the extracted folder.
+Figures 5 and S1 read the saved ABIDE results under `CONNINFPY_DATA`.
 `--only fig4 figS2` builds single figures.
 
 Other inputs: ABIDE I CC200/Schaefer-100 data prepared in `examples/abide/results/cc200/`
