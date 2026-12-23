@@ -4,7 +4,7 @@
 
 ## Install and check
 
-Current version: **1.1.1**, installable from [PyPI](https://pypi.org/project/conninfpy/).
+Current version installable from [PyPI](https://pypi.org/project/conninfpy/).
 Use Python 3.12–3.14. In a fresh virtual environment, choose one installation.
 
 **Python API and command line**
@@ -24,11 +24,11 @@ conninfpy app
 
 The app opens in a local browser. To reproduce a run, record the version
 shown by `conninfpy info` and pin it, for example
-`python -m pip install "conninfpy[app]==1.1.1"`.
+`python -m pip install "conninfpy[app]"`.
 
 ### Optional connectogram example
 
-If you have the [example archive](#optional-external-example-collection),
+If you have the [example archive](https://doi.org/10.5281/zenodo.25562707),
 run these commands in the directory containing the ZIP file. Substitute
 your archive filename if it differs.
 
@@ -189,7 +189,7 @@ permutations, correction and significance level; fallback runtimes are unbenchma
 
 ```bash
 python -m pip install -e . --no-deps
-python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2"
+python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2" openpyxl
 ```
 
 `nibabel` is required for atlas label images and anatomical annotation.
@@ -201,7 +201,7 @@ python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpo
 ### Verify the installation
 
 ```bash
-conninfpy info          # Python, Numba backend, CPU cores, bundled atlas paths
+conninfpy info          # Python, Numba backend, CPU cores, atlas cache status
 conninfpy selftest      # synthetic 20-node TFNBS, multiprocessing, bundled atlases
 ```
 
@@ -275,7 +275,8 @@ To test the CLI and the fMRIPrep workflow on demo data:
 conninfpy run examples/abide/configs/abide_mini_age.yaml --dry-run
 conninfpy run examples/abide/configs/abide_mini_age.yaml --n-jobs 4 --seed 0
 
-# Offline fMRIPrep smoke test (tiny synthetic BIDS derivatives; no download)
+# Offline fMRIPrep smoke test (tiny synthetic BIDS derivatives; no download).
+# It still needs the Brainnetome and SUIT atlases in the local cache (see "Atlases and interpretation").
 python examples/fmriprep_nilearn/run_fmriprep_workflow.py --synthetic --n-permutations 10
 
 # Optional: live nilearn download (12 subjects development fMRI + Schaefer-100; requires [app] / nilearn)
@@ -299,7 +300,11 @@ subject ID column**. The ID column must be named exactly one of
 (case-insensitive): `subject_id`, `participant_id`, `subject`, `sub_id`, `id`.
 Its values are matched against the subject IDs extracted from the data file
 names (e.g. `sub-005.npy` → `005`); a `sub-` prefix on either side is
-tolerated.
+tolerated. The ID is the text after `sub-` up to the first BIDS entity
+(`_task-`, `_ses-`, …) or suffix token (`_bold`); a legacy site-prefixed ID
+keeps its underscore-joined parts that contain a digit
+(`sub-OHSU_0050142_func_preproc.npy` → `OHSU_0050142`). Other naming schemes
+need an explicit `subject_regex` in the manifest.
 
 - One row per subject. Rows whose ID matches no loaded subject are ignored;
   subjects with no row keep empty (missing) covariates. Both cases produce a
@@ -308,8 +313,9 @@ tolerated.
   a warning that lists the accepted column names and the columns found.
 - Missing values follow the BIDS convention (`n/a`, `NA`, `N/A`, `NaN`,
   `null`, empty string).
-- Repeated subject IDs are reported: the merge would duplicate rows for those
-  subjects.
+- Repeated subject IDs are reported at load time, and `conninfpy run` stops:
+  the merge duplicates rows for those subjects, so the phenotype table no
+  longer has one row per subject.
 
 ### Command line
 
@@ -376,18 +382,19 @@ python -m pip install "conninfpy[app]"
 conninfpy app                    # or: streamlit run apps/streamlit_app.py from a clone
 ```
 
-The **Data** step first separates **Explore examples** (synthetic generator,
-built-in demos, and the repository's example `datasets/*.yaml` manifests) from
-**Use my own data**: paste the path to your own `manifest.yaml`, or build one
-with **Build / inspect manifest from a data folder or 3D array file**, which
-checks an fMRIPrep, connectivity, or time-series directory — or a single
-`.npy`/`.npz` stack — for missing files, validates the phenotype table's
-subject ID column, and generates `manifest.yaml`; in **Data → Atlas metadata**
-you can load a custom ROI CSV or 3D integer NIfTI mask, or select
-**Prepare BNA-246 atlas** to download and verify the third-party Brainnetome
-atlas in the app (no CLI needed). The **Brainnetome
-Annotation** step exports descriptive tables, an evidence packet and
-connectograms offline.
+The **Data** step has one **Data source** row with four routes: **Synthetic**
+(the synthetic generator), **Built-in demos** (the bundled demo datasets),
+**Conninfpy Zenodo example** (downloaded study catalogues and the repository's
+example `datasets/*.yaml` manifests) and **Import data** (a `manifest.yaml`
+path locally, uploads in public mode). Under **Import data**, **Import a study
+folder or file** inspects an fMRIPrep, connectivity or time-series folder —
+or a single `.npy`/`.npz` stack — lists every observation with its phenotype
+match, and builds the `manifest.yaml` from your review; **Open manifest**
+loads an existing one. In **Data → Atlas metadata** you can load a custom
+ROI CSV or 3D integer NIfTI mask, or select **Prepare BNA-246 atlas** to
+download and verify the third-party Brainnetome atlas in the app (no CLI
+needed). The **Brainnetome Annotation** step exports descriptive tables, an
+evidence packet and connectograms offline.
 The repository-root `requirements.txt` mirrors `requirements/gui.txt` for
 Streamlit Cloud, which reads dependency files beside the entry point or at
 the repository root.
@@ -484,13 +491,20 @@ out.combat_diagnostics             # set when ComBat ran
 
 out.significant_edges(atlas)       # sorted, atlas-annotated edge table (DataFrame)
 out.network_summary(atlas)         # one row per network pair: counts, proportions, -log10 p mass
-out.component_table(atlas)         # nbs: one row per observed component with its component-level p-value
 out.node_summary(atlas)            # one row per ROI: which ROIs gather the detections (descriptive)
 out.to_csv("edges.csv", atlas=atlas)
 out.inference.n_significant(0.05)  # {'positive': ..., 'negative': ...}
 
 from conninfpy.plot import summary_figure
 summary_figure(out.inference, atlas=atlas).savefig("summary.pdf")
+```
+
+With `method="nbs"` the inference unit is the component; the component table
+is available on such a result only (other methods raise an error):
+
+```python
+out_nbs = analyze(group1=A, group2=B, test_type="two-sample", method="nbs")
+out_nbs.component_table(atlas)                # one row per observed component with its component-level p-value
 ```
 
 **Inference unit.** The corrected p-values belong to a unit, recorded as
@@ -520,7 +534,20 @@ edges. These diagnostics and the result summaries add no statistical tests.
 The wheel includes Schaefer-100/200/400 (Yeo-7) label tables.
 Brainnetome-246 requires a separate local atlas cache. Review the
 third-party terms before running
-`conninfpy download-atlases --atlas bna --accept-licenses`.
+`conninfpy download-atlases --atlas bna --accept-licenses`. The command
+downloads the BrainMap profiles but cannot fetch five Brainnetome files; it
+lists them and exits nonzero until they are in place.
+
+1. Download `BN_Atlas_246_1mm.nii.gz`, `BN_Atlas_246_2mm.nii.gz`,
+   `BNA_subregions.xlsx`, `BN_Atlas_246_LUT.txt` and
+   `subregion_func_network_Yeo_updated.csv` from
+   https://atlas.brainnetome.org/download.html (the command prints the current
+   source link of each file) and put the five files in one folder.
+2. Run
+   `conninfpy download-atlases --atlas bna --from-dir <folder> --accept-licenses`.
+3. Check with `conninfpy download-atlases --atlas all --verify-only`: it
+   reports `14/14 valid`.
+
 `AtlasInfo.bna_246()` uses Brainnetome Yeo-7 divisions from
 `bna246_hierarchy.csv`, with subcortical regions grouped as `Subcortical`.
 This partition determines network-pair summaries, edge-table network columns
@@ -535,7 +562,7 @@ provide worked examples.
 |---|---|
 | **ROI CSV** · `AtlasInfo.from_csv(path)` | `name`, `network` in matrix order `0..N-1`; optional `x, y, z` (MNI mm), `hemisphere`, `id`/`roi_id`. Edge tables, network summaries and cNBS/NI-TFNBS/FBC-TFNBS; coordinates enable `sphere` annotation. |
 | **3D integer NIfTI** · `AtlasInfo.from_nifti(nii_path, lut=...)` | Labels in ascending ROI ID order (`0 = background`); optional CSV/TSV/FreeSurfer LUT. Edge tables, centroids, network summaries with LUT/mapping, exact `parcel` Brainnetome/SUIT annotation. |
-| **MNI coordinates** · `AtlasInfo.from_coordinates(coords, reference=...)` | `(N, 3)` array in MNI mm matched to a reference (e.g. Schaefer or BNA). Edge tables, network summaries, block methods and `sphere` annotation. |
+| **MNI coordinates** · `AtlasInfo.from_coordinates(coords, reference=..., space=..., reference_space=..., units="mm", max_distance=...)` | `(N, 3)` array in MNI mm placed in a reference (e.g. Schaefer or BNA). `space`, `reference_space` and `units` are required. With a label image the placement is voxel-exact; with a table atlas it is by nearest centroid and only within `max_distance` mm (otherwise `unassigned`). Edge tables, network summaries, block methods and `sphere` annotation. |
 | **nilearn atlas** · `AtlasInfo.from_nilearn(atlas)` | Deterministic `fetch_atlas_*` result with `lut` (`nilearn >= 0.13`). NIfTI capabilities, including `image`, centroids and `parcel` annotation; automatic Schaefer Yeo-7 networks. 4D probabilistic maps are rejected. |
 
 **Anatomical interpretation (Brainnetome).** `conninfpy.interpret` describes
@@ -661,7 +688,7 @@ outside the package scope:
 
 | Path | What |
 |---|---|
-| [examples/notebooks/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/notebooks/) | Tutorials 01–07 and 09–12 covering quickstart, enhancement, GLM, acceleration, parameter sweeps, topology gallery, export, ABIDE and package features |
+| [examples/notebooks/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/notebooks/) | Notebooks 01–07 and 09–12 (quickstart, enhancement, GLM, acceleration, parameter sweeps, topology gallery, export, ABIDE, package features) and `method_comparison_on_synthetic.ipynb`; notebook 11 needs the external ABIDE I CC200 data |
 | [examples/benchmarks/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/benchmarks/) | Timing / GLM / acceleration benchmarks and external validation (PALM, scipy, statsmodels, nilearn) |
 | [examples/simulations/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/simulations/) | Simulation validation (FPR + power) backing the validation paper |
 | [examples/abide/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/abide/) | Real-data validation on ABIDE (age and diagnosis), CLI analysis files (`configs/`) and the Brainnetome interpretation |
@@ -688,7 +715,7 @@ For further discussions or to report bugs, please contact [knyazeva@ihb.spb.ru](
 
 ### Optional external example collection
 
-The optional example archive (shown here as `conninf_examples.zip`) contains
+The optional example archive (stored in Zenodo: https://doi.org/10.5281/zenodo.25562707) contains
 `visualization/START_HERE.html` and a two-CSV connectogram example. Verify it
 before writing anything, then extract only that component locally:
 

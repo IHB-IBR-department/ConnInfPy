@@ -1416,6 +1416,17 @@ def info(*, as_json: bool = False) -> None:
         pass
     except Exception as exc:  # pragma: no cover - defensive
         lines.append(f"blas       threadpool_info failed: {type(exc).__name__}: {exc}")
+    # Resolved from conninfpy.atlas.resources, not conninfpy._cli_tools: this
+    # command must not import pandas or yaml.
+    from conninfpy.atlas.resources import atlas_cache_status
+
+    atlases = atlas_cache_status()
+    lines.append(
+        f"atlases    cache {atlases['atlas_cache_dir']} "
+        f"(BNA-246: {'prepared' if atlases['bna_246'] else 'not prepared'}; "
+        f"SUIT cerebellum: {'prepared' if atlases['suit_cerebellum'] else 'not prepared'}; "
+        "see conninfpy download-atlases --help)"
+    )
     lines.append(f"numba cache {_numba_cache_line(spec is not None)}")
     print("\n".join(lines))
 

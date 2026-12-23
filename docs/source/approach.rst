@@ -342,21 +342,24 @@ ComBat (below) is the complementary harmonization component.
    from conninfpy import compute_p_val, compute_p_val_glm, fisher_r_to_z
    import numpy as np
 
+   # The stats entry points take Fisher-z input (g1, g2, rest, task are correlations).
    # two groups: group labels are permuted internally
-   compute_p_val(g1, g2, test_type='two-sample', method='tfnbs', rng=42)
+   compute_p_val(fisher_r_to_z(g1), fisher_r_to_z(g2),
+                 test_type='two-sample', method='tfnbs', rng=42)
 
    # paired: each subject's difference is sign-flipped internally (Monte Carlo sign-flip null)
-   compute_p_val(rest, task, test_type='paired', method='tfnbs', rng=42)
+   compute_p_val(fisher_r_to_z(rest), fisher_r_to_z(task),
+                 test_type='paired', method='tfnbs', rng=42)
 
    # predictor + confounds: Freedman–Lane handles the relabelling
    compute_p_val_glm(fisher_r_to_z(Y), interest=age,
                      confounds=np.column_stack([sex, motion]),
                      method='tfnbs', rng=42)
 
-   # multi-site: pass sites= and permutation stays within each site block
+   # multi-site: pass strata= and permutation stays within each site block
    compute_p_val_glm(fisher_r_to_z(Y), interest=age,
                      confounds=np.column_stack([sex, motion]),
-                     sites=site, method='tfnbs', rng=42)
+                     strata=site, method='tfnbs', rng=42)
 
 
 Step 4 — comparison of observed to null

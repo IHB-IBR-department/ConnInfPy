@@ -23,6 +23,7 @@ Example
    from conninfpy.influence import subject_influence
 
    result = analyze(group1=condition_a, group2=condition_b,
+                    input="z",                    # the arrays are on the analysis scale (Fisher z)
                     test_type="paired", method="tstat").inference
 
    report = subject_influence(

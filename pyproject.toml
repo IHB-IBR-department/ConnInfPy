@@ -70,6 +70,9 @@ dependencies = [
     # Atlas label images and Brainnetome annotation (conninfpy.atlas,
     # conninfpy.interpret.annotate).
     "nibabel>=3.2",
+    # Reads .xlsx phenotype tables and the Brainnetome source table
+    # BNA_subregions.xlsx (conninfpy.loaders.builtins, conninfpy.atlas.download).
+    "openpyxl",
 ]
 
 [project.scripts]
@@ -101,7 +104,6 @@ dev = [
     "statsmodels",
     "mypy",
     "networkx",
-    "openpyxl",
     # examples/simulations/fpr/fpr_calibration.py imports tqdm at module level
     # and tests/test_examples_structure.py collects it; publish.yml installs
     # only .[dev,app] before running pytest.

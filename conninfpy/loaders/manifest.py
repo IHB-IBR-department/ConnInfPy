@@ -286,6 +286,14 @@ class ManifestLoader(BaseDataLoader):
         """Load the dataset into a :class:`LoadedDataset`."""
         preflight = self.atlas_preflight()
         dataset = self.target_loader.load()
+        n_obs = len(dataset.data) if isinstance(dataset.data, list) else dataset.data.shape[0]
+        if n_obs == 0:
+            # Some directory loaders return an empty dataset for a wrong path.
+            locations = [f"{k}={v}" for k, v in self.resolved_paths.items() if isinstance(v, str)][:4]
+            raise FileNotFoundError(
+                f"Manifest '{self.manifest.name}' ({self.manifest.loader}) loaded no observations; "
+                f"check its data locations ({'; '.join(locations)})."
+            )
         disabled = getattr(self, "_atlas_disabled", False)
         if disabled:
             dataset.atlas = None
@@ -438,7 +446,11 @@ def _atlas_in_data_order(atlas: AtlasInfo, order_ids: List[int]) -> AtlasInfo:
 
 
 def _canonical_atlas(atlas_id: str) -> AtlasInfo:
-    from conninfpy.atlas.resources import builtin_atlas_path, resolve_builtin_atlas_name
+    from conninfpy.atlas.resources import (
+        BNA_PREPARE_ADVICE,
+        builtin_atlas_path,
+        resolve_builtin_atlas_name,
+    )
 
     canonical = resolve_builtin_atlas_name(atlas_id)
     token = {
@@ -451,9 +463,10 @@ def _canonical_atlas(atlas_id: str) -> AtlasInfo:
         raise ValueError(f"Unknown declared metadata.atlas_id: {atlas_id!r}.")
     path = builtin_atlas_path(token)
     if path is None:
+        # Only the Brainnetome token can be absent: the Schaefer tables are bundled.
         raise FileNotFoundError(
-            f"Declared atlas {atlas_id!r} is not installed. Run `conninfpy download-atlases` "
-            "for Brainnetome resources, correct metadata.atlas_id, or explicitly continue unlabeled."
+            f"Declared atlas {atlas_id!r} is not installed. {BNA_PREPARE_ADVICE}; "
+            "or correct metadata.atlas_id, or explicitly continue unlabeled."
         )
     return AtlasInfo.from_csv(path)
 

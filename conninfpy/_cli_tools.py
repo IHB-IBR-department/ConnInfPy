@@ -1529,6 +1529,7 @@ def collect_info() -> Dict[str, Any]:
     from importlib import metadata, util
 
     from conninfpy import __version__
+    from conninfpy.atlas.resources import atlas_cache_status
     from conninfpy.cli import _numba_cache_line
     from conninfpy.stats._engine import get_available_cores
     from conninfpy.stats._workers import describe_worker_policy
@@ -1551,14 +1552,6 @@ def collect_info() -> Dict[str, Any]:
     numba_installed = deps["numba"] is not None
     policy = describe_worker_policy(use_mp=True, n_processes=None, n_permutations=None)
 
-    from conninfpy.atlas.resources import atlas_cache_dir
-
-    cache_dir = atlas_cache_dir()
-    bna_ok = (cache_dir / "bna246.csv").is_file() and (cache_dir / "BN_Atlas_246_1mm.nii.gz").is_file()
-    suit_ok = (cache_dir / "atl-Anatom.tsv").is_file() and (
-        cache_dir / "atl-Anatom_space-MNI_dseg.nii.gz"
-    ).is_file()
-
     return {
         "conninfpy_version": __version__,
         "python": platform.python_version(),
@@ -1578,11 +1571,7 @@ def collect_info() -> Dict[str, Any]:
             "usable": get_available_cores(),
             "worker_start_method": policy["worker_start_method"],
         },
-        "resources": {
-            "atlas_cache_dir": str(cache_dir),
-            "bna_246": bna_ok,
-            "suit_cerebellum": suit_ok,
-        },
+        "resources": atlas_cache_status(),
     }
 
 
@@ -1731,7 +1720,10 @@ def run_selftest(*, as_json: bool = False, reference: bool = False) -> tuple[int
             ok_atlas = ok_atlas and n_reg >= 280 and cb_n == 34 and ref.label_image is not None
             detail_parts.append(f"bna_suit_regions={n_reg}, cerebellum_regions={cb_n}")
         else:
-            detail_parts.append("optional BNA-246/SUIT cache not downloaded (run conninfpy download-atlases)")
+            detail_parts.append(
+                "optional BNA-246/SUIT cache not downloaded (run conninfpy download-atlases "
+                "--accept-licenses; the Brainnetome originals are imported by hand)"
+            )
 
         checks["bundled_atlas"] = {
             "status": "PASS" if ok_atlas else "FAIL",

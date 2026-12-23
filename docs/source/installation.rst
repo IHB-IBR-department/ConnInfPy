@@ -28,6 +28,16 @@ and CLI. The app runs locally and opens in a browser.
 For a specific version, use a pin such as
 ``python -m pip install "conninfpy[app]==1.1.1"``.
 
+The third-party Brainnetome (BNA-246) and SUIT cerebellar atlases are not
+bundled. SUIT is fetched by ``conninfpy download-atlases --atlas suit
+--accept-licenses``. For Brainnetome, ``conninfpy download-atlases --atlas bna
+--accept-licenses`` downloads the BrainMap profiles only: five files are
+acquired manually from https://atlas.brainnetome.org/download.html, placed in
+one folder and imported with ``conninfpy download-atlases --atlas bna
+--from-dir <folder> --accept-licenses``. The command lists the files and
+exits nonzero until they are in place; ``conninfpy download-atlases --atlas
+all --verify-only`` then reports ``14/14 valid``.
+
 From a clone (development version)
 ----------------------------------
 
@@ -98,7 +108,8 @@ Requirements
 
 Core: ``numpy``, ``scipy``, ``pandas``, ``matplotlib``,
 ``numba``, ``scikit-learn``, ``joblib``, ``threadpoolctl``, ``pyyaml``,
-``nibabel>=3.2``.
+``nibabel>=3.2``, ``openpyxl`` (``.xlsx`` phenotype tables and the Brainnetome
+source table).
 
 .. note::
    **Without numba.** If ``numba`` / ``llvmlite`` cannot be installed on your
@@ -107,7 +118,7 @@ Core: ``numpy``, ``scipy``, ``pandas``, ``matplotlib``,
    .. code-block:: bash
 
        python -m pip install -e . --no-deps
-       python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2"
+       python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2" openpyxl
 
    Which code runs instead depends on the method and scoring path: exact TFNBS
    (``n=None``) executes its pure-Python graph and block sweeps, exact

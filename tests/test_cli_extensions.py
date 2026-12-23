@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import json
 import tempfile
@@ -342,6 +343,51 @@ class TestInitManifestAndBidsPheno(unittest.TestCase):
         ds = load(manifest_path)
         self.assertEqual(ds.data_kind, "fisher_z")
         self.assertEqual(ds.pheno["age"].dropna().tolist(), [22.0, 29.0, 33.0])
+
+    def test_site_prefixed_subject_ids_keep_their_underscore(self) -> None:
+        # ABIDE-style names hold the ID "SITE_SUBJECT" before a pipeline suffix.
+        from conninfpy.loaders import load
+
+        data_dir = self.tmp / "abide_fc"
+        data_dir.mkdir()
+        ids = [f"OHSU_005014{i}" for i in range(2, 8)]
+        ages = [21.0, 23.5, 30.0, 19.0, 27.5, 33.0]
+        for sid, mat in zip(ids, _correlations(6, N=5, seed=7), strict=True):
+            np.save(data_dir / f"sub-{sid}_func_preproc.npy", mat)
+        pheno_path = self.tmp / "pheno_abide.csv"
+        pheno_path.write_text(
+            "subject_id,age\n" + "".join(f"{sid},{age}\n" for sid, age in zip(ids, ages, strict=True)),
+            encoding="utf-8",
+        )
+
+        manifest_path = self.tmp / "manifest_abide.yaml"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = main([
+                "init-manifest",
+                "--data-dir", str(data_dir),
+                "--pheno", str(pheno_path),
+                "--out", str(manifest_path),
+            ])
+        self.assertEqual(rc, 0)
+        ds = load(manifest_path)
+        self.assertEqual(ds.subject_ids, ids)
+        self.assertEqual(ds.pheno["age"].tolist(), ages)
+
+    @unittest.skipUnless(importlib.util.find_spec("nilearn"), "nilearn not installed")
+    def test_init_reports_a_manifest_that_loads_no_observations(self) -> None:
+        manifest_path = self.tmp / "empty_fmriprep.yaml"
+        manifest_path.write_text(yaml.safe_dump({
+            "schema_version": 1,
+            "name": "empty",
+            "loader": "FmriprepDerivativesLoader",
+            "paths": {"derivatives_dir": "does_not_exist", "atlas_image_path": "atlas.nii.gz"},
+        }), encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = main(["init", "--manifest", str(manifest_path), "--out", str(self.tmp / "analysis.yaml")])
+        self.assertEqual(rc, 1)
+        self.assertIn("loaded no observations", err.getvalue())
+        self.assertIn("derivatives_dir=", err.getvalue())
 
     def test_init_manifest_3d_npy_and_timeseries_dir(self):
         from conninfpy.loaders import load

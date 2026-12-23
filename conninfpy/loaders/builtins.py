@@ -80,6 +80,11 @@ def _pack_timeseries(series):
 
 _BIDS_NA_VALUES = ["n/a", "N/A", "na", "NA", "NaN", "null", "NULL", ""]
 _SUBJECT_ID_CANDIDATES = ("subject_id", "participant_id", "subject", "sub_id", "id")
+# ``sub-<label>`` of a BIDS-style file name. A BIDS label has no underscore, but
+# legacy derivatives keep a site-prefixed one (sub-OHSU_0050142_func_preproc.npy):
+# the label keeps underscore-joined tokens that contain a digit and ends at the
+# first BIDS entity (``_task-``, ``_ses-``...) or alphabetic suffix token.
+SUBJECT_REGEX = r"sub-([^_./]+(?:_(?![A-Za-z]+-)[^_./]*[0-9][^_./]*)*)"
 
 
 def _read_pheno_table(
@@ -1090,7 +1095,7 @@ class FmriprepDerivativesLoader(BaseDataLoader):
         atlas_metadata: str | None = None,
         bold_pattern: str = "sub-*/func/*desc-preproc_bold.nii.gz",
         confounds_pattern: str = "sub-*/func/*desc-confounds_timeseries.tsv",
-        subject_regex: str = "sub-([^_/]+)",
+        subject_regex: str = SUBJECT_REGEX,
         group_from_folder: bool = False,
         denoising: dict | None = None,
         cache_dir: str | None = None,
@@ -1166,8 +1171,9 @@ class FmriprepDerivativesLoader(BaseDataLoader):
             for bf, _ in pairs:
                 total_size += os.path.getsize(bf) / (1024 * 1024)
             for bf, _ in pairs[:3]:
-                sub_id = os.path.basename(bf).split("_")[0]
-                sample_subs.append(f"{grp}/{sub_id}")
+                name = os.path.basename(bf)
+                match = re.search(self.subject_regex, name)
+                sample_subs.append(f"{grp}/sub-{match.group(1)}" if match else f"{grp}/{name.split('_')[0]}")
 
         n_rois = None
         if self.atlas_image_path and os.path.isdir(self.atlas_image_path):
@@ -1341,7 +1347,7 @@ class TimeseriesDirectoryLoader(BaseDataLoader):
         pattern: str = "*.csv",
         sep: str = ",",
         header: str | bool | None = "infer",
-        subject_regex: str = "sub-([^_/]+)",
+        subject_regex: str = SUBJECT_REGEX,
         run_regex: str | None = None,
         file_paths: list[str] | None = None,
         strict_ids: bool = False,
@@ -1665,7 +1671,7 @@ class ConnectivityMatrixLoader(BaseDataLoader):
         pattern: str = "*.npy",
         sep: str = ",",
         header: str | bool | None = None,
-        subject_regex: str | None = r"sub-([^_/.]+)",
+        subject_regex: str | None = SUBJECT_REGEX,
         id_col: str | None = None,
         file_col: str | None = None,
         subject_col: str | None = None,
@@ -1926,9 +1932,10 @@ class ConnectivityMatrixLoader(BaseDataLoader):
                 )
 
             pheno_exact = {k: idx for idx, k in enumerate(pheno_keys)}
-            allow_sub_strip = not self.strict_exact_ids and bool(self.subject_regex) and (
-                self.id_col is None or self.id_col == self.subject_col
-            )
+            # The file key comes from the ``sub-`` naming convention, so the
+            # phenotype key tolerates the same prefix (BIDS participants.tsv
+            # carries it) unless exact IDs were requested.
+            allow_sub_strip = not self.strict_exact_ids and bool(self.subject_regex)
             stripped_pheno: dict[str, list[int]] = {}
             if allow_sub_strip:
                 for idx, k in enumerate(pheno_keys):

@@ -785,14 +785,24 @@ Every result is dict-like and carries metadata and exporters:
    df = out.significant_edges(atlas, sort='network_pair', top_k=50)
    out.to_csv('edges.csv', atlas=atlas)
 
-   # NBS (method='nbs'): the inference unit is the component, not the edge.
-   # One row per observed component of each tail, with its component-level
-   # p-value (max-statistic FWER over components, under the scheme's validity);
-   # `component_id` also labels the rows of significant_edges() and the CSV.
-   comps = out.component_table(atlas)     # tail, component_id, n_edges, n_nodes,
-                                          # statistic, p_fwer, significant, ROI names,
-                                          # networks, network_pairs
-   out.component_report["threshold"]      # the dict behind the table (None for other methods)
+For ``method='nbs'`` the inference unit is the component, not the edge. The
+component table has one row per observed component of each tail with its
+component-level p-value (max-statistic FWER over components, under the
+scheme's validity); ``component_id`` also labels the rows of
+``significant_edges()`` and the CSV. These two calls exist on an NBS result
+only and raise an error on other methods:
+
+.. code-block:: python
+
+   out_nbs = analyze(group1=ctrl, group2=pat, method='nbs', rng=42)
+   comps = out_nbs.component_table(atlas)     # tail, component_id, n_edges, n_nodes,
+                                              # statistic, p_fwer, significant, ROI names,
+                                              # networks, network_pairs
+   out_nbs.component_report["threshold"]      # the dict behind the table (None for other methods)
+
+The remaining summaries apply to every method:
+
+.. code-block:: python
 
    # Which ROIs gather the detections (descriptive; one row per ROI)
    nodes = out.node_summary(atlas)        # edge-wise methods: n_sig_<tail>, n_tested, prop_sig,
@@ -997,11 +1007,18 @@ parcellation or coordinate set plugs into :func:`~conninfpy.analyze`,
 
    Assigns an ``(N, 3)`` array of MNI coordinates (mm, in matrix order) to a
    reference atlas (e.g. ``AtlasInfo.schaefer_200_yeo7()`` or ``AtlasInfo.bna_246()``)
-   to populate ROI labels and network memberships:
+   to populate ROI labels and network memberships. ``space`` (the template the
+   coordinates are in), ``reference_space`` and ``units`` are required and must
+   agree: no registration is performed. The bundled tables carry no label
+   image, so each coordinate goes to the nearest region centroid and only
+   within ``max_distance`` mm; farther coordinates are ``unassigned``. Pass a
+   NIfTI label image as the reference for voxel-exact placement.
 
    .. code-block:: python
 
-      atlas = AtlasInfo.from_coordinates(coords, reference=AtlasInfo.schaefer_200_yeo7())
+      atlas = AtlasInfo.from_coordinates(coords, reference=AtlasInfo.schaefer_200_yeo7(),
+                                         space="MNI152NLin6Asym", reference_space="MNI152NLin6Asym",
+                                         units="mm", max_distance=5)
       out = analyze(group1=ctrl, group2=pat, method="cnbs", atlas=atlas, rng=42)
       nets = out.network_summary(atlas)
       rois = annotate_rois(atlas.coords, names=atlas.labels, networks=atlas.networks,

@@ -26,6 +26,22 @@ def compare(a, b):
         np.testing.assert_allclose(getattr(a, field), getattr(b, field), equal_nan=True, atol=1e-12)
 
 
+def test_confounds_given_as_a_list_of_vectors():
+    y = matrices(24)
+    rng = np.random.default_rng(5)
+    age, sex, motion = (rng.normal(size=24) for _ in range(3))
+    listed = analyze(y, input='z', interest={'age': age, 'sex': sex}, confounds=[motion],
+                     interactions=[('age', 'sex')], **FAST)
+    stacked = analyze(y, input='z', interest={'age': age, 'sex': sex}, confounds=motion,
+                      interactions=[('age', 'sex')], **FAST)
+    assert set(listed) == {'age', 'sex', 'age:sex'}
+    for name in listed:
+        compare(listed[name].inference, stacked[name].inference)
+    single = analyze(y, input='z', interest={'age': age}, confounds=[motion, sex], **FAST)
+    single_stacked = analyze(y, input='z', interest={'age': age}, confounds=np.column_stack([motion, sex]), **FAST)
+    compare(single['age'].inference, single_stacked['age'].inference)
+
+
 @pytest.mark.parametrize('scale', ['z', 'r'])
 def test_paired_interest_matches_manual_difference(scale):
     rng = np.random.default_rng(9)

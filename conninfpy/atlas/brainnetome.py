@@ -382,10 +382,14 @@ class BrainnetomeReference:
         """
         if self._sc is not None:
             return self._sc
-        if self.data_dir is None:
-            return None
-        path = brainnetome_resource_path(SC_FILE, data_dir=self.data_dir)
+        path = None if self.data_dir is None else brainnetome_resource_path(SC_FILE, data_dir=self.data_dir)
         if path is None:
+            logger.warning(
+                "Structural connectivity unavailable: %s was not found in %s. Obtain it from "
+                "https://atlas.brainnetome.org, place it there and load the reference again; "
+                "structural_connectivity() returns None.",
+                SC_FILE, brainnetome_data_dir(self.data_dir),
+            )
             return None
         import nibabel as nib
 

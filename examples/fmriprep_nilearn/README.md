@@ -30,6 +30,10 @@ For an offline smoke check with tiny synthetic fMRIPrep derivatives:
 python examples/fmriprep_nilearn/run_fmriprep_workflow.py --synthetic --n-permutations 10
 ```
 
+Both runs annotate with Brainnetome and SUIT, so the third-party atlas cache
+must be prepared first (`conninfpy download-atlases`; see the README section
+*Atlases and interpretation* for the five manually acquired Brainnetome files).
+
 Outputs are written to `examples/fmriprep_nilearn/results/` (`manifest.yaml`, `pheno.csv`, `connectogram_positive.png`, and `methods_boilerplate.md`).
 
 ## Adapting `manifest_template.yaml` to your own BIDS/fMRIPrep study

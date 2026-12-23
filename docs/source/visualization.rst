@@ -137,9 +137,10 @@ Prepare your own files
   ``roi_name`` or ``label``. Optionally add ``group`` and ``hemisphere``.
   The example starts with ``106,106_masked,Temporal,R``. Never sort just
   the ROI table. Reorder both matrix axes with it.
-* **Optional annotations** — use **annotations.csv** to change labels or
-  groups by ``roi_id``. Keep the IDs stable. Skip this file if the labels in
-  the ROI table are sufficient.
+* **Optional annotations** — **annotations.csv** replaces labels or groups
+  by ``roi_id``. It must contain a row for every ROI of the matrix (a missing
+  ``roi_id`` is an error), and the IDs must stay those of the ROI table. Skip
+  this file if the labels in the ROI table are sufficient.
 
 Other ways to identify regions
 ------------------------------

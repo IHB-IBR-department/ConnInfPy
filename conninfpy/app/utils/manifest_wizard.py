@@ -18,6 +18,7 @@ from conninfpy._cli_tools import (
     _rel_manifest_path,
     init_manifest,
 )
+from conninfpy.loaders.builtins import SUBJECT_REGEX
 
 ChecklistStatus = Literal["ok", "warning", "error"]
 
@@ -92,7 +93,7 @@ def _extract_data_subject_ids(files: list[Path]) -> list[str]:
     """Subject IDs the directory loaders will extract from file names."""
     ids: list[str] = []
     for p in files:
-        m = re.search(r"sub-([^_/.]+)", p.name)
+        m = re.search(SUBJECT_REGEX, p.name)
         ids.append(m.group(1) if m else p.stem)
     return ids
 
@@ -623,7 +624,7 @@ def inspect_and_prepare_manifest(
             "params": {
                 "bold_pattern": "sub-*/func/*desc-preproc_bold.nii.gz",
                 "confounds_pattern": "sub-*/func/*desc-confounds_timeseries.tsv",
-                "subject_regex": "sub-([^_/]+)",
+                "subject_regex": SUBJECT_REGEX,
                 "denoising": {
                     "strategy": 4,
                     "n_compcor": 10,

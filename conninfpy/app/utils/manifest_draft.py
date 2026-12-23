@@ -21,6 +21,7 @@ from conninfpy.app.utils.manifest_wizard import (
 from conninfpy.atlas.metadata import AtlasInfo
 from conninfpy.loaders.base import DatasetPreview
 from conninfpy.loaders.builtins import (
+    SUBJECT_REGEX,
     _match_subject_id_column,
     _read_pheno_table,
     _strict_observation_policy,
@@ -454,7 +455,7 @@ def _inspect_directory_arrays(
         paths["pheno_path"] = _relative(pheno_path, root)
     params: dict[str, Any] = {
         "pattern": f"*{files[0].suffix}",
-        "subject_regex": r"sub-([^_/.]+)",
+        "subject_regex": SUBJECT_REGEX,
         "strict_ids": True,
         "strict_exact_ids": True,
     }
@@ -531,7 +532,7 @@ def _inspect_nifti(
         paths["atlas_image_path"] = image_ref
     if metadata_ref:
         paths["atlas_metadata"] = metadata_ref
-    params = {"strict_ids": True, "subject_regex": r"sub-([^_/.]+)", "file_pattern": "*.nii*"}
+    params = {"strict_ids": True, "subject_regex": SUBJECT_REGEX, "file_pattern": "*.nii*"}
     checks: dict[str, Any] = {"expected_data_kind": "timeseries"}
     if atlas_rois is not None:
         checks["expected_rois"] = atlas_rois
@@ -576,7 +577,7 @@ def _inspect_fmriprep(
         prefix = path.name.split("_desc-")[0]
         candidates = [cf for cf in confounds if cf.parent == path.parent and cf.name.startswith(prefix)]
         if not candidates:
-            subject_match = re.search(r"sub-([^_/.]+)", path.name)
+            subject_match = re.search(SUBJECT_REGEX, path.name)
             if subject_match:
                 candidates = [cf for cf in confounds if cf.parent == path.parent and f"sub-{subject_match.group(1)}" in cf.name]
         pair = _relative(candidates[0], root) if len(candidates) == 1 else ""
@@ -621,7 +622,7 @@ def _inspect_fmriprep(
         paths["atlas_metadata"] = metadata_ref
     params = {
         "strict_ids": True,
-        "subject_regex": r"sub-([^_/.]+)",
+        "subject_regex": SUBJECT_REGEX,
         "denoising": {"strategy": 4, "n_compcor": 10, "use_GSR": False},
     }
     checks: dict[str, Any] = {"expected_data_kind": "timeseries"}

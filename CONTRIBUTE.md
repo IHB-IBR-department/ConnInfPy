@@ -85,7 +85,7 @@ The repo ships a soft-strict mypy config in `pyproject.toml`:
 python -m mypy conninfpy
 ```
 
-The package still has mypy errors, mostly from missing type hints; don't introduce new ones in code you touch.
+`python -m mypy conninfpy` currently passes without errors; keep the code you touch clean.
 
 ## Building the docs
 
@@ -97,7 +97,7 @@ sphinx-build source _build
 
 ## Releasing to PyPI
 
-The release flow is fully automated by `.github/workflows/publish.yml`
+The release flow is automated by `.github/workflows/publish.yml`
 (PyPI Trusted Publishing — no API tokens or secrets in CI). A tag push
 builds sdist + wheel, runs the test suite against it, twine-checks the
 artefacts, and publishes:
@@ -125,6 +125,9 @@ git push origin vX.Y.Z
 For a dry run, tag `-rcN` first, check the package at
 `https://test.pypi.org/project/conninfpy/`, then tag the bare version.
 
-> **One-time setup (already done if publishing works):** the PyPI and
-> TestPyPI projects must each have a Trusted Publisher configured for this
-> repo's `publish-pypi` / `publish-testpypi` workflows.
+> **One-time setup:** the PyPI and TestPyPI projects must each have a Trusted
+> Publisher configured for this repo's `publish-pypi` / `publish-testpypi`
+> workflows (PyPI → project → publishing). Without it the publish jobs fail at
+> the token step. The 1.0.0 and 1.1.0 releases were not produced by this
+> workflow (the repository carries no `v1.0.0` or `v1.1.0` tag), so confirm
+> both publishers before the first tagged release.

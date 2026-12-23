@@ -2,6 +2,7 @@ import unittest
 import tempfile
 import shutil
 import os
+import re
 import numpy as np
 import pandas as pd
 
@@ -159,3 +160,44 @@ class TestExternalPhenoMergeWarnings(unittest.TestCase):
         self._write_pheno("dup.csv", "subject_id,dx\n0,HC\n0,HC\n1,PT\n2,HC\n")
         ds = self._load("dup.csv")
         self.assertTrue(any("repeats" in w and "subject ID" in w for w in ds.warnings))
+
+
+class TestSubjectIdExtraction(unittest.TestCase):
+    """Subject IDs read from ``sub-`` file names by the directory loaders."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    def test_site_prefixed_labels_survive_and_bids_entities_end_them(self) -> None:
+        from conninfpy.loaders.builtins import SUBJECT_REGEX
+
+        cases = {
+            "sub-01.npy": "01",
+            "sub-01_task-rest_desc-preproc_bold.nii.gz": "01",
+            "sub-01_ses-02_run-1_bold.nii.gz": "01",
+            "sub-0050142_func_preproc.nii.gz": "0050142",
+            "sub-OHSU_0050142_func_preproc.npy": "OHSU_0050142",
+            "sub-OHSU_0050142.npy": "OHSU_0050142",
+            "sub-CMU_a00004580_func_preproc.nii.gz": "CMU_a00004580",
+            "sub-01_fc.tsv": "01",
+        }
+        for name, label in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(re.search(SUBJECT_REGEX, name).group(1), label)
+
+    def test_timeseries_directory_keeps_site_prefixed_ids(self) -> None:
+        from conninfpy.loaders import TimeseriesDirectoryLoader
+
+        ids = [f"OHSU_005014{i}" for i in range(2, 6)]
+        ages = [21.0, 23.5, 30.0, 19.0]
+        for sid in ids:
+            np.save(os.path.join(self.temp_dir, f"sub-{sid}_func_preproc.npy"), np.zeros((30, 5)))
+        pheno = os.path.join(self.temp_dir, "pheno.csv")
+        pd.DataFrame({"subject_id": ids, "age": ages}).to_csv(pheno, index=False)
+
+        ds = TimeseriesDirectoryLoader(dir_path=self.temp_dir, pattern="*.npy", pheno_path=pheno).load()
+        self.assertEqual(ds.subject_ids, ids)
+        self.assertEqual(ds.pheno["age"].tolist(), ages)

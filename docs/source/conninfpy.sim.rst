@@ -23,7 +23,7 @@ Named topology scenarios for benchmarking enhancement methods on
 synthetic connectivity. Promoted from ``examples/`` to the public API
 on 2026-04-18.
 
-Provides 19 named scenarios covering the topologies most likely to
+Provides 20 named scenarios covering the topologies most likely to
 arise in real connectivity data: within-module-dense,
 between-modules-dense, hub, rich-club, scattered, chain,
 gradient-core-periphery, partial-bipartite, fragmented-within-module,
@@ -33,7 +33,7 @@ Public surface:
 
 - :class:`~conninfpy.sim.topologies.TopologyDatasetGenerator` — main generator class
 - :class:`~conninfpy.sim.topologies.TopologyDataset` — output container (``.group1``, ``.group2``,
-  ``.mask``, ``.net_labels``, ``.scenario``)
+  ``.effect_mask``, ``.net_labels``, ``.scenario``)
 - :class:`~conninfpy.sim.topologies.TopologyScenario` — scenario specification
 - :func:`~conninfpy.sim.topologies.list_scenarios` — return all scenario names
 - :func:`~conninfpy.sim.topologies.get_scenarios` — return all scenario specs

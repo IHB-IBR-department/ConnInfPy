@@ -143,6 +143,43 @@ def test_missing_atlas_resource_raises_with_download_instructions_and_no_network
     assert "pan.cstcloud.cn" in msg
 
 
+def test_missing_atlas_resource_names_a_command_that_can_succeed(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONNINFPY_ATLAS_DIR", str(tmp_path / "empty_atlases"))
+    # The Brainnetome originals are acquired by hand: the advice names the run that
+    # downloads the profiles and prints the import command, not a download that cannot
+    # fetch the file.
+    with pytest.raises(FileNotFoundError, match=r"download-atlases --atlas bna --accept-licenses`") as bna:
+        resources.atlas_resource_path("bna246.csv")
+    assert "download-atlases` to populate" not in str(bna.value)
+    with pytest.raises(FileNotFoundError, match=r"Run `conninfpy download-atlases --atlas demo` to populate"):
+        resources.atlas_resource_path("cc200_roi_atlas.nii.gz")
+    with pytest.raises(FileNotFoundError, match=r"Run `conninfpy download-atlases` to populate"):
+        resources.atlas_resource_path("atl-Anatom.tsv")
+    # A manifest that declares the built-in Brainnetome atlas gets the same advice.
+    from conninfpy.loaders.manifest import _canonical_atlas
+
+    with pytest.raises(FileNotFoundError, match="Declared atlas 'bna_246' is not installed") as declared:
+        _canonical_atlas("bna_246")
+    assert "download-atlases --atlas bna --accept-licenses" in str(declared.value)
+
+
+def test_atlas_cache_status_requires_a_complete_verified_suite(synthetic_bna_cache, tmp_path):
+    status = resources.atlas_cache_status()
+    assert status["atlas_cache_dir"] == str(synthetic_bna_cache)
+    assert status["bna_246"] is True
+    # No SUIT file is cached, so that suite is not prepared.
+    assert status["suit_cerebellum"] is False
+    (synthetic_bna_cache / "PCf_FDR05.json").unlink()
+    assert resources.atlas_cache_status()["bna_246"] is False
+    absent = tmp_path / "absent_atlases"
+    assert resources.atlas_cache_status(atlas_dir=absent) == {
+        "atlas_cache_dir": str(absent),
+        "bna_246": False,
+        "suit_cerebellum": False,
+    }
+    assert not absent.exists()
+
+
 def test_corrupted_atlas_resource_fails_sha256_verification(synthetic_bna_cache):
     target = synthetic_bna_cache / "bna246_hierarchy.csv"
     target.write_bytes(b"corrupted-contents")
@@ -296,6 +333,18 @@ def test_offline_reference_without_optional_originals(synthetic_bna_cache, tmp_p
     assert ref.membership([(0, 0, 0)]) is None
     assert ref.structural_connectivity() is None
     assert not (tmp_path / "missing").exists()
+
+
+def test_missing_structural_connectivity_names_the_missing_file(synthetic_bna_cache, tmp_path, monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setenv("CONNINFPY_DATA", str(tmp_path / "missing"))
+    monkeypatch.delenv("CONNINFPY_BNA_DIR", raising=False)
+    ref = BrainnetomeReference.load(profiles=False)
+    with caplog.at_level(logging.WARNING, logger="conninfpy.atlas.brainnetome"):
+        assert ref.structural_connectivity() is None
+    assert "BNA_SC_3D_246.zip" in caplog.text
+    assert str(tmp_path / "missing" / "brainnetome") in caplog.text
 
 
 def test_data_directory_change_does_not_redirect_derived_cache(synthetic_bna_cache, tmp_path, monkeypatch):

@@ -65,7 +65,12 @@ InterestLike = Union[npt.NDArray[np.float64], Dict[str, npt.NDArray[np.float64]]
 # Small helpers shared by the stages (and by the CLI through conninfpy.analysis)
 # ---------------------------------------------------------------------------
 def _as_2d(a: Any) -> np.ndarray:
-    """Promote a 1D regressor to a column matrix, leave 2D untouched."""
+    """Promote a 1D regressor (or a sequence of 1D regressors) to a column matrix, leave 2D untouched."""
+    # A list/tuple of vectors names one confound per element; nested lists stay rows.
+    if isinstance(a, (list, tuple)) and a and all(
+        not isinstance(x, (list, tuple)) and np.ndim(x) == 1 for x in a
+    ):
+        return np.column_stack(a)
     arr = np.asarray(a)
     if arr.ndim == 1:
         return arr[:, np.newaxis]
@@ -501,6 +506,14 @@ class _AnalysisState:
     n_site_dummies: int = 0
     signflip_mode: bool = False
     auto_strata: Optional[npt.NDArray[np.float64]] = None
+
+    def __post_init__(self) -> None:
+        # A sequence of 1-D vectors names one confound per element; every stage
+        # and every stats entry point then receives the (n, q) matrix.
+        for name in ("confounds", "confounds_group1", "confounds_group2"):
+            value = getattr(self, name)
+            if value is not None:
+                setattr(self, name, _as_2d(value))
 
 
 class _Inferred(NamedTuple):

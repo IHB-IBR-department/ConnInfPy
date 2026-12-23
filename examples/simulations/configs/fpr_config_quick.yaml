@@ -3,7 +3,7 @@
 # This config is ideal for testing before full scale computation.
 # 
 # Usage:
-#   python examples/fpr/fpr_calibration.py --config examples/fpr/fpr_config_quick.yaml
+#   python examples/simulations/fpr/fpr_calibration.py --config examples/simulations/configs/fpr_config_quick.yaml
 #
 # Estimated runtime: ~2-5 min (depends on hardware)
 

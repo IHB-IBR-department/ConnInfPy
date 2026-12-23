@@ -540,7 +540,7 @@ def compare_command(
     from conninfpy._shared.preflight import preflight_facts
     from conninfpy.cli import ConfigError, _atlas, build_analysis, run
     from conninfpy.harmonize.diagnostics import design_diagnostics
-    from conninfpy.loaders.builtins import ConnectivityMatrixLoader
+    from conninfpy.loaders.builtins import SUBJECT_REGEX, ConnectivityMatrixLoader
     from conninfpy.loaders.validation import validate_loaded_dataset
 
     data_path = Path(data_dir)
@@ -684,7 +684,7 @@ def compare_command(
     if file_col or (mode == "paired" and id_col):
         use_subject_regex = None
     else:
-        use_subject_regex = r"sub-([^_/.]+)"
+        use_subject_regex = SUBJECT_REGEX
 
     loader = ConnectivityMatrixLoader(
         dir_path=str(data_path.resolve()),

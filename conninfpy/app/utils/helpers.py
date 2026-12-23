@@ -505,12 +505,10 @@ Generate artificial participants with connectivity matrices and a known pattern 
 Choose Fisher-z output or correlation-scale output (r). Confound effects and variability adjustments are made on the Fisher-z scale before the optional conversion to r. These edgewise adjustments can produce matrices that are not valid correlation matrices, even though r values remain between −1 and 1. Synthetic data illustrate controlled scenarios; they do not represent real participants or establish how a method will perform on a real dataset.
 """,
     "data_source": """
-**Data Ingestion Methods**
-- The **Explore examples** section offers the synthetic generator, the built-in demo templates, and the repository's example manifests (`datasets/*.yaml`).
-- The **Use my own data** section takes the path to your own `manifest.yaml` (build one with the inspection wizard below the path field) — or file uploads in public deployments.
-- **Generate Synthetic Dataset**: Simulates groups/conditions and connectivity changes for testing and debugging.
-- **Built-in / Standard Dataset Structures**: Pre-configured pipelines for standard cohorts like `ABIDE-mini` and `OpenClose`.
-- **Dataset Manifest (data.yaml)**: Imports custom, full, or private local datasets using portable YAML manifest configurations.
+**Data Source**
+- The **Data source** row has four routes: **Synthetic** (the synthetic generator), **Built-in demos** (the bundled demo datasets), **Conninfpy Zenodo example** (downloaded study catalogues and the repository's example manifests, `datasets/*.yaml`) and **Import data**.
+- **Import data** takes the path to your own `manifest.yaml` locally, or file uploads in public deployments. **Import a study folder or file** inspects a folder of connectivity matrices, regional time series, preprocessed NIfTI images or fMRIPrep derivatives — or a 3D NumPy stack — and builds the manifest from your review; **Open manifest** loads an existing one.
+- **Atlas metadata** sets the ROI table or label image used by the next load.
 """,
     "built_in_demo": """
 **Built-in Demo Datasets**

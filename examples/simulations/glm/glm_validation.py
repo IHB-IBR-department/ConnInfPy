@@ -74,7 +74,7 @@ try:
 except ImportError:
     HAS_YAML = False
 
-from tqdm import tqdm
+from examples.simulations._shared.progress import tqdm
 
 from conninfpy.sim import topologies as topo
 from conninfpy.stats.glm import compute_p_val_glm

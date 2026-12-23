@@ -148,7 +148,11 @@ Loaders and manifests join an external phenotype table (``participants.tsv``,
 be named exactly one of (case-insensitive): ``subject_id``, ``participant_id``,
 ``subject``, ``sub_id``, ``id``. Its values are matched against the subject IDs
 extracted from the data file names (e.g. ``sub-005.npy`` → ``005``); a ``sub-``
-prefix on either side is tolerated.
+prefix on either side is tolerated. The ID is the text after ``sub-`` up to the
+first BIDS entity (``_task-``, ``_ses-``, …) or suffix token (``_bold``); a
+legacy site-prefixed ID keeps its underscore-joined parts that contain a digit
+(``sub-OHSU_0050142_func_preproc.npy`` → ``OHSU_0050142``). Other naming schemes
+need an explicit ``subject_regex`` in the manifest.
 
 - One row per subject. Rows whose ID matches no loaded subject are ignored;
   subjects with no row keep empty (missing) covariates. Both cases produce a
@@ -157,8 +161,9 @@ prefix on either side is tolerated.
   a warning listing the accepted column names and the columns found.
 - Missing values follow the BIDS convention (``n/a``, ``NA``, ``N/A``, ``NaN``,
   ``null``, empty string).
-- Repeated subject IDs are reported: the merge would duplicate rows for those
-  subjects.
+- Repeated subject IDs are reported at load time, and ``conninfpy run`` stops:
+  the merge duplicates rows for those subjects, so the phenotype table no
+  longer has one row per subject.
 
 Preprocessing provenance
 ------------------------
@@ -316,11 +321,14 @@ Declared edge family — ``edge_mask``
 
 ``compute_p_val(..., edge_mask=mask)`` (and ``analyze``, which passes it
 through) restricts inference to the edges of a symmetric boolean ``(N, N)``
-mask, for example structurally connected pairs:
+mask, for example structurally connected pairs. The population structural
+connectivity is an optional Brainnetome original: ``structural_connectivity()``
+returns ``None`` (with a log warning) until ``BNA_SC_3D_246.zip`` from
+atlas.brainnetome.org is placed in ``~/conninfpy_data/brainnetome/``:
 
 .. code-block:: python
 
-   sc = BrainnetomeReference.load().structural_connectivity()   # (246, 246), BNA ID order
+   sc = BrainnetomeReference.load().structural_connectivity()   # (246, 246), BNA ID order; None without BNA_SC_3D_246.zip
    rows = np.asarray(bna_ids) - 1                                 # the analysed BNA regions
    mask = np.nan_to_num(sc[np.ix_(rows, rows)]) >= 0.05
    out = analyze(group1=eo, group2=ec, test_type="paired", method="tfnbs", edge_mask=mask)
@@ -717,8 +725,9 @@ Key contracts for ``conninfpy compare``:
   ``glm``), and numeric binary group labels (e.g. ``1``/``2`` or ``0``/``1``)
   are always coded categorically, never continuously.
 - **Strict matching & explicit exclusions**: ID, file, and participant keys are
-  read as strings so leading zeros (e.g. ``"001"`` vs ``"1"``) are preserved.
-  Unmatched files/rows and missing design values fail by default; pass
+  read as strings so leading zeros (e.g. ``"001"`` vs ``"1"``) are preserved;
+  with ``sub-`` file names a ``sub-`` prefix on the phenotype side is
+  tolerated. Unmatched files/rows and missing design values fail by default; pass
   ``--drop-unmatched`` or ``--drop-missing`` (cross-sectional only) to opt in
   with reported counts and post-exclusion revalidation. Paired mode requires an
   explicit 1-to-1 observation key (``--file-col`` or an observation-unique
@@ -757,7 +766,7 @@ warnings, run time):
 
 .. code-block:: yaml
 
-   data: ../../datasets/abide_mini.yaml   # manifest, relative to this file
+   data: ../../../datasets/abide_mini.yaml   # manifest, relative to this file (as in examples/abide/configs/)
    design:
      type: glm                            # glm | two-sample | paired | one-sample
      interest: Age                        # a list tests several predictors in one pass

@@ -167,8 +167,10 @@ def render_atlas_controls(loader=None, *, source_key: str = "synthetic"):
                 st.error(preflight_error)
                 if "Brainnetome" in declared_name or "bna" in declared_name.lower():
                     st.info(
-                        "Install the verified Brainnetome resources with "
-                        "`conninfpy download-atlases --accept-licenses`, correct the declaration, "
+                        "Prepare the verified Brainnetome resources with "
+                        "`conninfpy download-atlases --atlas bna --accept-licenses` (it downloads "
+                        "the BrainMap profiles and lists the files to acquire by hand, with the "
+                        "command that imports them), correct the declaration, "
                         "or explicitly choose No atlas metadata."
                     )
             elif preflight is not None:
@@ -195,7 +197,9 @@ def render_atlas_controls(loader=None, *, source_key: str = "synthetic"):
                 valid = False
                 st.error(
                     f"{atlas_choice} needs third-party atlas files that are not in the local cache. "
-                    "Run `conninfpy download-atlases --accept-licenses`, or choose a bundled Schaefer atlas."
+                    "Run `conninfpy download-atlases --accept-licenses` (the Brainnetome originals "
+                    "are acquired by hand: the command lists them and the command that imports "
+                    "them), or choose a bundled Schaefer atlas."
                 )
             palette = {
                 "Schaefer-100 Yeo-7": "yeo7_schaefer100_sidebar_palette.png",

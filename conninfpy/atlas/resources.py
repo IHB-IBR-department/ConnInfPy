@@ -101,6 +101,15 @@ def _verify_atlas_file(path: Path, expected_sha256: str, suite: str) -> Path:
     return path
 
 
+# ``download-atlases`` cannot fetch the Brainnetome originals itself: it downloads the
+# BrainMap profiles and reports the files that must be acquired by hand.
+BNA_PREPARE_ADVICE = (
+    "Run `conninfpy download-atlases --atlas bna --accept-licenses`: it downloads the "
+    "BrainMap profiles and lists the Brainnetome files that must be acquired manually, "
+    "with the command that imports them"
+)
+
+
 def atlas_resource_path(
     filename: str,
     *,
@@ -131,11 +140,16 @@ def atlas_resource_path(
         except (FileNotFoundError, KeyError, OSError):
             pass
 
-    prepare = "conninfpy download-atlases --atlas demo" if filename == "cc200_roi_atlas.nii.gz" else "conninfpy download-atlases"
+    if filename == "cc200_roi_atlas.nii.gz":
+        advice = "Run `conninfpy download-atlases --atlas demo` to populate the local cache"
+    elif meta["suite"] == "Brainnetome BNA-246":
+        advice = BNA_PREPARE_ADVICE
+    else:
+        advice = "Run `conninfpy download-atlases` to populate the local cache"
     raise FileNotFoundError(
         f"Missing {meta['suite']} atlas file {filename!r} (looked in {cache_root}). "
         f"Third-party atlas files are not bundled in the MIT package. "
-        f"Run `{prepare}` to populate the local cache, or set "
+        f"{advice}, or set "
         f"CONNINFPY_ATLAS_DIR to a directory containing the verified files. "
         f"Upstream source: {meta['source_url']} | Terms: {meta['license']}."
     )
@@ -200,6 +214,27 @@ _CEREBELLAR_FILES = (
 def cerebellar_atlas_available(*, atlas_dir: Optional[Union[str, Path]] = None) -> bool:
     """Return True when every file behind ``cerebellum="anatom"`` is cached and verified."""
     return all(atlas_resource_available(name, atlas_dir=atlas_dir) for name in _CEREBELLAR_FILES)
+
+
+def atlas_cache_status(*, atlas_dir: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
+    """Atlas cache directory and whether the BNA-246 and SUIT cerebellum suites are complete in it.
+
+    A suite counts as prepared only when every file ``download-atlases --verify-only``
+    checks for it is cached and passes its SHA-256. Read-only, and limited to this
+    module's imports, so the ``info`` command can report it without loading pandas.
+    """
+    entries = _atlas_manifest_entries()
+
+    def complete(suite: str) -> bool:
+        names = [name for name, meta in entries.items() if meta["suite"] == suite]
+        # A suite without manifest entries cannot be reported as prepared.
+        return bool(names) and all(atlas_resource_available(name, atlas_dir=atlas_dir) for name in names)
+
+    return {
+        "atlas_cache_dir": str(atlas_cache_dir(atlas_dir)),
+        "bna_246": complete("Brainnetome BNA-246"),
+        "suit_cerebellum": complete("DiedrichsenLab SUIT v1.2"),
+    }
 
 
 def read_bna_hierarchy(*, index: str = "roi_id"):

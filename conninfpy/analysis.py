@@ -346,7 +346,8 @@ def analyze(
         omnibus test of several predictors use a multi-row F-contrast via
         :func:`~conninfpy.compute_p_val_glm` (``stat_type='fstat'``).
     confounds : ndarray, optional
-        Nuisance regressors for the GLM pipeline.
+        Nuisance regressors for the GLM pipeline: ``(n_subjects,)``,
+        ``(n_subjects, q)``, or a sequence of ``q`` ``(n_subjects,)`` vectors.
     group1, group2 : ndarray, optional
         Two-sample inputs of shape ``(n_i, N, N)``. Triggers the t-test
         pipeline. With ``interest`` and ``test_type='paired'`` they instead

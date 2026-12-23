@@ -35,6 +35,7 @@ from conninfpy import AtlasInfo, analyze, compute_connectivity
 from conninfpy.atlas.brainnetome import BrainnetomeReference
 from conninfpy.interpret import annotate_rois
 from conninfpy.loaders import ManifestLoader
+from conninfpy.loaders.builtins import SUBJECT_REGEX
 from conninfpy.plot import plot_connectogram
 from conninfpy.reporting import methods_boilerplate
 
@@ -158,7 +159,7 @@ def _prepare_real_nilearn_inputs(
         "params": {
             "bold_pattern": "*desc-preproc_bold.nii.gz",
             "confounds_pattern": "*desc-confounds*.tsv",
-            "subject_regex": "sub-([^_/]+)",
+            "subject_regex": SUBJECT_REGEX,
             "denoising": {"strategy": 1, "use_GSR": False},
             "cache_dir": str(out_dir / "loader_cache"),
         },
@@ -254,7 +255,7 @@ def _prepare_synthetic_inputs(out_dir: Path, n_subjects: int = 6) -> tuple[Path,
         "params": {
             "bold_pattern": "sub-*/func/*space-MNI152NLin2009cAsym_desc-preproc_bold.nii.gz",
             "confounds_pattern": "sub-*/func/*desc-confounds_timeseries.tsv",
-            "subject_regex": "sub-([^_/]+)",
+            "subject_regex": SUBJECT_REGEX,
             "denoising": {"strategy": 1, "use_GSR": False},
             "cache_dir": str(out_dir / "loader_cache"),
         },

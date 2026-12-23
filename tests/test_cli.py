@@ -243,6 +243,16 @@ class TestCommand(unittest.TestCase):
             self.assertEqual(main(["info"]), 0)
         self.assertIn(__version__, out.getvalue())
 
+    def test_info_reports_the_atlas_cache(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["info"]), 0)
+        self.assertRegex(
+            out.getvalue(),
+            r"atlases\s+cache .+ \(BNA-246: (prepared|not prepared); "
+            r"SUIT cerebellum: (prepared|not prepared); see conninfpy download-atlases --help\)",
+        )
+
     @unittest.skipUnless((REPO / "datasets" / "abide_mini.yaml").exists(),
                          "bundled ABIDE-mini dataset not present")
     def test_bundled_example_runs_as_a_module(self):

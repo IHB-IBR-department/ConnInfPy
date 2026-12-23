@@ -30,7 +30,8 @@ metadata:
 params:
   bold_pattern: "sub-*/func/*space-MNI152NLin2009cAsym_desc-preproc_bold.nii.gz"
   confounds_pattern: "sub-*/func/*desc-confounds_timeseries.tsv"
-  subject_regex: "sub-([^_/]+)"
+  # subject_regex is optional: by default the subject ID is the label after
+  # "sub-", up to the first BIDS entity (_task-, _ses-, ...) or suffix (_bold).
   denoising:
     # 1=motion(full), 2=motion(deriv)+aCompCor(n_compcor)+cosine,
     # 3=motion(deriv)+aCompCor(all)+cosine, 4=motion(full)+aCompCor(n_compcor)+cosine,

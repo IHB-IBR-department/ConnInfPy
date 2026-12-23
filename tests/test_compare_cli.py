@@ -126,6 +126,29 @@ class TestStrictIdAndAlignment:
         assert ds.pheno["participant_id"].tolist() == ["001", "002", "003", "1", "2", "3"]
         assert ds.pheno["group"].tolist() == ["A", "A", "A", "B", "B", "B"]
 
+    def test_explicit_id_col_tolerates_sub_prefix_on_one_side(self, tmp_path: Path) -> None:
+        # A BIDS participants.tsv carries "sub-01" while the files are sub-01.npy,
+        # and a prefix on the file side only must not collapse "001" into "1".
+        ids = ["001", "1", "002", "2", "003", "3"]
+        groups = ["A", "B", "A", "B", "A", "B"]
+        data_dir, pheno_path = _write_two_group_dataset(
+            tmp_path, ids=ids, groups=groups, signals=[0.6, 0.0, 0.5, 0.0, 0.7, 0.0]
+        )
+        df = pd.read_csv(pheno_path, dtype={"participant_id": str})
+        df["participant_id"] = "sub-" + df["participant_id"]
+        df.to_csv(pheno_path, index=False)
+        loader = ConnectivityMatrixLoader(
+            dir_path=str(data_dir),
+            pheno_path=str(pheno_path),
+            id_col="participant_id",
+            strict_ids=True,
+            data_kind="correlation",
+        )
+        ds = loader.load()
+        assert ds.subject_ids == ["001", "002", "003", "1", "2", "3"]
+        assert ds.pheno["participant_id"].tolist() == ["sub-001", "sub-002", "sub-003", "sub-1", "sub-2", "sub-3"]
+        assert ds.pheno["group"].tolist() == ["A", "A", "A", "B", "B", "B"]
+
     def test_unmatched_ids_fail_by_default_and_opt_in_drop_works(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

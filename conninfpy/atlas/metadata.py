@@ -18,8 +18,10 @@ Two built-in atlas families are supported:
   Brainnetome Atlas (Fan et al. 2016) 246 cortical + subcortical regions,
   with the Brainnetome Yeo-7 crosswalk by default (Yeo-17 or anatomical
   lobes can also be selected), and MNI152-1mm centroids derived from
-  ``BN_Atlas_246_1mm.nii.gz``. Run ``conninfpy download-atlases`` to
-  populate the local cache before calling :meth:`AtlasInfo.bna_246`.
+  ``BN_Atlas_246_1mm.nii.gz``. Prepare the local cache with
+  ``conninfpy download-atlases --atlas bna --accept-licenses`` before
+  calling :meth:`AtlasInfo.bna_246`; the Brainnetome originals are
+  acquired by hand and the command lists them.
 
 Custom CSVs can be loaded via :meth:`AtlasInfo.from_csv`, any integer
 label image via :meth:`AtlasInfo.from_nifti`, and nilearn's deterministic

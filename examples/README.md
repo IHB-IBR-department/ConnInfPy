@@ -2,13 +2,15 @@
 
 Runnable examples are organized into two layers: **user-facing tutorials/recipes** for learning the package API, and **paper/validation pipelines** for reproducing the manuscript studies. Install the package in the active Python environment (`python -m pip install conninfpy`; for the latest development version, use an editable install from a clone instead: `python -m pip install -e .`). Run the module commands below from the repository root; direct script paths also resolve their defaults independently of the working directory.
 
+Several notebooks record the kernel name `conninfpy`. After `python -m pip install "conninfpy[notebooks]"`, register the environment once with `python -m ipykernel install --user --name conninfpy`, or pick another kernel when Jupyter asks for one.
+
 ## User examples and recipes
 
 Start here when learning `conninfpy` for your own fMRI connectome data:
 
 | Location | Purpose | Start here |
 |---|---|---|
-| [notebooks/](notebooks/) | Interactive tutorials (01–07, 09–12) | `01_quickstart_ttest.ipynb` through `12_v2_new_features.ipynb` |
+| [notebooks/](notebooks/) | Interactive notebooks: 01–07 and 09–12 (there is no 08), plus `method_comparison_on_synthetic.ipynb` | `01_quickstart_ttest.ipynb`; notebook 11 needs the external ABIDE I CC200 data |
 | [plot_coupling_classes.py](plot_coupling_classes.py) | Standalone coupling-change matrix & homotopy recipe | `python examples/plot_coupling_classes.py` |
 | [post_analysis_bundle.py](post_analysis_bundle.py) | Save, reload, and summarize a `ResultBundle` | `python examples/post_analysis_bundle.py` |
 
