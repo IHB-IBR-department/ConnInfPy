@@ -553,8 +553,8 @@ def get_tfnbs_score_baseline(
     """
     Baseline (non-optimized) implementation of TFNBS for performance comparison.
 
-    .. deprecated::
-        Not part of the public API; the function is kept only as an
+    .. warning::
+        Deprecated. Not part of the public API; the function is kept only as an
         equivalence reference for internal tests and will be deleted in a
         future release. Use :func:`get_tfnbs_score` instead — it is the
         optimised production implementation.
@@ -652,8 +652,8 @@ def get_tfnbs_score_networkx(
     """
     Transform the connectivity matrix using Threshold-Free Network-Based Statistics.
 
-    .. deprecated::
-        Not part of the public API; the function is kept only as an
+    .. warning::
+        Deprecated. Not part of the public API; the function is kept only as an
         equivalence reference for internal tests and will be deleted in a
         future release. Use :func:`get_tfnbs_score` instead.
 
