@@ -194,10 +194,11 @@ The two matrices come from the same TMFC Game versus Control result
 The correspondence to the matrix axes and the Brainnetome IDs inferred
 from ROI names have not been independently confirmed. The coordinates
 assume MNI space and the 5 mm radii are illustrative. The masks and
-parcellation use selected Brainnetome 2 mm parcels as stand-ins for the
-original study masks. Use them to learn the interface. They cannot establish
-the original study's spatial overlap.
+parcellation are synthetic spheres, not anatomical regions and not an atlas.
+Use them to learn the interface. They cannot establish the original study's
+spatial overlap.
 
-The **visualization/** folder includes the Brainnetome attribution and terms in
-``NOTICE_BRAINNETOME.txt``. See Fan et al. (2016), The Human Brainnetome
-Atlas, https://doi.org/10.1093/cercor/bhw157.
+The **visualization/** folder contains no atlas images. It lists Brainnetome
+region numbers; ``NOTICE_BRAINNETOME.txt`` gives the terms for the atlas itself.
+See Fan et al. (2016), The Human Brainnetome Atlas,
+https://doi.org/10.1093/cercor/bhw157.

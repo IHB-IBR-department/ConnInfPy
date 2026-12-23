@@ -401,7 +401,7 @@ def _render_matrix_panel(handoff: dict[str, Any] | None):
         "Headerless matrix CSV (square, symmetric, no row or column names)",
         type=["csv"],
         key="vz_matrix",
-        help="Square, symmetric CSV with no header or row names. Example (walkthrough/visualization/): use adjacency.csv (binary 0/1) or pvalues.csv (p-values).",
+        help="Square, symmetric CSV with no header or row names. Example (visualization/): use adjacency.csv (binary 0/1) or pvalues.csv (p-values).",
     )
     if matrix_file is None:
         st.info("Upload the matrix to start. Binary 0/1 adjacency or p-values are supported.")
@@ -516,7 +516,7 @@ def _render_regions_panel(public: bool):
         "Region source",
         _SOURCES,
         key=_keep_visualize_key("vz_source"),
-        help="One source per matrix. Rows must follow the matrix order. Example (walkthrough/visualization/): "
+        help="One source per matrix. Rows must follow the matrix order. Example (visualization/): "
         "Atlas IDs → brainnetome_ids.txt; ROI table CSV → rois.csv; MNI sphere coordinates → coordinates.csv; "
         "Binary NIfTI masks → masks/; Multilabel NIfTI parcellation → parcellation.nii.gz + rois.csv.",
     )
@@ -527,14 +527,14 @@ def _render_regions_panel(public: bool):
             ["Brainnetome 246", "Schaefer 200", "Custom label CSV"],
             key=_keep_visualize_key("vz_atlas"),
             help="Brainnetome 246 IDs are used as exact native regions; nothing is projected. "
-            "Example (walkthrough/visualization/): select Brainnetome 246 and upload brainnetome_ids.txt.",
+            "Example (visualization/): select Brainnetome 246 and upload brainnetome_ids.txt.",
         )
         st.caption("IDs are used as given: one ID per line, in matrix order. No coordinates are needed.")
         spec["ids_file"] = _visualize_file_uploader(
             "ROI IDs, one per line",
             type=["txt", "csv"],
             key="vz_ids",
-            help="Example (walkthrough/visualization/): brainnetome_ids.txt (with Brainnetome 246 selected above).",
+            help="Example (visualization/): brainnetome_ids.txt (with Brainnetome 246 selected above).",
         )
         _show_identity(spec["ids_file"], table=False)
         if spec["ids_file"] is None:
@@ -571,7 +571,7 @@ def _render_regions_panel(public: bool):
             placeholder="Select the space (required for projection)",
             key=_keep_visualize_key("vz_space"),
             help="Projection needs the space of your coordinates or images. Nothing is guessed: "
-            "without a selection nothing is projected. Example (walkthrough/visualization/): choose MNI152NLin6Asym for masks/ or parcellation.nii.gz.",
+            "without a selection nothing is projected. Example (visualization/): choose MNI152NLin6Asym for masks/ or parcellation.nii.gz.",
         )
 
     if source == _SOURCE_ROI_TABLE:
@@ -579,7 +579,7 @@ def _render_regions_panel(public: bool):
             "ROI table CSV (roi_id, roi_name or label, optional group / hemisphere)",
             type=["csv"],
             key="vz_rois",
-            help="Example (walkthrough/visualization/): rois.csv (keep Region labels = Original regions, since rois.csv has no x, y, z columns).",
+            help="Example (visualization/): rois.csv (keep Region labels = Original regions, since rois.csv has no x, y, z columns).",
         )
         _show_identity(spec["rois_file"], table=True)
         if spec["rois_file"] is None:
@@ -593,7 +593,7 @@ def _render_regions_panel(public: bool):
             "Coordinates CSV: x, y, z and optional radius_mm / labels",
             type=["csv"],
             key="vz_coords",
-            help="Example (walkthrough/visualization/): coordinates.csv (with Use radius_mm column checked).",
+            help="Example (visualization/): coordinates.csv (with Use radius_mm column checked).",
         )
         _show_identity(spec["coords_file"], table=True)
         if spec["coords_file"] is None:
@@ -614,7 +614,7 @@ def _annotations_control(spec: dict[str, Any]) -> None:
             "Annotations CSV (roi_id, optional label / group / hemisphere / network / color)",
             type=["csv"],
             key="vz_annotations",
-            help="Optional override of labels or groups by roi_id. Example (walkthrough/visualization/): annotations.csv (leave empty to keep default labels).",
+            help="Optional override of labels or groups by roi_id. Example (visualization/): annotations.csv (leave empty to keep default labels).",
         )
 
 
@@ -622,7 +622,7 @@ def _radius_controls(spec: dict[str, Any]) -> None:
     use_column = st.checkbox(
         "Use radius_mm column",
         key=_keep_visualize_key("vz_radius_column"),
-        help="Off: one radius for all regions. Example (walkthrough/visualization/): check this for coordinates.csv (5 mm radii).",
+        help="Off: one radius for all regions. Example (visualization/): check this for coordinates.csv (5 mm radii).",
     )
     spec["use_radius_column"] = use_column
     spec["radius"] = (
@@ -649,7 +649,7 @@ def _file_source_controls(spec: dict[str, Any], public: bool, kind: str) -> None
         horizontal=True,
         key=_keep_visualize_key(f"vz_{kind}_way"),
         help="Picked folders are uploaded file by file; nothing is read from the server's disk. "
-        "Example (walkthrough/visualization/): for Binary NIfTI masks use masks/; for Multilabel NIfTI parcellation use parcellation.nii.gz + rois.csv.",
+        "Example (visualization/): for Binary NIfTI masks use masks/; for Multilabel NIfTI parcellation use parcellation.nii.gz + rois.csv.",
     )
     spec["way"] = way
     if way == "Upload files":
@@ -661,10 +661,10 @@ def _file_source_controls(spec: dict[str, Any], public: bool, kind: str) -> None
 
     folder_help = (
         "The folder is read on the machine running the app; nothing is uploaded. "
-        "Example (walkthrough/visualization/): enter .../walkthrough/visualization/masks."
+        "Example (visualization/): enter .../visualization/masks."
         if kind == "masks"
         else "The folder is read on the machine running the app; nothing is uploaded. "
-        "Example (walkthrough/visualization/): enter .../walkthrough/visualization (then pick parcellation.nii.gz and rois.csv)."
+        "Example (visualization/): enter .../visualization (then pick parcellation.nii.gz and rois.csv)."
     )
     folder = st.text_input(
         "Folder path on this machine",
@@ -710,7 +710,7 @@ def _individual_uploads(spec: dict[str, Any], kind: str) -> None:
             type=["nii", "gz"],
             accept_multiple_files=True,
             key="vz_masks",
-            help="Example (walkthrough/visualization/): select all .nii.gz files inside masks/ in matrix order.",
+            help="Example (visualization/): select all .nii.gz files inside masks/ in matrix order.",
         )
         st.caption("The filename stem is the default label; file order follows your selection.")
         if not spec.get("mask_files"):
@@ -721,7 +721,7 @@ def _individual_uploads(spec: dict[str, Any], kind: str) -> None:
         "Multilabel 3D parcellation (.nii / .nii.gz)",
         type=["nii", "gz"],
         key="vz_parcellation",
-        help="Example (walkthrough/visualization/): parcellation.nii.gz.",
+        help="Example (visualization/): parcellation.nii.gz.",
     )
     if spec["parcel_file"] is None:
         st.info("Upload the multilabel parcellation image to continue.")
@@ -730,13 +730,13 @@ def _individual_uploads(spec: dict[str, Any], kind: str) -> None:
         "Label table CSV (roi_id = voxel label, optional names)",
         type=["csv"],
         key="vz_rois",
-        help="Example (walkthrough/visualization/): rois.csv.",
+        help="Example (visualization/): rois.csv.",
     )
     spec["ids_file"] = _visualize_file_uploader(
         "ROI voxel label IDs, one per line (optional if a label table is given)",
         type=["txt", "csv"],
         key="vz_ids",
-        help="Optional if rois.csv is uploaded. Example (walkthrough/visualization/): brainnetome_ids.txt.",
+        help="Optional if rois.csv is uploaded. Example (visualization/): brainnetome_ids.txt.",
     )
     _show_identity(spec["rois_file"], table=True)
     _show_identity(spec["ids_file"], table=False)
@@ -753,7 +753,7 @@ def _picked_folder(spec: dict[str, Any], kind: str) -> None:
             type=["nii", "gz"],
             accept_multiple_files="directory",
             key="vz_masks_dir",
-            help="Example (walkthrough/visualization/): pick the masks/ subfolder (not the parent visualization/ folder), then confirm the sorted order below.",
+            help="Example (visualization/): pick the masks/ subfolder (not the parent visualization/ folder), then confirm the sorted order below.",
         )
         if not picked:
             st.info("Choose the folder that holds the binary masks.")
@@ -777,7 +777,7 @@ def _picked_folder(spec: dict[str, Any], kind: str) -> None:
         type=["nii", "gz", "csv", "tsv", "txt"],
         accept_multiple_files="directory",
         key="vz_parcel_dir",
-        help="Example (walkthrough/visualization/): pick visualization/ and choose parcellation.nii.gz and rois.csv in the dropdowns.",
+        help="Example (visualization/): pick visualization/ and choose parcellation.nii.gz and rois.csv in the dropdowns.",
     )
     if not picked:
         st.info("Choose the folder that holds the parcellation image.")
@@ -798,13 +798,13 @@ def _picked_folder(spec: dict[str, Any], kind: str) -> None:
         "Companion label table CSV (optional; overrides a table found in the folder)",
         type=["csv"],
         key="vz_rois",
-        help="Example (walkthrough/visualization/): rois.csv.",
+        help="Example (visualization/): rois.csv.",
     )
     spec["ids_file"] = _visualize_file_uploader(
         "Companion ROI voxel label IDs, one per line (optional)",
         type=["txt", "csv"],
         key="vz_ids",
-        help="Example (walkthrough/visualization/): brainnetome_ids.txt.",
+        help="Example (visualization/): brainnetome_ids.txt.",
     )
     _show_identity(spec["rois_file"], table=True)
     _show_identity(spec["ids_file"], table=False)

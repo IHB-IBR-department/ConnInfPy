@@ -33,8 +33,8 @@ run these commands in the directory containing the ZIP file. Substitute
 your archive filename if it differs.
 
 ```bash
-conninfpy download-examples --from-file ./zenodo.zip --dataset visualization --verify-only
-conninfpy download-examples --from-file ./zenodo.zip --dataset visualization --dest ./work
+conninfpy download-examples --from-file ./conninf_examples.zip --dataset visualization --verify-only
+conninfpy download-examples --from-file ./conninf_examples.zip --dataset visualization --dest ./work
 cd work/visualization
 conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --preview-only
 conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --out example.png
@@ -688,13 +688,13 @@ For further discussions or to report bugs, please contact [knyazeva@ihb.spb.ru](
 
 ### Optional external example collection
 
-The optional example archive (shown here as `zenodo.zip`) contains
+The optional example archive (shown here as `conninf_examples.zip`) contains
 `visualization/START_HERE.html` and a two-CSV connectogram example. Verify it
 before writing anything, then extract only that component locally:
 
 ```sh
-conninfpy download-examples --from-file ./zenodo.zip --dataset visualization --verify-only
-conninfpy download-examples --from-file ./zenodo.zip --dataset visualization --dest ./work
+conninfpy download-examples --from-file ./conninf_examples.zip --dataset visualization --verify-only
+conninfpy download-examples --from-file ./conninf_examples.zip --dataset visualization --dest ./work
 ```
 
 `--dataset visualization` selects only that component for local verification or

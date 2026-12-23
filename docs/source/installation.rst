@@ -72,15 +72,15 @@ described in ``CONTRIBUTE.md``.
 Data archive (optional)
 -----------------------
 
-The example archive (shown as ``zenodo.zip``) contains
+The example archive (shown as ``conninf_examples.zip``) contains
 ``visualization/START_HERE.html`` and a two-CSV connectogram example. There is
 no second archive and no nested ZIP. From the folder containing the archive,
 verify it without writing anything, then extract only that component:
 
 .. code-block:: bash
 
-    conninfpy download-examples --from-file ./zenodo.zip --dataset visualization --verify-only
-    conninfpy download-examples --from-file ./zenodo.zip --dataset visualization --dest ./work
+    conninfpy download-examples --from-file ./conninf_examples.zip --dataset visualization --verify-only
+    conninfpy download-examples --from-file ./conninf_examples.zip --dataset visualization --dest ./work
     cd work/visualization
     conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --preview-only
     conninfpy plot connectogram --adjacency-matrix adjacency.csv --rois rois.csv --out example.png

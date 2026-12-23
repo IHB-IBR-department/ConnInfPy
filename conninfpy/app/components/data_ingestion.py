@@ -1716,7 +1716,7 @@ def render_data_ingestion_view(base_atlas, atlas_choice, tabs_list):
                     catalog_path = st.text_input(
                         "Extracted ConnInfPy bundle root or study folder",
                         value="",
-                        placeholder="/path/to/zenodo or /path/to/ihb_open_close",
+                        placeholder="/path/to/conninf_examples or /path/to/ihb_open_close",
                         key=persistent_key("data:study_catalog_path", scope="data"),
                     )
                     repository_manifest = None
