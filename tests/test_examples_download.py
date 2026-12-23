@@ -39,6 +39,17 @@ def test_select_install_reuse_and_verify(tmp_path, monkeypatch):
     assert main(['--verify-only', '--dest', str(dest), '--dataset', DATASETS[0]]) == 1
 
 
+def test_verify_installed_after_selective_install(tmp_path, capsys):
+    archive = bundle(tmp_path / 'data.zip', {f'{OPTIONAL_COMPONENTS[0]}/data.txt': b'vis'})
+    dest = tmp_path / 'dest'
+    assert main(['--from-file', str(archive), '--dest', str(dest), '--dataset', OPTIONAL_COMPONENTS[0]]) == 0
+    assert main(['--verify-only', '--dest', str(dest)]) == 0
+    assert main(['--verify-only', '--dest', str(dest), '--dataset', DATASETS[1]]) == 1
+    assert 'Component not installed: ' + DATASETS[1] in capsys.readouterr().out
+    assert main(['--from-file', str(archive), '--dest', str(dest)]) == 0
+    assert main(['--verify-only', '--dest', str(dest)]) == 0
+
+
 @pytest.mark.parametrize('bad_name', ['../escape', '/absolute', 'ihb_open_close/../../escape', 'C:/escape', 'ihb_open_close/evil\\file'])
 def test_path_traversal_is_rejected_before_extraction(tmp_path, bad_name):
     archive = bundle(tmp_path / 'bad.zip', {bad_name: b'bad'})

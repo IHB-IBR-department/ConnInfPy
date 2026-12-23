@@ -82,10 +82,11 @@ described in ``CONTRIBUTE.md``.
 Data archive (optional)
 -----------------------
 
-The example archive (shown as ``conninf_examples.zip``) contains
-``visualization/START_HERE.html`` and a two-CSV connectogram example. There is
-no second archive and no nested ZIP. From the folder containing the archive,
-verify it without writing anything, then extract only that component:
+The example archive (https://doi.org/10.5281/zenodo.25562707, shown here as
+``conninf_examples.zip``) contains ``visualization/START_HERE.html`` and a
+two-CSV connectogram example. There is no second archive and no nested ZIP.
+From the folder containing the archive, verify it without writing anything,
+then extract only that component:
 
 .. code-block:: bash
 

@@ -136,11 +136,12 @@ def _components_in(checks: dict[str, str]) -> set[str]:
 
 
 def _installed_components(dest: Path) -> Optional[set[str]]:
-    """Components listed in an installed manifest, or None when no manifest exists."""
+    """Components of the installed manifest whose folder is present, or None without a manifest."""
     sums = dest / 'SHA256SUMS'
     if sums.is_symlink() or not sums.is_file():
         return None
-    return _components_in(_checksums(sums.read_bytes()))
+    return {c for c in _components_in(_checksums(sums.read_bytes()))
+            if (dest / c).is_dir() and not (dest / c).is_symlink()}
 
 
 def install_archive(archive: Path, dest: Path, selected: Optional[set[str]] = None, verify_only: bool = False) -> None:
