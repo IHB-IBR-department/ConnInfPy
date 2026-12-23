@@ -349,6 +349,7 @@ def run_single_null_test(
         group1_z, group2_z,
         test_type="two-sample",
         method=compute_method,
+        two_tailed=False,  # each direction is its own family, as scored below
         n_permutations=config.n_permutations,
         use_mp=config.use_mp,
         random_state=seed,

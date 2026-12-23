@@ -318,6 +318,7 @@ def run_single_power_test_batched(
             group1_z, group2_z,
             test_type="two-sample",
             method=method_key,
+            two_tailed=False,  # power is scored in the planted direction only
             n_permutations=n_permutations,
             use_mp=False,
             random_state=seed,
@@ -352,6 +353,7 @@ def run_single_power_test_batched(
                 group1_z, group2_z,
                 test_type="two-sample",
                 method=method_key,
+                two_tailed=False,  # power is scored in the planted direction only
                 n_permutations=n_permutations,
                 use_mp=False,
                 random_state=seed,

@@ -22,4 +22,6 @@ YAML output paths resolve relative to the configuration file. Bundled configurat
 
 `n_jobs` controls parallel simulation tasks (`-1`: available CPU budget, `1`: serial); process counts are capped by pending tasks. Child workers limit native threads to one. Power always runs inner permutations serially. FPR/GLM retain `use_mp` for inner permutations; select it only when using serial outer execution, since nested process pools are suppressed by the package runtime.
 
+The two-sample FPR and power runs set `two_tailed=False`: each direction is calibrated against its own null, and power is scored in the planted direction. The package default is `two_tailed=True`, one two-sided family; the GLM runs use it unless `--one-tailed` is given.
+
 Calibration is conditional on the tested generative models and settings. Binomial intervals and simultaneous checks quantify sampling uncertainty; they do not guarantee exactly 5% error for every dataset. Power here uses planted population correlation shifts, not Cohen's d. Existing checkpoints and scientific scoring rules are preserved.
