@@ -1,0 +1,323 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Draw a connectogram from your own matrix &mdash; ConnInfPy 1.1.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=58fbf978"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Usage" href="usage.html" />
+    <link rel="prev" title="Installation" href="installation.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            ConnInfPy
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Draw a connectogram from your own matrix</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#local-app">Local app</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#from-an-analysis">From an analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#command-line">Command line</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#prepare-your-own-files">Prepare your own files</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#other-ways-to-identify-regions">Other ways to identify regions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#about-the-example">About the example</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="usage.html">Usage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture.html">Package organization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="approach.html">How Inference Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">Recommended Workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="conninfpy.html">conninfpy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="references.html">References</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">ConnInfPy</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Draw a connectogram from your own matrix</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/visualization.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="draw-a-connectogram-from-your-own-matrix">
+<h1>Draw a connectogram from your own matrix<a class="headerlink" href="#draw-a-connectogram-from-your-own-matrix" title="Link to this heading"></a></h1>
+<p>Start with two files, <strong>adjacency.csv</strong> and <strong>rois.csv</strong>. Use your own files
+or open the <strong>visualization/</strong> folder inside the shared package data archive
+(the <code class="docutils literal notranslate"><span class="pre">visualization</span></code> component). It also holds <strong>START_HERE.html</strong>, an offline
+standalone guide. You can draw and export the figure without participant data,
+a study design, an atlas download or a statistical run.</p>
+<section id="local-app">
+<h2>Local app<a class="headerlink" href="#local-app" title="Link to this heading"></a></h2>
+<p>Use a ConnInfPy install that includes <strong>Visualize</strong>. Install the app once with
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;conninfpy[app]&quot;</span></code> (or <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;.[app]&quot;</span></code>
+inside a source checkout). If you already have the app, start with step 1.</p>
+<ol class="arabic simple">
+<li><p>Run <code class="docutils literal notranslate"><span class="pre">conninfpy</span> <span class="pre">app</span></code> and select <strong>Visualize</strong>. External uploads are
+available locally. Keep private data on your own machine.</p></li>
+<li><p>In <strong>1 · Matrix</strong> upload <strong>adjacency.csv</strong>. The workspace reads it as binary
+adjacency without asking anything else; the <strong>p threshold</strong> appears only for
+p-value matrices. Optional <strong>Inference details</strong> stay collapsed:
+<strong>Inference unit</strong> uses the visualization default <code class="docutils literal notranslate"><span class="pre">edges</span></code> when omitted or
+blank, while <strong>p-value type</strong> and <strong>Correction / method note</strong> default to
+<em>unknown</em> (and no unit or correction is inferred).</p></li>
+<li><p>In <strong>2 · Regions</strong> choose <strong>ROI table CSV</strong> and upload <strong>rois.csv</strong>. The
+number of rows and the first IDs are shown so you can compare them with the
+matrix order.</p></li>
+<li><p>The result appears as soon as the inputs are valid; there is no preview or
+draw button. The line above it shows the counts, the mapping mode and the
+threshold that produced the pairs. Changing any input replaces the result.</p></li>
+<li><p>One large <strong>Interactive connectogram</strong> fills the width below the summary: a
+single circle with both hemispheres on it, coloured sectors for the input
+regions, radial parcel labels, inner gyrus rings and labels, outer lobe
+labels, and the selected pairs as curves inside. With Brainnetome metadata
+the full 246-parcel scaffold is drawn and parcels outside the input are
+shown as empty grey sectors; input regions without a selected pair keep
+their colour with a dashed outline.</p></li>
+<li><p>Hover a sector <strong>or</strong> a label to highlight that region, its pairs and its
+neighbours while everything else dims; the line above the circle names the
+region, its ID, hemisphere and pair count. Click or tap to pin the
+selection; <strong>Clear</strong> or <strong>Escape</strong> releases it. Arrow keys move between
+parcels and <strong>Enter</strong> pins. Search by name or ID, filter by hemisphere,
+lobe or network, make fine label-size adjustments (±1 around default on
+Brainnetome views), switch to <strong>Connected only</strong> or <strong>All labels</strong>, use
+<strong>Zoom +</strong> and <strong>Zoom −</strong> for small adjustments (~±5%) around the fitted
+circle with pan clamped inside the frame, and click <strong>Fit circle</strong> to
+return to the neutral view. Scrolling moves the page. <strong>Fullscreen</strong> also expands inside the app when an embedded
+frame blocks native fullscreen; <strong>Enlarge</strong> opens a wide dialog.</p></li>
+<li><p><strong>Theme</strong> switches the same circle between the white default and a dark
+screen palette. The figure opens white in the app, inside an embedded frame
+and in the downloaded HTML; printing always uses the light palette, hides
+the controls and fits the whole circle on the page.</p></li>
+<li><p><strong>Downloads and publication export</strong> holds <strong>Interactive HTML</strong> (one
+offline file with the same circle; it needs no network and no other file),
+<strong>Nodes CSV</strong> and <strong>Pairs CSV</strong>. Tick <strong>Prepare the publication figure
+(PNG / SVG)</strong> to draw the static matplotlib circle on request and download
+the white-background <strong>PNG</strong> and <strong>SVG</strong>.</p></li>
+</ol>
+<p>To try the same example with p-values, upload <strong>pvalues.csv</strong> instead. Values in
+[0, 1] that are not all 0 or 1 are only <em>consistent</em> with p-values, so the
+workspace asks you to confirm the interpretation before drawing. The confirmation belongs to the file you confirmed: replacing the matrix with
+another ambiguous file asks again. Confirm
+<strong>p-values</strong>, set <strong>p threshold (strictly less than)</strong> to <strong>0.05</strong>, and open
+<strong>Inference details</strong> to choose <strong>adjusted</strong>, enter <strong>edge</strong> in <strong>Inference
+unit</strong> and <strong>Threshold-free NBS FWE</strong> in <strong>Correction / method note</strong>. The same
+85 pairs among 57 regions appear. A matrix with negative values or values above
+1 (correlations, effects, weights) is reported as unsupported and is never read
+as probabilities.</p>
+</section>
+<section id="from-an-analysis">
+<h2>From an analysis<a class="headerlink" href="#from-an-analysis" title="Link to this heading"></a></h2>
+<p>In <strong>Analyze</strong>, the results page offers <strong>Open in Visualize</strong> for a finished
+one-sided or two-sided edge-level run. The handoff comes from that completed
+run, not from a mutable Design or Analysis draft. It preserves the real signed
+contrast (for example, <strong>Group 1 − Group 0</strong>, <strong>close − open</strong>, or the named
+continuous predictor), method, correction, tested family, inference unit,
+tail policy and original run α as provenance. The p-values are not recomputed.</p>
+<p>The display threshold initially equals the original run α but is editable.
+Visualize selects pairs only when their corrected <strong>p &lt; display threshold</strong>;
+changing this control changes only the drawing and does not recalibrate the
+family or rewrite the result. Results uses <strong>p ≤ run α</strong>, so an edge exactly
+equal to the threshold can be a reported detection but omitted from the
+connectogram. For a two-sided run, the original joint family and its α remain
+the provenance for both directions. Both directions are available through a
+direction filter with their pair counts shown together; the circle draws one
+direction at a time because it has no per-edge direction channel, and neither
+direction is reinterpreted as a one-sided family. Runs whose p-values belong
+to components or blocks, parameter grids, and omnibus F tests are not offered,
+because an edge-level picture would misstate them.</p>
+<p>Schaefer/Yeo matrix axes and compact Results tables use <strong>Compact</strong> display
+labels that retain hemisphere, network, subregion and informative suffixes,
+with stable ID suffixes for collisions and tick thinning on dense matrices.
+Visualize also offers Original, ROI ID and no-label modes, and hover retains the
+region identity. Compact labels are display-only: stored data, matching and
+canonical CSV/ZIP exports keep the full original ROI names and IDs.</p>
+<p>A handed-off run is drawn as native Brainnetome 246 only when its atlas
+metadata matches the packaged Brainnetome 246 IDs, names and hemispheres; then
+the outer gyrus and lobe rings and the lobe filters are restored in the
+matrix’s original ROI order. A source label, matrix size, ID range or partial
+name match alone never selects Brainnetome rendering, and if the packaged
+atlas metadata is unavailable the run keeps its original region labels.</p>
+</section>
+<section id="command-line">
+<h2>Command line<a class="headerlink" href="#command-line" title="Link to this heading"></a></h2>
+<p>Run these commands from the folder containing the two CSV files. The first
+prints the mapping without drawing. The second saves the figure and tables.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>conninfpy<span class="w"> </span>plot<span class="w"> </span>connectogram<span class="w"> </span>--adjacency-matrix<span class="w"> </span>adjacency.csv<span class="w"> </span>--rois<span class="w"> </span>rois.csv<span class="w"> </span>--preview-only
+conninfpy<span class="w"> </span>plot<span class="w"> </span>connectogram<span class="w"> </span>--adjacency-matrix<span class="w"> </span>adjacency.csv<span class="w"> </span>--rois<span class="w"> </span>rois.csv<span class="w"> </span>--out<span class="w"> </span>example.png
+</pre></div>
+</div>
+<p>For the adjusted p-value example, use the following command.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>conninfpy<span class="w"> </span>plot<span class="w"> </span>connectogram<span class="w"> </span>--p-matrix<span class="w"> </span>pvalues.csv<span class="w"> </span>--rois<span class="w"> </span>rois.csv<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--alpha<span class="w"> </span><span class="m">0</span>.05<span class="w"> </span>--p-type<span class="w"> </span>adjusted<span class="w"> </span>--inference-unit<span class="w"> </span>edge<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--correction<span class="w"> </span><span class="s2">"Threshold-free NBS FWE"</span><span class="w"> </span>--out<span class="w"> </span>adjusted.svg
+</pre></div>
+</div>
+</section>
+<section id="prepare-your-own-files">
+<h2>Prepare your own files<a class="headerlink" href="#prepare-your-own-files" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>Matrix</strong> — a square, symmetric CSV with no header or row names. Use the
+same region order on both axes. Binary 1 means an edge is present and 0
+means absent. For p-values, only pairs with <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">&lt;</span> <span class="pre">alpha</span></code> are selected.
+Supply the original correction and inference unit if known (when omitted or
+blank, external visualization defaults the inference unit to <code class="docutils literal notranslate"><span class="pre">edges</span></code>).
+Drawing
+performs no statistical correction and assigns no effect direction.</p></li>
+<li><p><strong>ROI table</strong> — one row per matrix row, with a unique <code class="docutils literal notranslate"><span class="pre">roi_id</span></code> and
+<code class="docutils literal notranslate"><span class="pre">roi_name</span></code> or <code class="docutils literal notranslate"><span class="pre">label</span></code>. Optionally add <code class="docutils literal notranslate"><span class="pre">group</span></code> and <code class="docutils literal notranslate"><span class="pre">hemisphere</span></code>.
+The example starts with <code class="docutils literal notranslate"><span class="pre">106,106_masked,Temporal,R</span></code>. Never sort just
+the ROI table. Reorder both matrix axes with it.</p></li>
+<li><p><strong>Optional annotations</strong> — <strong>annotations.csv</strong> replaces labels or groups
+by <code class="docutils literal notranslate"><span class="pre">roi_id</span></code>. It must contain a row for every ROI of the matrix (a missing
+<code class="docutils literal notranslate"><span class="pre">roi_id</span></code> is an error), and the IDs must stay those of the ROI table. Skip
+this file if the labels in the ROI table are sufficient.</p></li>
+</ul>
+</section>
+<section id="other-ways-to-identify-regions">
+<h2>Other ways to identify regions<a class="headerlink" href="#other-ways-to-identify-regions" title="Link to this heading"></a></h2>
+<p>Keep the matrix and choose <strong>one</strong> of these alternatives in <strong>ROI input</strong>.</p>
+<ul class="simple">
+<li><p><strong>Atlas IDs</strong> — select <strong>Brainnetome 246</strong> and use <strong>brainnetome_ids.txt</strong>,
+one ID per line in matrix order. Exact IDs require no coordinates. For
+your own study, confirm the atlas and ID convention first.</p></li>
+<li><p><strong>MNI sphere coordinates</strong> — use <strong>coordinates.csv</strong>, check <strong>Use radius_mm
+column</strong>, and turn off <strong>Project to Brainnetome</strong> to keep the original
+regions. Supply <code class="docutils literal notranslate"><span class="pre">x,y,z</span></code> in millimetres. For a common radius, omit the
+<code class="docutils literal notranslate"><span class="pre">radius_mm</span></code> column and enter the radius in the app.</p></li>
+<li><p><strong>Binary NIfTI masks</strong> — three ways to provide them. <strong>Upload files</strong> keeps
+your selection order. <strong>Select folder</strong> picks the whole <strong>masks/</strong> folder in
+the browser.
+<strong>Folder on this machine</strong> takes a folder path and reads it on the machine
+running the app. Both folder ways sort the files by name, so the workspace
+shows the first and last file and asks you to confirm that this is the matrix
+order before drawing. A file listed twice, or the same file name in two
+subfolders, is reported instead of being resolved by guessing. The filename
+stem supplies the default label.</p></li>
+<li><p><strong>Multilabel NIfTI parcellation</strong> — the same three ways. Upload
+<strong>parcellation.nii.gz</strong> and <strong>rois.csv</strong> individually, pick a folder that
+holds the image and its label table, or give a folder path. When a folder
+holds several images or several tables you choose which one to use. With
+<strong>Select folder</strong> you can also attach a companion label table or ROI IDs as
+single files; the companion overrides a table found in the folder. Each
+positive integer voxel label must match its ROI ID. Zero represents
+background.</p></li>
+</ul>
+<p>Choose <strong>Original regions</strong> to keep your own labels, or <strong>Brainnetome 246</strong> to
+project the geometry onto the atlas. Projection needs the MNI space of the
+input; nothing is assumed, and without a selection nothing is projected. For
+Brainnetome labels or projection, review the atlas terms before using
+<code class="docutils literal notranslate"><span class="pre">conninfpy</span> <span class="pre">download-atlases</span> <span class="pre">--atlas</span> <span class="pre">bna</span> <span class="pre">--accept-licenses</span></code>. Masks and parcels
+require an explicit MNI152NLin6Asym declaration. For spheres, the MNI152
+and MNI152NLin2009cAsym options use the supplied coordinates directly
+without registration. Treat those annotations as approximate. The atlas
+grid is consistent with the FSL MNI152 grid, but its header does not
+identify the exact template version.</p>
+<p>Brainnetome has no cerebellar regions, so cerebellar input stays unassigned
+unless you tick <strong>Include cerebellum (SUIT)</strong>. The option appears once the SUIT
+atlas is downloaded (<strong>Data → Atlas metadata</strong>, or <code class="docutils literal notranslate"><span class="pre">conninfpy</span> <span class="pre">download-atlases</span>
+<span class="pre">--atlas</span> <span class="pre">suit</span> <span class="pre">--accept-licenses</span></code>) and is then on by default. It adds 34
+cerebellar regions; where both atlases label a voxel, Brainnetome is used. In
+Python, pass <code class="docutils literal notranslate"><span class="pre">cerebellum=&quot;anatom&quot;</span></code> to <code class="docutils literal notranslate"><span class="pre">prepare_external_connectogram</span></code>. The
+annotation page has the same option.</p>
+<p>The line above
+the views always shows how many regions were placed, the mean labelled coverage
+and how many are ambiguous or unassigned; <strong>Mapping details</strong> lists them. Two
+regions can project to the same atlas parcel and stay separate regions. Keep
+the node and edge tables to trace connections back to the original regions.</p>
+</section>
+<section id="about-the-example">
+<h2>About the example<a class="headerlink" href="#about-the-example" title="Link to this heading"></a></h2>
+<p>The two matrices come from the same TMFC Game versus Control result
+(5,000 permutations). The example preserves the supplied ROI list order.
+The correspondence to the matrix axes and the Brainnetome IDs inferred
+from ROI names have not been independently confirmed. The coordinates
+assume MNI space and the 5 mm radii are illustrative. The masks and
+parcellation are synthetic spheres, not anatomical regions and not an atlas.
+Use them to learn the interface. They cannot establish the original study’s
+spatial overlap.</p>
+<p>The <strong>visualization/</strong> folder contains no atlas images. It lists Brainnetome
+region numbers; <code class="docutils literal notranslate"><span class="pre">NOTICE_BRAINNETOME.txt</span></code> gives the terms for the atlas itself.
+See Fan et al. (2016), The Human Brainnetome Atlas,
+<a class="reference external" href="https://doi.org/10.1093/cercor/bhw157">https://doi.org/10.1093/cercor/bhw157</a>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="installation.html" class="btn btn-neutral float-left" title="Installation" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="usage.html" class="btn btn-neutral float-right" title="Usage" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, IHB RAS.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
