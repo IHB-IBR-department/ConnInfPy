@@ -739,7 +739,7 @@ def test_prelaunch_preview_matches_the_saved_diagnostic():
 
 
 # ----------------------------------------------------------------------
-# 11. Rework round: ROI-level non-finite, QC-FC~distance, FC-only adjustment
+# 11. ROI-level non-finite, QC-FC~distance, FC-only adjustment
 # ----------------------------------------------------------------------
 def test_roi_level_nonfinite_counts_and_denominators():
     n, N = 12, 4
@@ -816,7 +816,7 @@ def test_fc_only_adjustment_is_labelled_and_uses_per_edge_df():
 
 
 # ----------------------------------------------------------------------
-# 12. Rework round: CLI alignment for selected groups / interleaved two-sample
+# 12. CLI alignment for selected groups / interleaved two-sample
 # ----------------------------------------------------------------------
 def _cli_study(tmp_path: Path, pheno: pd.DataFrame, Y: np.ndarray) -> Path:
     import yaml
@@ -939,7 +939,7 @@ def test_cli_paired_shuffled_b_keeps_condition_fd_with_its_rows(tmp_path: Path):
 
 
 # ----------------------------------------------------------------------
-# 13. Rework round: preview available before the run command; off = nothing
+# 13. Preview available before the run command; off = nothing
 # ----------------------------------------------------------------------
 def test_gui_preview_is_available_before_the_run_command():
     pytest.importorskip("streamlit")

@@ -12,7 +12,7 @@ from conninfpy.atlas import resources
 from conninfpy.loaders.manifest import resolve_path
 
 
-# Root ``sys.modules`` aliases removed with the v2 layout: every name now
+# Root ``sys.modules`` aliases absent from the current layout: every name now
 # lives only in its canonical subpackage.
 LEGACY_ROOT_MODULES = [
     "pairwise_stats", "glm_stats", "_engine", "_progress",

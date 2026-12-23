@@ -160,8 +160,7 @@ class InferenceResult(TailResult):
         ``stat_positive[i, j]`` equals ``max(t_ij, 0)``; ``stat_negative``
         equals ``max(-t_ij, 0)``. The original signed statistic map is
         recoverable as ``stat_signed`` (= positive − negative). Populated
-        by the pipeline since v2.1; ``None`` on results created without
-        stat maps (e.g. pre-v2.1 pipelines).
+        by the pipeline; ``None`` on results created without stat maps.
     stat_type : {'tstat', 'beta'}
         Which statistic the stat maps hold. ``'tstat'`` for the default
         t-statistic path, ``'beta'`` when the GLM is run with
@@ -406,8 +405,8 @@ class InferenceResult(TailResult):
         signed statistic; for any edge exactly one of them is zero, so
         their difference reconstructs the original t/β map.
 
-        Returns ``None`` when stat maps are unavailable (results from
-        before v2.1, or objects created without stat maps).
+        Returns ``None`` when stat maps are unavailable (objects
+        created without stat maps).
         """
         if self.stat_positive is None or self.stat_negative is None:
             return None
@@ -871,7 +870,7 @@ class InferenceResult(TailResult):
         ------
         ValueError
             If ``stat_positive`` / ``stat_negative`` are missing (e.g.
-            pre-v2.1 results, or objects created without stat maps), or
+            objects created without stat maps), or
             if ``sort='network_pair'`` without an atlas.
         """
         report = getattr(self, "component_report", None)

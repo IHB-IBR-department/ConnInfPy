@@ -1652,7 +1652,7 @@ def compute_p_val(
         when called from inside a multiprocessing worker to prevent deadlocks.
     rng : int, numpy.random.Generator, or None, optional
         Random seed for reproducibility. ``random_state`` is a deprecated
-        alias that will be removed in v2.1.
+        alias that will be removed in a future release.
     n_processes : int, optional
         Number of CPU cores for parallel computing.
     net_labels : ndarray of shape (N,), optional

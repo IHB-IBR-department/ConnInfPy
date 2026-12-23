@@ -699,7 +699,7 @@ def test_two_independent_apptest_sessions_save_and_restore(tmp_path: Path, monke
     assert "narrative_results" not in at2.session_state
     assert "narrative_text" not in at2.session_state
 
-    # AC2: the restored session tells the user honestly that subject data must be re-imported
+    # The restored session tells the user honestly that subject data must be re-imported
     restored_captions = " ".join(c.value for c in at2.caption)
     assert "restored without subject-level connectivity matrices" in restored_captions
     assert "Workspace source status (verified)" in restored_captions
@@ -926,7 +926,7 @@ def test_contract_sections_and_unsupported_versions_are_rejected(tmp_path: Path)
 
 
 # ---------------------------------------------------------------------------
-# Stage 2 — default workspace ZIP is pickle-free (AC3) and malformed/typed
+# Default workspace ZIP is pickle-free and malformed/typed
 # archive structures fail as WorkspaceArchiveError before any mutation.
 # ---------------------------------------------------------------------------
 
@@ -953,7 +953,7 @@ def _pickle_members(names) -> list:
 
 
 def test_default_workspace_save_never_carries_a_pickle(tmp_path: Path):
-    """AC3(a): the default save path has no result_bundle.zip and no pickle member at all."""
+    """The default save path has no result_bundle.zip and no pickle member at all."""
     state = _make_full_state(tmp_path)
     zip_bytes, manifest = build_workspace_archive(state, include_data=False, project_root=tmp_path)
 
@@ -999,7 +999,7 @@ def test_default_workspace_save_never_carries_a_pickle(tmp_path: Path):
 
 
 def test_default_workspace_archive_roundtrips_without_pickle(tmp_path: Path, monkeypatch):
-    """AC3(b): inspect + restore of the default archive never import pickle."""
+    """Inspect + restore of the default archive never import pickle."""
     state = _make_full_state(tmp_path)
     zip_bytes, _ = build_workspace_archive(state, include_data=False, project_root=tmp_path)
 

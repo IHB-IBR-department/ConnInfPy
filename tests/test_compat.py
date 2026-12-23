@@ -1,4 +1,4 @@
-"""Tests for the v1→v2 dict-key deprecation shim (`conninfpy._compat`)."""
+"""Tests for the legacy dict-key deprecation shim (`conninfpy._compat`)."""
 from __future__ import annotations
 
 import unittest

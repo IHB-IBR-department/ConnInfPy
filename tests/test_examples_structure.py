@@ -1,4 +1,4 @@
-"""Bounded checks for refactored example paths, reuse and execution controls."""
+"""Bounded checks for example paths, reuse and execution controls."""
 from types import SimpleNamespace
 import ast
 import importlib.util

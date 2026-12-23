@@ -60,9 +60,9 @@ class TestCheckConnectivity(unittest.TestCase):
     def test_asymmetric_input_is_rejected(self):
         """Check: directed (asymmetric) connectivity is rejected.
 
-        Regression: it was accepted, but the fast pairwise path tested only the
-        upper triangle while the observed maps kept both directions, so a
-        lower-triangle effect got p = 1/(B+1) against an all-zero null.
+        Accepting it would let the fast pairwise path test only the upper
+        triangle while the observed maps keep both directions, giving a
+        lower-triangle effect p = 1/(B+1) against an all-zero null.
         """
         Y = _stack()
         Y[:, 0, 1] += 0.2
@@ -138,9 +138,9 @@ class TestPrepareConnectivity(unittest.TestCase):
 class TestPipelinesUseTheCheck(unittest.TestCase):
 
     def test_compute_p_val_accepts_varying_diagonal(self):
-        """Check: a subject-varying diagonal no longer crashes TFNBS.
+        """Check: a subject-varying diagonal does not crash TFNBS.
 
-        Before the shared check, TFNBS raised "Diagonal elements must be
+        Without the shared check, TFNBS raises "Diagonal elements must be
         zero" from deep inside scoring when the diagonal varied across
         subjects (Fisher-z cap at r = 1, covariance input).
         """

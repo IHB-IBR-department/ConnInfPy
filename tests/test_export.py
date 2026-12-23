@@ -180,7 +180,7 @@ class TestTailedSignificantEdges(unittest.TestCase):
             self.assertTrue(group["p_min"].is_monotonic_increasing)
 
     def test_missing_stat_maps_raises(self):
-        # Construct a result without stat maps (legacy pickled v2.0 shape)
+        # Construct a result without stat maps (legacy pickled shape)
         N = 4
         p = np.full((N, N), 0.001)
         res = InferenceResult(p, p, method="tfnbs", n_permutations=100)

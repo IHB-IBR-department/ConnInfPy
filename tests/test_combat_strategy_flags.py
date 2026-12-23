@@ -1,4 +1,4 @@
-"""Tier-1 pre-flight tests for the v2.2 ComBat-strategy convenience flags.
+"""Pre-flight tests for the ComBat-strategy convenience flags.
 
 These tests gate every commit: they verify that the three paper-described
 multi-site arms (``combat_only``, ``combat_site_dummies_glm``, and ``site_dummies_glm``) are
@@ -35,7 +35,7 @@ from conninfpy import analyze, generate_multisite_glm_dataset
 from conninfpy.analysis import _site_dummies
 
 
-# Tiny problem size — Tier-1 must stay fast.
+# Tiny problem size so the tests stay fast.
 N_SUBJECTS = 24
 N_ROIS = 20
 N_SITES = 3
@@ -64,7 +64,7 @@ def _analyze(data, **kwargs):
 
 
 class TestSiteDummiesHelper(unittest.TestCase):
-    """Tier-1 #1 -- shared helper for both site-aware GLM strategies."""
+    """Shared helper for both site-aware GLM strategies."""
 
     def test_drop_first_shape_and_rank(self):
         # 4 sites × 3 subjects each → 12 rows, 3 dummy columns, rank 3
@@ -95,7 +95,7 @@ class TestSiteDummiesHelper(unittest.TestCase):
 
 
 class TestCombatOnlyProvenance(unittest.TestCase):
-    """Tier-1 #2 -- harmonize='combat_only' wiring."""
+    """Harmonize='combat_only' wiring."""
 
     def test_combat_only_provenance(self):
         data = _tiny_h0(seed=0)
@@ -123,7 +123,7 @@ class TestCombatOnlyProvenance(unittest.TestCase):
 
 
 class TestCombatSiteDummiesGlmProvenance(unittest.TestCase):
-    """Tier-1 #3 -- harmonize='combat_site_dummies_glm' wiring."""
+    """Harmonize='combat_site_dummies_glm' wiring."""
 
     def test_combat_site_dummies_glm_provenance(self):
         data = _tiny_h0(seed=0)
@@ -160,7 +160,7 @@ class TestCombatSiteDummiesGlmProvenance(unittest.TestCase):
 
 
 class TestSiteDummiesGlmProvenance(unittest.TestCase):
-    """Tier-1 #4 -- harmonize=None wiring (site GLM)."""
+    """Harmonize=None wiring (site GLM)."""
 
     def test_site_dummies_glm_provenance(self):
         data = _tiny_h0(seed=0)
@@ -194,7 +194,7 @@ class TestSiteDummiesGlmProvenance(unittest.TestCase):
 
 
 class TestStrategyMisuseGuards(unittest.TestCase):
-    """Tier-1 #5 -- strategy argument validation."""
+    """Strategy argument validation."""
 
     def setUp(self):
         self.data = _tiny_h0(seed=0)
@@ -226,7 +226,7 @@ class TestStrategyMisuseGuards(unittest.TestCase):
 
 
 class TestReproducibility(unittest.TestCase):
-    """Tier-1 #6 -- same seed -> bitwise-identical results."""
+    """Same seed -> bitwise-identical results."""
 
     def test_same_seed_identical_results(self):
         data = _tiny_h0(seed=0)
@@ -248,7 +248,7 @@ class TestReproducibility(unittest.TestCase):
         np.testing.assert_array_equal(
             out_a.inference["negative"], out_b.inference["negative"]
         )
-        # Stat maps (PR-2) identical
+        # Stat maps identical
         np.testing.assert_array_equal(
             out_a.inference.stat_positive, out_b.inference.stat_positive
         )
@@ -258,7 +258,7 @@ class TestReproducibility(unittest.TestCase):
 
 
 class TestSiteDummiesGlmSiteInterestAssociation(unittest.TestCase):
-    """site_dummies_glm records the site-interest confounding diagnostic too.
+    """Site_dummies_glm records the site-interest confounding diagnostic too.
 
     No ComBat runs, but the site dummies in the GLM nuisance absorb
     site-correlated variance, including any interest-correlated part, so the

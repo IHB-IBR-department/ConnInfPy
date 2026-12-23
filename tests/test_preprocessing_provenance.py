@@ -2,15 +2,15 @@
 
 Covers the four acceptance criteria with small oracles:
 
-* AC1 — three-state preprocessing facts (gsr / estimator / standardize /
+* Three-state preprocessing facts (gsr / estimator / standardize /
   shrinkage / tr_seconds with sources) thread loader → analyze → bundle →
   reload; explicit ``False`` never becomes missing; unknown stays unknown.
-* AC2 — one shared Fisher implementation with both historical policies kept
+* One shared Fisher implementation with both historical policies kept
   numerically intact; the clip report separates the structural diagonal from
   observed off-diagonal values with explicit count units.
-* AC3 — partial-Fisher scale labels describe atanh(partial r) as a scale
+* Partial-Fisher scale labels describe atanh(partial r) as a scale
   transform, and coupling context disclaims causal/physiological reading.
-* AC4 — the scale-relative degeneracy floor is exercised by behaviour
+* The scale-relative degeneracy floor is exercised by behaviour
   oracles (its numerical value is not re-tuned here).
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 # ---------------------------------------------------------------------------
-# AC2 — one shared Fisher implementation, both historical policies intact
+# One shared Fisher implementation, both historical policies intact
 # ---------------------------------------------------------------------------
 
 class TestFisherPolicies:
@@ -227,7 +227,7 @@ class TestFisherClipReport:
 
 
 # ---------------------------------------------------------------------------
-# AC1 — three-state preprocessing record
+# Three-state preprocessing record
 # ---------------------------------------------------------------------------
 
 class TestPreprocessingRecord:
@@ -401,7 +401,7 @@ class TestLoaderRecords:
 
 
 # ---------------------------------------------------------------------------
-# AC1 — analyze → provenance → bundle → reload
+# Analyze → provenance → bundle → reload
 # ---------------------------------------------------------------------------
 
 def _two_groups(seed=11, n=12, N=5):
@@ -507,7 +507,7 @@ class TestAnalyzeBundleRoundTrip:
 
 
 # ---------------------------------------------------------------------------
-# AC3 — partial / native scale labels and coupling context
+# Partial / native scale labels and coupling context
 # ---------------------------------------------------------------------------
 
 def _result_with_preprocessing(record, seed=13):
@@ -579,7 +579,7 @@ class TestScaleLabels:
 
 
 # ---------------------------------------------------------------------------
-# AC4 — scale-relative degeneracy floor (behaviour oracles, value untouched)
+# Scale-relative degeneracy floor (behaviour oracles, value untouched)
 # ---------------------------------------------------------------------------
 
 class TestDegeneracyFloor:
@@ -613,7 +613,7 @@ class TestDegeneracyFloor:
 
 
 # ---------------------------------------------------------------------------
-# Owner reproducer defect 1 — performed computation overrides stale declarations
+# Performed computation overrides stale declarations
 # ---------------------------------------------------------------------------
 
 class TestPerformedFactsOverrideDeclarations:
@@ -683,7 +683,7 @@ class TestPerformedFactsOverrideDeclarations:
 
 
 # ---------------------------------------------------------------------------
-# Owner reproducer defect 4 — Fisher policy/clip report through analysis→bundle→CLI
+# Fisher policy/clip report through analysis→bundle→CLI
 # ---------------------------------------------------------------------------
 
 class TestFisherProvenanceChannel:
@@ -848,7 +848,7 @@ class TestFisherProvenanceChannel:
 
 
 # ---------------------------------------------------------------------------
-# Owner reproducer defect 5 — multisite aggregation of per-site facts
+# Multisite aggregation of per-site facts
 # ---------------------------------------------------------------------------
 
 def _site_config(tmp_path: Path, site: str, n_sub: int, token: str) -> dict:
@@ -1013,7 +1013,7 @@ class TestPerSiteFactsThroughTheOrdinaryChain:
 
 
 # ---------------------------------------------------------------------------
-# Owner round-2 defect 7 — supplied Fisher histories cannot change origin/policy
+# Supplied Fisher histories cannot change origin/policy
 # ---------------------------------------------------------------------------
 
 class TestIncomingFisherHistoryGuards:
@@ -1081,7 +1081,7 @@ class TestIncomingFisherHistoryGuards:
 
 
 # ---------------------------------------------------------------------------
-# AC1/AC2 — app paths (real Streamlit AppTest + worker)
+# App paths (real Streamlit AppTest + worker)
 # ---------------------------------------------------------------------------
 
 class TestAppPaths:

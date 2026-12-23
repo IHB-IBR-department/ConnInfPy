@@ -358,7 +358,7 @@ class TestComputeReducedModel(unittest.TestCase):
         npt.assert_allclose(_projector(X_red), _projector(X[:, :1]), atol=1e-12)
 
     def test_general_contrast_keeps_the_common_effect(self):
-        """Regression: for beta_x - beta_z = 0 the null still allows beta_x = beta_z.
+        """For beta_x - beta_z = 0 the null still allows beta_x = beta_z.
 
         Deleting every column the contrast touches removed that common
         effect, so Freedman-Lane permuted residuals that still contained it
@@ -814,7 +814,7 @@ class TestReducedModel2D(unittest.TestCase):
     def test_rows_touching_every_column_can_still_leave_a_null_space(self):
         """[[1, 1, 0], [0, 0, 1]] has rank 2 on 3 columns: the null keeps x0 - x1.
 
-        (The old code returned an intercept that was not even in the design.)
+        (An intercept that is not in the design must not appear.)
         """
         X = np.random.randn(6, 3)
         C = np.array([[1, 1, 0], [0, 0, 1]], dtype=float)
@@ -938,7 +938,7 @@ class TestPairedGLMWrapper(unittest.TestCase):
             n_permutations=50,
             use_mp=False, rng=0,
         )
-        # v2.0+: both pipelines return canonical {'positive', 'negative'}
+        # Both pipelines return canonical {'positive', 'negative'}
         self.assertEqual(sorted(p_wrap.keys()), ['negative', 'positive'])
         npt.assert_array_equal(p_wrap['positive'], p_direct['positive'])
         npt.assert_array_equal(p_wrap['negative'], p_direct['negative'])
@@ -959,8 +959,8 @@ class TestPairedGLMWrapper(unittest.TestCase):
     def test_orientation_is_the_same_with_and_without_confounds(self):
         """`positive` means Y_B > Y_A on both routes.
 
-        Regression: the confound route used Δ = Y_A − Y_B, so the sign of
-        `positive` flipped depending on whether confounds were passed.
+        The confound route must use Δ = Y_B − Y_A, so that the sign of
+        `positive` does not depend on whether confounds are passed.
         """
         Y_B = self.Y_B.copy()
         Y_B[:, 1, 4] += 3.0

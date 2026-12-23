@@ -62,8 +62,8 @@ class TestFisherRToZ(TestCase):
         self.assertEqual(z[1, 0], -5.0)
 
     def test_clipping_is_monotone_and_keeps_nan(self):
-        """Regression: only values within np.isclose of ±1 were capped, so
-        r = 0.99998 gave z = 5.76 but the larger r = 0.99999 gave 5."""
+        """Capping must be monotonic: capping only values within np.isclose of
+        ±1 gives z = 5.76 for r = 0.99998 but 5 for the larger r = 0.99999."""
         r = np.array([0.9999, 0.99998, 0.99999, 1.0, np.nan, -0.99998])
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -195,7 +195,7 @@ class TestBinarize(TestCase):
         Input:    [nan, 0.0, 2.0] — one missing value, one zero,
                   one real edge.
         Expected: [0, 0, 1] — NaN maps to 0.
-        Failure:  NaN maps to 1 (the old behavior: NaN != 0 is True);
+        Failure:  NaN maps to 1 (since NaN != 0 is True);
                   corrupted matrices would gain phantom edges exactly
                   where data is missing.
         """

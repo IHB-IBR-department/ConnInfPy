@@ -611,7 +611,7 @@ Data: NBS v1.2 example, GNU GPL v3 or later; see `datasets/demo/NBS_schizophreni
 """,
     "inference_results": """
 **Inference Results**
-- Displays the statistical significance of network edges after family-wise error rate (FWER) correction.
+- Displays the statistical significance of network edges after multiple-comparison correction (FWER or FDR, depending on the method).
 - Interactive network graphs show the enhanced subnetworks.
 - Node summary lists anatomical regions sorted by degree burden.
 """,

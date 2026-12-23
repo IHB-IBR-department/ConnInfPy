@@ -553,11 +553,11 @@ def get_tfnbs_score_baseline(
     """
     Baseline (non-optimized) implementation of TFNBS for performance comparison.
 
-    .. deprecated:: 2.0
-        Removed from the public API in v2.0; the function lives on only as
-        an equivalence reference for internal tests. Will be deleted in
-        v2.1. Use :func:`get_tfnbs_score` instead — it is the optimised
-        production implementation.
+    .. deprecated::
+        Not part of the public API; the function is kept only as an
+        equivalence reference for internal tests and will be deleted in a
+        future release. Use :func:`get_tfnbs_score` instead — it is the
+        optimised production implementation.
 
     This is the original scipy-based implementation without optimizations.
     Use `get_tfnbs_score()` for production - it is ~1.5x faster.
@@ -652,10 +652,10 @@ def get_tfnbs_score_networkx(
     """
     Transform the connectivity matrix using Threshold-Free Network-Based Statistics.
 
-    .. deprecated:: 2.0
-        Removed from the public API in v2.0; the function lives on only as
-        an equivalence reference for internal tests. Will be deleted in
-        v2.1. Use :func:`get_tfnbs_score` instead.
+    .. deprecated::
+        Not part of the public API; the function is kept only as an
+        equivalence reference for internal tests and will be deleted in a
+        future release. Use :func:`get_tfnbs_score` instead.
 
     Legacy networkx implementation - use `get_tfnbs_score()` for better performance.
     This function is kept for comparison with other packages that use networkx.

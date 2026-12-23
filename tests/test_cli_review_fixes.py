@@ -1,6 +1,6 @@
-"""Regression tests for the CLI robustness fixes of the 2026-12-18 branch review.
+"""Regression tests for CLI robustness.
 
-Each test pins one behaviour that used to end in a traceback, a misleading message or a
+Each test pins one behaviour that guards against a traceback, a misleading message or a
 silently wrong default: path-type errors, unknown atlas names, relative atlas paths, the
 repeated-measures layout, a paired design's duplicate-ID warning and the ComBat ratio flag.
 """

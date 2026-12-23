@@ -1,12 +1,12 @@
-"""launch-signature completeness.
+"""Launch-signature completeness.
 
-Scope: the GUI launch signature only. Engine/progress/cancel/CLI code is not
-touched in this round (``git diff 0e8745f -- conninfpy/`` is empty).
+Scope: the GUI launch signature only; engine, progress, cancel and CLI code
+are covered elsewhere.
 
 Covered here:
 
-* R2-1 ``alpha`` reaches the signature and invalidates a running job.
-* R2-2 the phenotype **content** fingerprint covers labels/order/index/
+* ``alpha`` reaches the signature and invalidates a running job.
+* the phenotype **content** fingerprint covers labels/order/index/
   dtypes/missing markers, so a label swap with identical levels/counts
   invalidates a running job and the stale payload cannot publish.
 * Audit: every parameter captured by ``_run_inference_background`` maps to
@@ -77,7 +77,7 @@ def _running_task():
 
 
 # ----------------------------------------------------------------------
-# R2-1: alpha
+# alpha
 # ----------------------------------------------------------------------
 def test_alpha_is_in_the_launch_signature_and_invalidates_the_job():
     task = _running_task()
@@ -96,7 +96,7 @@ def test_alpha_is_in_the_launch_signature_and_invalidates_the_job():
 
 
 # ----------------------------------------------------------------------
-# R2-2: phenotype content
+# phenotype content
 # ----------------------------------------------------------------------
 def test_phenotype_fingerprint_covers_order_index_dtype_and_missing():
     base = pd.DataFrame(

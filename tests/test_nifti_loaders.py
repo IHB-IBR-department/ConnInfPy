@@ -122,7 +122,7 @@ class TestFmriprepDerivativesLoader(unittest.TestCase):
         """The sample_mask from load_confounds reaches the masker.
 
         nilearn's fake fMRIPrep confounds flag volume 0 as non-steady-state:
-        30 volumes, 29 kept. The mask used to be discarded (30 kept).
+        30 volumes, 29 kept. Discarding the mask would keep 30.
         """
         try:
             from nilearn._utils.data_gen import create_fake_bids_dataset

@@ -395,7 +395,7 @@ def test_report_flags_replacement_draws_without_suppressing_the_interval():
 
 
 # ---------------------------------------------------------------------------
-# Rework R1 · no-pickle workspace v2 save → restore (explicit field contract)
+# No-pickle workspace v2 save → restore (explicit field contract)
 # ---------------------------------------------------------------------------
 
 MC_FIELDS = (
@@ -539,7 +539,7 @@ def test_workspace_legacy_without_mc_fields_restores_as_unknown(
 
 
 # ---------------------------------------------------------------------------
-# Rework R2 · available-case counts are real (sentinel where untested)
+# Available-case counts are real (sentinel where untested)
 # ---------------------------------------------------------------------------
 
 
@@ -675,7 +675,7 @@ def test_available_case_cnbs_reason_says_block_level():
 
 
 # ---------------------------------------------------------------------------
-# Rework R3 · CLI bundle per-edge recovery + aggregate labeling
+# CLI bundle per-edge recovery + aggregate labeling
 # ---------------------------------------------------------------------------
 
 

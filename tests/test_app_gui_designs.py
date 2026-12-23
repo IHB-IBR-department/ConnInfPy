@@ -955,7 +955,7 @@ def test_end_to_end_paired_run_declared_primary_then_workspace_reload(tmp_path: 
 
 
 # ----------------------------------------------------------------------
-# 7. Owner review fixes: declared cell in companion agreement; archive mask
+# 7. Declared cell in companion agreement; archive mask
 #    must be the mask of the finished run (sha256-verified), never a later one
 # ----------------------------------------------------------------------
 def test_companion_agreement_selects_the_declared_primary_cell():
@@ -1038,7 +1038,7 @@ def test_archive_omits_a_mask_changed_after_the_run(tmp_path: Path):
 
 
 # ----------------------------------------------------------------------
-# 7. Round-1 parent review regressions (4 defects)
+# 7. Malformed masks and export text
 # ----------------------------------------------------------------------
 def test_edge_mask_metadata_rejects_malformed_shapes():
     """A malformed mask is a validation error, never an IndexError in render."""
@@ -1361,7 +1361,7 @@ def test_comparative_view_validates_the_declared_primary_against_its_grid():
 
 
 def test_replay_manifest_and_methods_match_the_actual_bundle_decision(tmp_path: Path):
-    """Round-2 parent review: no export text may claim an absent archive member.
+    """No export text may claim an absent archive member.
 
     The replay reasons/prerequisites and methods.md must follow the actual
     bundle verdict (sha+shape verified), not merely the presence of mask

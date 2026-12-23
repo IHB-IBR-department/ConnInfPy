@@ -1,13 +1,11 @@
 """Backwards-compatible dict-key aliases.
 
 Both pipelines (t-test via :mod:`pairwise_stats` and GLM via :mod:`glm_stats`)
-return per-tail dictionaries. Until v2.0 the t-test pipeline used the keys
-``'g2>g1'`` / ``'g1>g2'`` while the GLM pipeline used ``'positive'`` /
-``'negative'``. From v2.0 onwards both pipelines use the canonical keys
-``'positive'`` / ``'negative'``; the legacy keys remain accessible via this
-shim and emit a :class:`DeprecationWarning` on access.
+return per-tail dictionaries with the canonical keys ``'positive'`` /
+``'negative'``. The legacy t-test keys ``'g2>g1'`` / ``'g1>g2'`` remain
+accessible via this shim and emit a :class:`DeprecationWarning` on access.
 
-Removal target: v2.1.
+The legacy keys will be removed in a future release.
 """
 from __future__ import annotations
 
@@ -35,7 +33,7 @@ class TailResult(dict):
             canonical = LEGACY_TO_CANONICAL[key]
             warnings.warn(
                 f"Dict key {key!r} is deprecated; use {canonical!r} instead. "
-                "Legacy keys will be removed in conninfpy v2.1.",
+                "Legacy keys will be removed in a future release.",
                 DeprecationWarning,
                 stacklevel=2,
             )

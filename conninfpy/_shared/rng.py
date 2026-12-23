@@ -28,7 +28,7 @@ def resolve_seed(
     rng : None, int, ``numpy.random.Generator``, or ``numpy.random.RandomState``
         The user-facing random-state argument.
     legacy_random_state : int, optional
-        Value of the v1.x ``random_state`` argument. Used when ``rng`` is
+        Value of the legacy ``random_state`` argument. Used when ``rng`` is
         ``None``; emits a :class:`DeprecationWarning` to nudge callers
         toward the new ``rng=`` argument.
 
@@ -63,7 +63,7 @@ def warn_legacy_random_state(callers_kwarg: str = "random_state") -> None:
     warnings.warn(
         f"The {callers_kwarg!r} keyword is deprecated; use ``rng`` instead. "
         "It accepts an int seed, a numpy.random.Generator, or None. "
-        f"{callers_kwarg!r} will be removed in conninfpy v2.1.",
+        f"{callers_kwarg!r} will be removed in a future release.",
         DeprecationWarning,
         stacklevel=3,
     )

@@ -32,8 +32,8 @@ class Test(TestCase):
     def test_one_sided_masks(self):
         """Masks with only +1 (or only -1) cells generate data.
 
-        Regression: the -1 branch drew noise sized by the +1 cells, so any
-        mask whose +1 and -1 cell counts differed raised a broadcast error.
+        Noise for the -1 cells must be sized by the -1 cells, so that a mask
+        with different +1 and -1 cell counts does not raise a broadcast error.
         """
         N = 12
         for sign in (1, -1):
@@ -45,7 +45,7 @@ class Test(TestCase):
 
 
     def test_zero_effect_is_a_null(self):
-        """effect_size=0 leaves the covariance unchanged (it used to add |noise|)."""
+        """effect_size=0 leaves the covariance unchanged (no |noise| is added)."""
         N = 8
         mask = np.zeros((N, N))
         mask[:3, :3], mask[3:6, 3:6] = 1, -1

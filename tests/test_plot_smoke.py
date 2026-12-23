@@ -1,4 +1,4 @@
-"""Smoke tests for the v2.1 plotting helpers.
+"""Smoke tests for the plotting helpers.
 
 These tests verify that each helper composes a figure without raising,
 that the returned types match what the docstrings promise, and that

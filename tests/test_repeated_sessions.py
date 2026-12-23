@@ -1,8 +1,8 @@
-"""regression: the narrow balanced complete repeated-sessions
+"""The narrow balanced complete repeated-sessions
 omnibus F recipe (design D1).
 
-Verified design D1 (owner-verified; do not redesign)
----------------------------------------------------
+Design D1
+---------
 Balanced, complete within-subject session factor, ``k >= 3`` sessions,
 ``n >= 2`` subjects, data stacked subject-major: row ``r = s*k + j`` holds
 subject ``s``, session ``j``. ``Y`` is ``(n*k, N, N)`` on the Fisher-z
@@ -103,7 +103,7 @@ from conninfpy.stats.glm import (
 F_ALG_TOL = 1e-8
 
 # Monte-Carlo consistency tolerance of the p-value mechanism against exhaustive
-# enumeration: 4 * SE(p) + 1/(B+1), pre-declared in the packet.
+# enumeration: 4 * SE(p) + 1/(B+1), fixed in advance.
 MC_TOL_FACTOR = 4.0
 
 N_PERMUTATIONS = 2000

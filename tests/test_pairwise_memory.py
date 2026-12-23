@@ -144,7 +144,7 @@ def test_engine_count_dtype_is_int64():
 
 
 def _engine_broadcast_grid():
-    """Owner repro grid for the multi-param broadcast contract."""
+    """Parameter grid for the multi-param broadcast contract."""
     rg = np.random.default_rng(99)
     emp3 = np.round(rg.normal(size=(2, 2, 3)), 1)
     emp3s = np.round(rg.normal(size=(2, 2, 1)), 1)
@@ -254,7 +254,7 @@ def _base_full_oracle(emp_t_dict, max_null_dict):
 
 
 def _owner_grid():
-    """Owner-independent 70-case grid: 7 emp shapes x 10 null shapes."""
+    """Independent 70-case grid: 7 emp shapes x 10 null shapes."""
     emps = [
         ("(2,2,3)", np.arange(12.0).reshape(2, 2, 3)),
         ("(2,2,1)", np.arange(4.0).reshape(2, 2, 1)),

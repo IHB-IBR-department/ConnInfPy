@@ -1,6 +1,6 @@
-"""regression: edge-vector Freedman-Lane null path (single contrast).
+"""Edge-vector Freedman-Lane null path (single contrast).
 
-The permutation null of ``compute_p_val_glm`` now refits and scores the
+The permutation null of ``compute_p_val_glm`` refits and scores the
 ``E = N(N-1)/2`` upper-triangle edge vector instead of rebuilding several
 ``(n, N, N)`` arrays per draw (``conninfpy/stats/_glm_fast.py``). The tests
 here pin what must not move:

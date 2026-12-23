@@ -1,4 +1,4 @@
-"""Tests for the v2.1 ``strata=`` argument (plan PR-3): within-block
+"""Tests for the ``strata=`` argument: within-block
 exchangeability for the permutation engines, plus the auto-strata
 plumbing in ``analyze()``.
 

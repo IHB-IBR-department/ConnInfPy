@@ -1,14 +1,14 @@
-"""regressions for worker lifecycle and cancellation.
+"""Regressions for worker lifecycle and cancellation.
 
-R1-1 stale thread must not touch the newer generation's state (both the
+- stale thread must not touch the newer generation's state (both the
      generation guard and a fresh task object per launch).
-R1-2 the launch signature covers the complete scientific design snapshot
+- the launch signature covers the complete scientific design snapshot
      (group reversal, method change, grid change invalidate a running job).
-R1-3 a cancel request is rechecked while waiting for a blocked worker and
+- a cancel request is rechecked while waiting for a blocked worker and
      still cleans up (map/reduce x spawn/forkserver).
-R1-4 an explicit external ``cancel`` is honoured together with a
+- an explicit external ``cancel`` is honoured together with a
      ``ProgressSession``.
-R1-5 ``conninfpy info`` itself adds no filesystem side effect and does not
+- ``conninfpy info`` itself adds no filesystem side effect and does not
      import numba.
 
 Synthetic data only; no hosted services.
@@ -78,7 +78,7 @@ def _app_with_task(task, **state):
 
 
 # ----------------------------------------------------------------------
-# R1-1: stale thread must not mutate the newer generation
+# stale thread must not mutate the newer generation
 # ----------------------------------------------------------------------
 def test_stale_thread_cannot_overwrite_generation_two_state():
     """Deterministic two-generation regression (real analysis, real thread).
@@ -158,7 +158,7 @@ def test_launch_creates_a_fresh_task_object_and_generation():
 
 
 # ----------------------------------------------------------------------
-# R1-2: the launch signature covers the scientific design snapshot
+# the launch signature covers the scientific design snapshot
 # ----------------------------------------------------------------------
 def _capture_signature(app):
     """Run the app once and return the launch signature it computed."""
@@ -258,7 +258,7 @@ def test_grid_parameter_change_invalidates_a_running_job():
 
 
 # ----------------------------------------------------------------------
-# R1-3: cancellation while a worker is blocked (bounded waits)
+# Cancellation while a worker is blocked (bounded waits)
 # ----------------------------------------------------------------------
 def _blocked_task(log_path, seed):
     with open(log_path, "a") as stream:
@@ -363,7 +363,7 @@ def _alive(pid):
 
 
 # ----------------------------------------------------------------------
-# R1-4: external cancel combined with a ProgressSession
+# external cancel combined with a ProgressSession
 # ----------------------------------------------------------------------
 def test_prepare_run_combines_session_and_explicit_cancel():
     session = ProgressSession()
@@ -384,7 +384,7 @@ def test_public_analyze_honours_explicit_cancel_with_a_session():
 
 
 # ----------------------------------------------------------------------
-# R1-5: info() adds no side effect and does not import numba
+# info() adds no side effect and does not import numba
 # ----------------------------------------------------------------------
 def _run_python(code, env_extra=None):
     env = os.environ.copy()
@@ -399,7 +399,7 @@ def _run_python(code, env_extra=None):
 
 
 def test_info_itself_creates_no_cache_directory(tmp_path):
-    """Package import + ``info()`` create no cache directory (R1-5 round 2).
+    """Package import + ``info()`` create no cache directory.
 
     Enhancement kernels enable numba caching lazily on first real use, so
     importing conninfpy and running ``info`` must leave a nonexistent

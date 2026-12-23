@@ -1,5 +1,5 @@
-"""Tests for the v2.1 InferenceResult / OmnibusInferenceResult extension
-(plan PR-2): observed-statistic maps, the ``stat_signed`` property,
+"""Tests for the InferenceResult / OmnibusInferenceResult extension
+: observed-statistic maps, the ``stat_signed`` property,
 provenance attributes, and end-to-end population of those fields by
 each of the six constructor call sites in the pipelines.
 """
@@ -30,7 +30,7 @@ def _make_glm_data(n=24, N=6, seed=0):
 
 
 class TestInferenceResultDefaults(unittest.TestCase):
-    """Backward compatibility: pre-v2.1 kwarg surface still works, new
+    """Backward compatibility: earlier kwarg surface still works, new
     fields default to None / False."""
 
     def test_minimal_construction(self):

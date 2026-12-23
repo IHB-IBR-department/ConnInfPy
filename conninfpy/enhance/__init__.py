@@ -6,16 +6,15 @@ per-direction statistic dict (``{'positive': ..., 'negative': ...}``) and
 applies the corresponding network-based enhancement to each direction
 independently.
 
-Wrappers accept the legacy keys ``'g2>g1'`` / ``'g1>g2'`` from the v1.x
-t-test pipeline (silently remapped via :func:`conninfpy._compat.normalize_keys`
+Wrappers accept the legacy t-test keys
+``'g2>g1'`` / ``'g1>g2'`` (silently remapped via :func:`conninfpy._compat.normalize_keys`
 ) and return a :class:`~conninfpy._compat.TailResult` with canonical
 ``'positive'`` / ``'negative'`` keys (a plain dict keyed ``'omnibus'`` for an
 F-stat map). The legacy keys remain readable on the result with a
-:class:`DeprecationWarning` until v2.1.
+:class:`DeprecationWarning`.
 
 Wrappers do NOT compute statistics internally — the caller is responsible for
-providing the raw statistic (t-stat, β, etc.). This matches the design
-pattern documented in developer guide.
+providing the raw statistic (t-stat, β, etc.).
 """
 
 from __future__ import annotations

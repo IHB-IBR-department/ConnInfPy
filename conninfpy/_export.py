@@ -202,7 +202,7 @@ def build_tailed_dataframe(
     if stat_signed is None:
         raise ValueError(
             "stat maps not populated; results without stat maps are "
-            "not exportable — rerun with the v2.1+ pipeline."
+            "not exportable — rerun the inference to populate them."
         )
 
     _check_square(p_positive, "p_positive")
@@ -333,7 +333,7 @@ def build_omnibus_dataframe(
     if stat_omnibus is None:
         raise ValueError(
             "stat map not populated; F-stat results without a stat "
-            "map are not exportable — rerun with the v2.1+ pipeline."
+            "map are not exportable — rerun the inference to populate it."
         )
 
     _check_square(p_omnibus, "p_omnibus")

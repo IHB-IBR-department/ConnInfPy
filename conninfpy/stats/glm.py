@@ -1760,7 +1760,7 @@ def compute_p_val_paired_glm(
         connectivity), the same orientation as
         ``compute_p_val(Y_A, Y_B, test_type='paired')``; with confounds it
         is the ``Δ_Y = Y_B − Y_A`` intercept adjusted for ``Δ_C``. Legacy keys ``'g2>g1'`` / ``'g1>g2'`` remain accessible with a
-        :class:`DeprecationWarning` until v2.1.
+        :class:`DeprecationWarning`.
 
     Raises
     ------

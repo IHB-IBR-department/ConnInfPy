@@ -1,4 +1,4 @@
-"""Tests for the v2.1 ``analyze()`` convenience wrapper (plan PR-4).
+"""Tests for the ``analyze()`` convenience wrapper.
 
 Covers:
 
@@ -439,7 +439,7 @@ class TestInputScale(unittest.TestCase):
         return g[0], g[1]
 
     def test_ambiguous_input_raises_instead_of_double_transform(self):
-        """Regression: weak Fisher-z data used to be arctanh'd a second time."""
+        """Weak Fisher-z data must not be arctanh'd a second time."""
         g1, g2 = self._weak_z()
         with self.assertRaisesRegex(ValueError, "input='r'.*input='z'"):
             analyze(group1=g1, group2=g2, test_type="two-sample",

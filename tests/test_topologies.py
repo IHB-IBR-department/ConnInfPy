@@ -185,9 +185,9 @@ class TestScenarioSanityChecks(unittest.TestCase):
 class TestPlantedEffectSize(unittest.TestCase):
     """The realised group difference equals the requested effect_size.
 
-    Regression: masks filled in one triangle were symmetrised by averaging
-    with the empty triangle, so every planted edge got weight 0.5 and the
-    simulations ran at half the stated effect sizes.
+    Masks filled in one triangle must not be symmetrised by averaging with
+    the empty triangle: every planted edge would get weight 0.5 and the
+    simulations would run at half the stated effect sizes.
     """
 
     def test_binary_masks_have_unit_weight(self):

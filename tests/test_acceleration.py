@@ -46,8 +46,8 @@ class TestGPDFit(unittest.TestCase):
     def test_shape_sign_matches_survival_parameterization(self):
         """S(y) = (1 + xi y / sigma)^(-1/xi): xi < 0 bounded tail, xi > 0 heavy.
 
-        Regression: the estimator returned Hosking & Wallis's k = -xi, so a
-        light tail was fitted as heavy and vice versa (exponential tests
+        The estimator must return xi, not Hosking & Wallis's k = -xi, which
+        would fit a light tail as heavy and vice versa (exponential tests
         cannot see this, xi = 0).
         """
         from scipy import stats
@@ -188,8 +188,8 @@ class TestTailOnlyWherePermutationsAreTooFew(unittest.TestCase):
             npt.assert_allclose(np.median(ratios, axis=0), 1.0, atol=0.3, err_msg=f"shape {shape}")
 
     def test_gamma_keeps_permutation_p_values_for_left_skewed_null(self):
-        # Regression: skewness was squared, so a left-skewed null was fitted
-        # with a right-skewed gamma.
+        # The sign of the skewness matters: a left-skewed null must not be
+        # fitted with a right-skewed gamma.
         rng = np.random.RandomState(3)
         null = -rng.exponential(size=2000)            # skewness -2
         obs = np.array([null.max() + 0.01, np.quantile(null, 0.999)])

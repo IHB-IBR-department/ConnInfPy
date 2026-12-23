@@ -598,7 +598,7 @@ class TestNativeUnitsAndGrids:
 
 
 # ---------------------------------------------------------------------------
-# Owner-review replay-contract regressions (round 2)
+# Replay-contract regressions
 # ---------------------------------------------------------------------------
 
 def _fisher_record_from_call(data, **policy):
@@ -612,7 +612,7 @@ class TestOwnerReplayContract:
         """partial_correlation + oas + standardize + upstream clip-r replay.
 
         The construction block must survive next to the Fisher adapter
-        (round-1 defect: kind was dropped and the CLI silently computed
+        (otherwise kind is dropped and the CLI silently computes
         Pearson correlations instead of partial ones).
         """
         from conninfpy.connectivity import compute_connectivity
@@ -661,7 +661,7 @@ class TestOwnerReplayContract:
     def test_nondefault_fisher_parameters_are_never_invented(self, tmp_path):
         probe = np.array([[0.0, 0.9], [0.9, 0.0]])[None, ...]
         (tmp_path / "m.yaml").write_text("loader: placeholder\n")
-        # clip_r=0.99 must stay 0.99 (round-1 defect substituted 0.9999).
+        # clip_r=0.99 must stay 0.99, not be replaced by 0.9999.
         _, entry99 = _fisher_record_from_call(probe, clip_r=0.99)
         replay = build_replay_config(
             _run_plan(input="z", fisher={"schema_version": 1, "applied": [],
@@ -713,8 +713,8 @@ class TestOwnerReplayContract:
     def test_atlas_labels_replay_end_to_end_without_atlas(self, tmp_path):
         """Captured atlas-network labels replay as the actual vector.
 
-        Round-1 defect: only sc_prior labels were emitted; an atlas-sourced
-        partition was silently replaced by whatever the CLI-side atlas (or
+        Emitting only sc_prior labels would let an atlas-sourced
+        partition be silently replaced by whatever the CLI-side atlas (or
         its absence) would produce today.
         """
         rng = np.random.default_rng(5)

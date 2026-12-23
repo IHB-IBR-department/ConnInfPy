@@ -538,7 +538,7 @@ def test_cli_matches_the_api_on_a_shuffled_phenotype(tmp_path):
     ids_b = ph.loc[rows_b, "subject_id"].to_numpy()
     expected = [list(ids_b).index(i) for i in ids_a]
     assert expected != list(range(n)), "fixture must be row-shuffled"
-    # The exact permutation the owner reproduced for _paired_dataset(8).
+    # A fixed permutation for _paired_dataset(8).
     assert expected == [5, 1, 3, 2, 7, 6, 4, 0]
 
     bundle = ResultBundle.load(written["bundle"])

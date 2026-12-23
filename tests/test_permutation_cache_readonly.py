@@ -6,7 +6,7 @@ first real enhancement dispatch (``conninfpy/enhance/_backend.py``). These
 isolated-subprocess tests prove both halves of the contract:
 
 * ``import conninfpy`` and ``conninfpy info`` never create the configured
-  ``NUMBA_CACHE_DIR`` (the parent round-1 process-level probe);
+  ``NUMBA_CACHE_DIR`` (checked in a subprocess);
 * a real inference run still activates caching and writes cache entries, so
   the user's cache settings and behaviour are unchanged.
 
