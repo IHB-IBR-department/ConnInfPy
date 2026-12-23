@@ -10,9 +10,9 @@ a study design, an atlas download or a statistical run.
 Local app
 ---------
 
-Use a ConnInfPy build that includes **Visualize**. From the source checkout,
-install the app once with ``python -m pip install ".[app]"``. If you already
-have the app, start with step 1.
+Use a ConnInfPy install that includes **Visualize**. Install the app once with
+``python -m pip install "conninfpy[app]"`` (or ``python -m pip install ".[app]"``
+inside a source checkout). If you already have the app, start with step 1.
 
 1. Run ``conninfpy app`` and select **Visualize**. External uploads are
    available locally. Keep private data on your own machine.

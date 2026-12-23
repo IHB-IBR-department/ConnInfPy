@@ -4,12 +4,12 @@ For developers information.
 ## Installation
 
 ```bash
-# Until the PyPI release is out, install from a source checkout instead:
+# Install the development version from a source checkout:
 git clone https://github.com/IHB-IBR-department/ConnInfPy.git
 cd ConnInfPy
 
 # Supported Pythons: 3.12, 3.13, 3.14 (same range pyproject.toml enforces;
-# the upper bound follows numba wheel availability). Any of the three works.
+# the upper bound tracks the versions CI tests). Any of the three works.
 # Create the conda env (Python 3.13):
 conda create -n conninfpy python=3.13 -y
 conda activate conninfpy
@@ -110,9 +110,10 @@ artefacts, and publishes:
 To cut a release:
 
 ```bash
-# 1. Bump the version in pyproject.toml ([project] version = "...")
-#    AND in CITATION.cff (version + date-released — otherwise GitHub's
-#    "Cite this repository" button serves stale info)
+# 1. Bump the version in conninfpy/_version.py (the single source of truth:
+#    pyproject.toml reads it from there) AND in CITATION.cff (version —
+#    otherwise GitHub's "Cite this repository" button serves stale info).
+#    README.md and docs/source/index.rst name the version as well.
 # 2. Make sure the working tree is clean and tests pass:
 python -m pytest tests --disable-warnings
 # 3. Tag and push:

@@ -1,6 +1,6 @@
 # ConnInfPy examples
 
-Runnable examples are organized into two layers: **user-facing tutorials/recipes** for learning the package API, and **paper/validation pipelines** for reproducing the manuscript studies. Install the package in the active Python environment (`uv pip install -e .` or `python -m pip install -e .`). Run the module commands below from the repository root; direct script paths also resolve their defaults independently of the working directory.
+Runnable examples are organized into two layers: **user-facing tutorials/recipes** for learning the package API, and **paper/validation pipelines** for reproducing the manuscript studies. Install the package in the active Python environment (`python -m pip install conninfpy`; for the latest development version, use an editable install from a clone instead: `python -m pip install -e .`). Run the module commands below from the repository root; direct script paths also resolve their defaults independently of the working directory.
 
 ## User examples and recipes
 

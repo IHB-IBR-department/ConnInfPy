@@ -1,28 +1,29 @@
 # ConnInfPy — Connectivity Inference in Python
 
-**Already have a connectivity matrix?** [Draw a connectogram in the local app or CLI](docs/source/visualization.rst) from binary edges or p-values. The app's **Visualize** workspace takes the matrix and the region list side by side, checks both, and shows one interactive circular connectogram with both hemispheres, hover and pinned selections, zoom and a dark or light theme; a finished **Analyze** run can be opened in the same views without recomputing anything. The `visualization/` folder of the [shared package data archive](#optional-external-example-collection) holds the two example CSVs and `START_HERE.html`, an offline standalone guide; open it there and skip the analysis setup.
+**Already have a connectivity matrix?** [Draw a connectogram in the local app or CLI](https://ihb-ibr-department.github.io/ConnInfPy/visualization.html) from binary edges or p-values. The app's **Visualize** workspace takes the matrix and the region list side by side, checks both, and shows one interactive circular connectogram with both hemispheres, hover and pinned selections, zoom and a dark or light theme; a finished **Analyze** run can be opened in the same views without recomputing anything. The `visualization/` folder of the [shared package data archive](#optional-external-example-collection) holds the two example CSVs and `START_HERE.html`, an offline standalone guide; open it there and skip the analysis setup.
 
 ## Install and check
 
-Current version: **2.0.0rc1**. Install the locally built wheel (no PyPI release
-is available yet) and check it. Run these commands from the folder containing
-the wheel:
+Current version: **1.1.1**, installable from PyPI. Install it and check the
+installation:
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate                      # Windows: .venv\Scripts\activate
-python -m pip install "conninfpy[app] @ file://$(pwd)/conninfpy-2.0.0rc1-py3-none-any.whl"
+python -m pip install "conninfpy[app]"
 conninfpy info
 ```
 
-The quoted `name[extra] @ file://...` requirement keeps `[app]` out of shell
-globbing; appending `[app]` to a plain wheel filename does not select the extra.
-For a core-only install, use `python -m pip install ./conninfpy-2.0.0rc1-py3-none-any.whl`.
-The wheel carries the package, the `conninfpy` command and bundled atlas metadata
-(Schaefer ROI tables). The optional **single** data archive is
-`conninfpy-demo-v2.zip`, containing `visualization/START_HERE.html`; there is no
-second archive and no nested ZIP. From the same folder, with the archive
-next to the wheel:
+`conninfpy[app]` adds the Streamlit app; `python -m pip install conninfpy`
+installs the core package only. Keep the quotes: they stop the shell from
+treating `[app]` as a glob pattern. The wheel carries the package, the
+`conninfpy` command and bundled atlas metadata (Schaefer ROI tables), and its
+dependencies are resolved on installation; no source checkout is needed.
+
+The optional **single** data archive is `conninfpy-demo-v2.zip`, containing
+`visualization/START_HERE.html`; there is no second archive and no nested ZIP
+(see [Optional external example collection](#optional-external-example-collection)).
+From the folder where you saved the archive:
 
 ```bash
 conninfpy download-examples --from-file ./conninfpy-demo-v2.zip --dataset visualization --verify-only
@@ -45,7 +46,7 @@ acquisition.
 [![tests](https://img.shields.io/github/actions/workflow/status/IHB-IBR-department/ConnInfPy/tests.yml?label=tests)](https://github.com/IHB-IBR-department/ConnInfPy/actions/workflows/tests.yml)
 [![docs](https://img.shields.io/github/actions/workflow/status/IHB-IBR-department/ConnInfPy/documentation.yml?label=docs)](https://ihb-ibr-department.github.io/ConnInfPy/)
 ![license](https://img.shields.io/github/license/IHB-IBR-department/ConnInfPy)
-![release](https://img.shields.io/github/v/release/IHB-IBR-department/ConnInfPy)
+![pypi](https://img.shields.io/pypi/v/conninfpy)
 ![last-commit](https://img.shields.io/github/last-commit/IHB-IBR-department/ConnInfPy)
 ![size](https://img.shields.io/github/repo-size/IHB-IBR-department/ConnInfPy)
 
@@ -74,7 +75,7 @@ inference and descriptive anatomical reports.
   implementations, optional exploratory GPD/gamma tail fits, and 20 planted-effect
   topologies (hub, rich club, chain, gradient, …) for benchmarking.
 
-![ConnInfPy 2.0 workflow from connectivity inputs and statistical design to permutation inference and neuroanatomical interpretation](docs/conninfpy-workflow.png)
+![ConnInfPy 2.0 workflow from connectivity inputs and statistical design to permutation inference and neuroanatomical interpretation](https://raw.githubusercontent.com/IHB-IBR-department/ConnInfPy/main/docs/conninfpy-workflow.png)
 
 *End-to-end ConnInfPy pipeline: from connectivity inputs and study design through optional site harmonization and permutation inference to neuroanatomical reporting.*
 
@@ -82,15 +83,15 @@ inference and descriptive anatomical reports.
 
 | ABIDE I (CC200) ASD > HC connectogram (BNA-246 + SUIT) | Open-Close IHB EC vs EO (ICBM152, top-150 \|t\|) | ABIDE I (CC200) ASD vs HC (Ch2withCerebellum, top-150 \|t\|) |
 |---|---|---|
-| ![ABIDE I CC200 ASD vs HC connectogram with BNA-246 and SUIT cerebellum](docs/images/connectogram_abide_asd_hc.png) | ![Open-Close IHB EC vs EO 3D BrainNet Viewer render on ICBM152](docs/images/brainnet_open_close_ihb.png) | ![ABIDE I CC200 ASD vs HC 3D BrainNet Viewer render on Ch2withCerebellum](docs/images/brainnet_abide_asd_hc.png) |
+| ![ABIDE I CC200 ASD vs HC connectogram with BNA-246 and SUIT cerebellum](https://raw.githubusercontent.com/IHB-IBR-department/ConnInfPy/main/docs/images/connectogram_abide_asd_hc.png) | ![Open-Close IHB EC vs EO 3D BrainNet Viewer render on ICBM152](https://raw.githubusercontent.com/IHB-IBR-department/ConnInfPy/main/docs/images/brainnet_open_close_ihb.png) | ![ABIDE I CC200 ASD vs HC 3D BrainNet Viewer render on Ch2withCerebellum](https://raw.githubusercontent.com/IHB-IBR-department/ConnInfPy/main/docs/images/brainnet_abide_asd_hc.png) |
 
-*See [workflows.rst](docs/source/workflows.rst) for Python API examples and color legends.*
+*See [workflows.rst](https://ihb-ibr-department.github.io/ConnInfPy/workflows.html) for Python API examples and color legends.*
 
 ## Installation
 
 Requires **Python 3.12–3.14** (`>=3.12,<3.15`). If your system uses Python
 3.10/3.11 (e.g. Ubuntu 22.04 LTS or an older conda base), create a Python
-3.13 environment using either recipe below.
+3.13 environment with one of the recipes below.
 
 **Supported platforms:** Linux (x86_64, aarch64), Windows (x86_64), and
 **macOS on Apple Silicon (`arm64`) only**. Intel Macs (`x86_64`) are not
@@ -101,46 +102,59 @@ hardware instead.
 
 > **Shared / read-only HPC environments.** If `site-packages` is read-only on a cluster, set a writable Numba cache directory before running ConnInfPy: `export NUMBA_CACHE_DIR=/tmp/numba_cache` (or a writable scratch directory).
 
+### `pip`
+
+```bash
+python -m pip install conninfpy              # core package and the `conninfpy` command
+python -m pip install "conninfpy[app]"       # adds the Streamlit app
+```
+
 ### `uv`
 
 [`uv`](https://docs.astral.sh/uv/) manages Python and dependencies.
 
 ```bash
-# Editable install from a local clone
-git clone https://github.com/IHB-IBR-department/ConnInfPy.git
-cd ConnInfPy
 uv venv --python 3.13
-uv pip install -e .
+uv pip install "conninfpy[app]"
 
-# Or install a built wheel directly / run the CLI + Streamlit app isolated
-uv pip install conninfpy-2.0.0rc1-py3-none-any.whl
+# Or keep the CLI + Streamlit app in an isolated environment
 uv tool install "conninfpy[app]"
-uvx conninfpy info
+uvx conninfpy info                           # run once without installing
 ```
 
-### `conda` / `pip`
+### `conda`
+
+```bash
+conda create -n conninfpy python=3.13 -y
+conda activate conninfpy
+python -m pip install conninfpy
+```
+
+Optional extras: `[app]` (Streamlit interface), `[notebooks]` (Jupyter
+tutorials), `[dev]` (tests and docs), `[full]` (`networkx`). Combine them as in
+`python -m pip install "conninfpy[app,notebooks]"`.
+
+### From a source checkout
+
+Use this to work on ConnInfPy itself or to try changes that are not released
+yet:
 
 ```bash
 git clone https://github.com/IHB-IBR-department/ConnInfPy.git
 cd ConnInfPy
-conda create -n conninfpy python=3.13 -y
-conda activate conninfpy
-python -m pip install -e .
+python -m pip install -e ".[app,dev]"
 ```
 
-PyPI installation, once published, uses `uv pip install conninfpy` or
-`python -m pip install conninfpy`. Optional extras include `[app]` (Streamlit
-interface), `[notebooks]` (Jupyter tutorials), `[dev]` (tests and docs).
-
-`python -m build` creates `dist/conninfpy-2.0.0rc1-py3-none-any.whl` and
-`dist/conninfpy-2.0.0rc1.tar.gz`. Install either with `python -m pip install <path>`;
-to add the Streamlit app to a wheel, use the quoted `name[app] @ file://...`
-requirement shown above.
+With `build` installed (`python -m pip install build`), `python -m build`
+creates `dist/conninfpy-<version>-py3-none-any.whl` and
+`dist/conninfpy-<version>.tar.gz`. Install either with `python -m pip install <path>`;
+to add the Streamlit app to a wheel, use a quoted requirement such as
+`python -m pip install "conninfpy[app] @ file://$(pwd)/conninfpy-<version>-py3-none-any.whl"`.
 Both include the MIT-licensed package, Schaefer ROI tables, the Streamlit app
 (`conninfpy.app`), and the `conninfpy` command. Optional third-party Brainnetome
 BNA-246 and SUIT cerebellar atlases are downloaded on demand into the local cache
 (`scripts/download_atlases.py`), and repository demo datasets stay outside the
-PyPI wheel. Dependencies are resolved on installation; a checkout is then optional.
+PyPI wheel.
 
 <details>
 <summary>Running without Numba</summary>
@@ -159,7 +173,7 @@ Each call logs its fallback backend, e.g.
 permutations, correction and significance level; fallback runtimes are unbenchmarked.
 
 ```bash
-python -m pip install -e . --no-deps
+python -m pip install conninfpy --no-deps
 python -m pip install numpy scipy pandas matplotlib scikit-learn joblib threadpoolctl pyyaml "nibabel>=3.2"
 ```
 
@@ -337,8 +351,8 @@ conninfpy interpret conninfpy_results --cerebellum anatom --support sphere --rad
 conninfpy influence conninfpy_results --config analysis.yaml --edges "0:1,2:5"
 ```
 
-Adapt the [fMRIPrep manifest template](examples/fmriprep_nilearn/manifest_template.yaml)
-and [ABIDE analysis YAML](examples/abide/configs/abide_mini_age.yaml).
+Adapt the [fMRIPrep manifest template](https://github.com/IHB-IBR-department/ConnInfPy/blob/main/examples/fmriprep_nilearn/manifest_template.yaml)
+and [ABIDE analysis YAML](https://github.com/IHB-IBR-department/ConnInfPy/blob/main/examples/abide/configs/abide_mini_age.yaml).
 CLI designs include `glm`, `two-sample`, `paired` (with Group × Condition and
 interactions) and `one-sample`. `provenance.json` records the package version,
 analysis configuration, data and warnings.
@@ -349,8 +363,8 @@ The app provides manifest loading, design setup, background inference,
 directional plots, atlas-aware edge exports and offline Brainnetome annotation.
 
 ```bash
-uv pip install "conninfpy[app]"   # or: python -m pip install -r requirements/gui.txt
-conninfpy app                    # or: streamlit run apps/streamlit_app.py from a clone
+python -m pip install "conninfpy[app]"   # from a clone instead: python -m pip install -r requirements/gui.txt
+conninfpy app                           # from a clone instead: streamlit run apps/streamlit_app.py
 ```
 
 The **Data** step first separates **Explore examples** (synthetic generator,
@@ -502,7 +516,7 @@ This partition determines network-pair summaries, edge-table network columns
 Use `networks="yeo17"` or `networks="lobe"` for alternative groupings.
 
 Load custom parcellations (e.g. Seitzman-300, Power-264, AAL3 or Glasser MMP)
-through one of four constructors. The [atlas recipes](docs/source/workflows.rst)
+through one of four constructors. The [atlas recipes](https://ihb-ibr-department.github.io/ConnInfPy/workflows.html)
 provide worked examples.
 
 | Input and constructor | Requirements and capabilities |
@@ -558,7 +572,7 @@ direct override, or pass `data_dir=`. Originals are checked against the
 bundled SHA256 manifest; they are never downloaded implicitly. Source tables
 for rebuilding live in `brainnetome/sources/`; derived arrays remain in
 `~/.cache/conninfpy/bna246/` (or `$CONNINFPY_CACHE/bna246/`). See
-[atlas resource ownership](docs/source/architecture.rst). Brainnetome data are for
+[atlas resource ownership](https://ihb-ibr-department.github.io/ConnInfPy/architecture.html#atlas-data-and-interpretation). Brainnetome data are for
 non-commercial use with attribution and share-alike (see
 `conninfpy/atlas_data/NOTICE_BRAINNETOME.txt`); the MIT licence covers the
 code only.
@@ -610,7 +624,7 @@ Worked examples for each are in the
 
 ## Performance
 
-![Timing benchmark for TFNBS, NBS, and GLM-TFNBS](docs/timing_benchmark.png)
+![Timing benchmark for TFNBS, NBS, and GLM-TFNBS](https://raw.githubusercontent.com/IHB-IBR-department/ConnInfPy/main/docs/timing_benchmark.png)
 
 Wall-clock time for 100 permutations at increasing network sizes (left) and
 the same per permutation on a log-log scale (right). NBS and TFNBS scale
@@ -633,29 +647,29 @@ outside the package scope:
 
 | Path | What |
 |---|---|
-| [examples/notebooks/](examples/notebooks/) | Tutorials 01–12 covering quickstart, enhancement, GLM, acceleration, parameter sweeps, topology gallery, export, ABIDE and package features |
-| [examples/benchmarks/](examples/benchmarks/) | Timing / GLM / acceleration benchmarks and external validation (PALM, scipy, statsmodels, nilearn) |
-| [examples/simulations/](examples/simulations/) | Simulation validation (FPR + power) backing the validation paper |
-| [examples/abide/](examples/abide/) | Real-data validation on ABIDE (age, diagnosis, motion, within-site replication), CLI analysis files (`configs/`) and the Brainnetome interpretation |
-| [examples/fmriprep_nilearn/](examples/fmriprep_nilearn/) | End-to-end fMRIPrep derivatives + on-demand `nilearn` volumetric atlas workflow (`manifest_template.yaml` and `run_fmriprep_workflow.py`) |
-| [examples/open_close/](examples/open_close/) | Open-Close (eyes closed vs open; IHB and Beijing): paired validation, bidirectional ML transfer (IHB ↔ China), the Brainnetome interpretation, and the experiments `atlas_stability/` (Schaefer vs native Brainnetome), `structural_prior/` (structural connectivity as an edge mask and as NI-TFNBS blocks) and `feature_stability/` (edge-only EO/EC models: post-fit feature importance and overlap at edge/anatomical/functional levels, with/without training-only ComBat) |
+| [examples/notebooks/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/notebooks/) | Tutorials 01–12 covering quickstart, enhancement, GLM, acceleration, parameter sweeps, topology gallery, export, ABIDE and package features |
+| [examples/benchmarks/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/benchmarks/) | Timing / GLM / acceleration benchmarks and external validation (PALM, scipy, statsmodels, nilearn) |
+| [examples/simulations/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/simulations/) | Simulation validation (FPR + power) backing the validation paper |
+| [examples/abide/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/abide/) | Real-data validation on ABIDE (age, diagnosis, motion, within-site replication), CLI analysis files (`configs/`) and the Brainnetome interpretation |
+| [examples/fmriprep_nilearn/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/fmriprep_nilearn/) | End-to-end fMRIPrep derivatives + on-demand `nilearn` volumetric atlas workflow (`manifest_template.yaml` and `run_fmriprep_workflow.py`) |
+| [examples/open_close/](https://github.com/IHB-IBR-department/ConnInfPy/tree/main/examples/open_close/) | Open-Close (eyes closed vs open; IHB and Beijing): paired validation, bidirectional ML transfer (IHB ↔ China), the Brainnetome interpretation, and the experiments `atlas_stability/` (Schaefer vs native Brainnetome), `structural_prior/` (structural connectivity as an edge mask and as NI-TFNBS blocks) and `feature_stability/` (edge-only EO/EC models: post-fit feature importance and overlap at edge/anatomical/functional levels, with/without training-only ComBat) |
 
 ## Documentation
 
 Full reference at [IHB-IBR-department.github.io/ConnInfPy](https://IHB-IBR-department.github.io/ConnInfPy/).
 The docs auto-build on push to `main`. Contributor setup, tests and the
-release process are in [CONTRIBUTE.md](CONTRIBUTE.md).
-The [package organization guide](docs/source/architecture.rst) covers statistics,
+release process are in [CONTRIBUTE.md](https://github.com/IHB-IBR-department/ConnInfPy/blob/main/CONTRIBUTE.md).
+The [package organization guide](https://ihb-ibr-department.github.io/ConnInfPy/architecture.html#package-organization) covers statistics,
 enhancement, atlases, interpretation, harmonization, simulation, plotting,
 supported import paths and atlas-data access.
 
 ## Citing the toolbox
 
-Cite the repository and version using [`CITATION.cff`](CITATION.cff) (version
-2.0, MIT licence). The software paper is in preparation; a package DOI is
+Cite the repository and version using [`CITATION.cff`](https://github.com/IHB-IBR-department/ConnInfPy/blob/main/CITATION.cff) (version
+1.1.1, MIT licence). The software paper is in preparation; a package DOI is
 pending.
 
-The MIT licence in [LICENSE](LICENSE) covers the ConnInfPy code and documentation only; bundled atlases and demo datasets carry their own licences and attribution terms listed in [NOTICE](NOTICE).
+The MIT licence in [LICENSE](https://github.com/IHB-IBR-department/ConnInfPy/blob/main/LICENSE) covers the ConnInfPy code and documentation only; bundled atlases and demo datasets carry their own licences and attribution terms listed in [NOTICE](https://github.com/IHB-IBR-department/ConnInfPy/blob/main/NOTICE).
 
 For further discussions or to report bugs, please contact [knyazeva@ihb.spb.ru](mailto:knyazeva@ihb.spb.ru) or open an issue at https://github.com/IHB-IBR-department/ConnInfPy/issues.
 
