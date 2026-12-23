@@ -20,6 +20,7 @@ from conninfpy.app.utils.result_views import build_unit_annotation_context, get_
 from conninfpy.interpret.annotate import (aggregate_connections, annotate_bna_regions, annotate_rois,
                                           bna_region_ids, summarize_annotation)
 from conninfpy.atlas.brainnetome import BrainnetomeReference
+from conninfpy.atlas.resources import cerebellar_atlas_available
 from conninfpy.interpret.evidence import build_annotation_evidence, describe_coverage, summarize_terms
 from conninfpy.plot import plot_connectogram
 
@@ -40,9 +41,9 @@ _SPACE_HELP = (
 
 
 @st.cache_resource(show_spinner=False)
-def _reference():
-    """Brainnetome reference (bundled atlas and BrainMap profiles; local maps if present)."""
-    return BrainnetomeReference.load()
+def _reference(cerebellum=None):
+    """Brainnetome reference with BrainMap profiles, optionally with the SUIT cerebellum."""
+    return BrainnetomeReference.load(cerebellum=cerebellum)
 
 
 def _resolve_exact_bna_ids(atlas, ref):
@@ -157,6 +158,18 @@ def render_bna_annotation_view(base_atlas, *, embedded: bool = False):
             help=_SPACE_HELP,
             key=persistent_key('annotation:template_the_signals_were_extracted_in', scope='annotation', options=list(_SPACES)),
         )
+        include_cerebellum = False
+        if exact_bna_ids is None:
+            if cerebellar_atlas_available():
+                include_cerebellum = st.checkbox(
+                    "Include cerebellum (SUIT)", value=bool(saved.get("cerebellum", True)),
+                    help="Adds the 34 SUIT cerebellar regions to Brainnetome 246, which has none. Where both atlases "
+                         "label a voxel, Brainnetome is used. BrainMap domains cover Brainnetome regions only.",
+                    key=persistent_key('annotation:include_cerebellum', scope='annotation'),
+                )
+            else:
+                st.caption("Brainnetome has no cerebellar regions, so cerebellar ROIs stay unassigned. To label them, "
+                           "download the SUIT atlas in Data (Atlas metadata).")
         c4, c5 = st.columns(2)
         levels = ["lobe", "gyrus", "subregion", "network"]
         level = c4.selectbox("Summary level", levels, index=levels.index(saved.get("level", "lobe")), format_func=str.capitalize, key=persistent_key('annotation:summary_level', scope='annotation'))
@@ -167,7 +180,10 @@ def render_bna_annotation_view(base_atlas, *, embedded: bool = False):
 
     if submitted:
         with st.spinner("Annotating ROIs and connections ..."):
-            ref = ref_for_check if ref_for_check is not None else _reference()
+            if include_cerebellum:
+                ref = _reference("anatom")
+            else:
+                ref = ref_for_check if ref_for_check is not None else _reference()
             # Network labels follow the atlas: Brainnetome regions take the Brainnetome
             # division, other atlases their own labels (Schaefer: Yeo-7) when they have them.
             bna_ids = exact_bna_ids if exact_bna_ids is not None else _resolve_exact_bna_ids(atlas, ref)
@@ -200,6 +216,7 @@ def render_bna_annotation_view(base_atlas, *, embedded: bool = False):
         st.session_state.annotation = {"rois": rois, "summary": summary, "detected": detected,
                                        "support": support, "level": level, "alpha": alpha,
                                        "radius": radius, "purity": purity, "space": space,
+                                       "cerebellum": include_cerebellum,
                                        "param_idx": param_idx}
         st.session_state.evidence_packet = evidence if evidence["rois"] else None
         st.rerun()

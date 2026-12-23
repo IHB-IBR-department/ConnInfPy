@@ -411,6 +411,7 @@ def prepare_external_connectogram(
     annotations=None,
     masks=None,
     project_to=None,
+    cerebellum=None,
     parcellation=None,
     rois_base_dir=None,
     provenance=None,
@@ -423,6 +424,11 @@ def prepare_external_connectogram(
     MNI sphere coordinates, individual binary ``.nii/.nii.gz`` masks, or a
     3D multilabel NIfTI parcellation, with optional ``annotations`` keyed by
     ``roi_id`` and optional ``project_to='bna'``.
+
+    ``cerebellum='anatom'`` adds the SUIT cerebellar regions to a
+    ``project_to='bna'`` projection; Brainnetome itself has none, so
+    cerebellar input is otherwise unassigned. It needs the SUIT atlas in the
+    local cache (``conninfpy download-atlases --atlas suit``).
     """
     mat, eff_alpha, eff_p_type = _validate_matrix(
         p_matrix,
@@ -556,7 +562,7 @@ def prepare_external_connectogram(
         raise ValueError("--rois with --atlas currently supports only bna")
 
     if native:
-        if space is not None or radius_mm is not None or parcellation is not None or reference is not None or mask_sources is not None:
+        if space is not None or radius_mm is not None or parcellation is not None or reference is not None or cerebellum is not None or mask_sources is not None:
             raise ValueError("native BNA does not use spatial projection parameters")
         from conninfpy.atlas.resources import read_bna_hierarchy
 
@@ -574,12 +580,16 @@ def prepare_external_connectogram(
     elif effective_project_to == "bna":
         if not space:
             raise ValueError("projection requires an explicit MNI space")
+        if reference is not None and cerebellum is not None:
+            raise ValueError("pass either reference or cerebellum, not both")
         if reference is None:
             from tempfile import TemporaryDirectory
             from conninfpy.atlas.brainnetome import BrainnetomeReference
 
             with TemporaryDirectory() as empty:
-                reference = BrainnetomeReference.load(data_dir=empty, cache_dir=empty, profiles=False)
+                reference = BrainnetomeReference.load(
+                    data_dir=empty, cache_dir=empty, profiles=False, cerebellum=cerebellum
+                )
 
         if mask_sources is not None:
             if parcellation is not None or radius_mm is not None:
@@ -697,8 +707,8 @@ def prepare_external_connectogram(
             nodes["bna_" + column] = [regions.at[int(v), column] if pd.notna(v) else None for v in nodes["bna_id"]]
     else:
         # Original ROI mode (custom): must remain independent of BNA resources.
-        if reference is not None:
-            raise ValueError("reference is only valid with projection")
+        if reference is not None or cerebellum is not None:
+            raise ValueError("reference and cerebellum are only valid with projection")
         if mask_sources is not None:
             if parcellation is not None or radius_mm is not None:
                 raise ValueError("masks are mutually exclusive with parcellation and sphere radius")
@@ -768,6 +778,16 @@ def prepare_external_connectogram(
         matrix_type=matrix_type,
         correction=eff_correction,
         provenance=dict(provenance) if provenance else None,
+    )
+
+
+def has_cerebellum(data: Any) -> bool:
+    """True when the regions were projected onto Brainnetome plus the SUIT cerebellum."""
+    regions = getattr(data, "regions", None)
+    return (
+        isinstance(regions, pd.DataFrame)
+        and "atlas_source" in regions.columns
+        and bool((regions["atlas_source"] == "SUIT").any())
     )
 
 
@@ -1237,7 +1257,7 @@ def _plot_bna_external(data: ExternalConnectogram, ax=None, *, label_fontsize=No
         note += (
             f"\n{method}: {int(valid.sum())}/{len(data.nodes)} ROIs placed; "
             f"mean coverage {cov.mean():.1%}; {int(data.nodes['ambiguous'].sum())} ambiguous/unassigned."
-            "\nDominant BNA region shown; coincident projections may overlap. See node/edge tables."
+            f"\nDominant {'BNA/SUIT' if has_cerebellum(data) else 'BNA'} region shown; coincident projections may overlap. See node/edge tables."
         )
     else:
         note += f"\n{int(valid.sum())} input BNA regions selected; pale regions were not selected."

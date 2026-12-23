@@ -44,6 +44,7 @@ _FALLBACK_COLORS = (
 # Lobe order around the circle (anatomical, as on the Brainnetome atlas plate).
 _LOBE_ORDER = (
     "Frontal", "Insular", "Limbic", "Temporal", "Parietal", "Occipital", "Subcortical",
+    "Cerebellum",
 )
 
 
@@ -75,13 +76,19 @@ def _color_for(key: str, index: int) -> str:
     return _FALLBACK_COLORS[index % len(_FALLBACK_COLORS)]
 
 
+def _atlas_name(data: Any) -> str:
+    from conninfpy.plot.external import has_cerebellum
+
+    return "Brainnetome 246 + SUIT cerebellum" if has_cerebellum(data) else "Brainnetome 246"
+
+
 def _figure_title(data: Any) -> str:
     """Short plain title: where the regions come from and what the lines mean."""
     kind = "Binary connections" if data.matrix_type == "adjacency" else f"p < {data.alpha:g}"
     if data.mode == "native":
         return f"Brainnetome 246 · {kind}"
     if data.mode == "projection":
-        return f"Brainnetome 246 (projected) · {kind}"
+        return f"{_atlas_name(data)} (projected) · {kind}"
     return f"Original regions · {kind}"
 
 
@@ -99,7 +106,7 @@ def _mode_note(data: Any) -> str:
         return "Native Brainnetome 246 regions: exact atlas IDs, no spatial projection."
     if data.mode == "projection":
         return (
-            "Projected onto Brainnetome 246 (approximate): the dominant region is shown per input region; "
+            f"Projected onto {_atlas_name(data)} (approximate): the dominant region is shown per input region; "
             "several input regions can share one atlas region and keep their own identity."
         )
     return "Original regions: no Brainnetome mapping is applied."
@@ -176,7 +183,7 @@ def _circle_parcels(
             }
             for key in atlas.index
         ]
-        for side in ("R", "L"):
+        for side in ("R", "M", "L"):  # M: midline regions (cerebellar vermis)
             side_rows = [row for row in rows if row["hemi"] == side]
             side_rows.sort(key=lambda row: (_lobe_rank(row["lobe"], seen_lobes), row["roi_id"]))
             for row in side_rows:
@@ -264,7 +271,7 @@ def explorer_payload(
     ``nodes`` keeps the matrix order (index 1..n, isolates included, colliding
     projections kept apart); ``parcels`` is the drawing order of the circle.
     """
-    from conninfpy.plot.external import preview_external_connectogram
+    from conninfpy.plot.external import has_cerebellum, preview_external_connectogram
 
     label_mode_name = normalize_label_mode(label_mode)
     degree: dict[str, int] = {str(rid): 0 for rid in data.nodes["id"]}
@@ -337,7 +344,7 @@ def explorer_payload(
                 "original": raw_label,
                 "schaefer": bool(meta["schaefer"]),
                 "stem": meta.get("stem", ""),
-                "hemi": hemisphere if hemisphere in ("L", "R") else "",
+                "hemi": hemisphere if hemisphere in ("L", "R", "M") else "",
                 "lobe": lobe,
                 "gyrus": gyrus,
                 "gyrus_name": "",
@@ -392,13 +399,14 @@ def explorer_payload(
     ]
     if atlas is not None and data.mode in ("native", "projection"):
         drawn = sum(1 for parcel in parcels if parcel["kind"] == "atlas")
+        parcel_name = "Brainnetome and SUIT" if has_cerebellum(data) else "Brainnetome"
         notes.append(
-            f"All {len(atlas)} Brainnetome parcels are drawn; {drawn} of them are not part of the input "
+            f"All {len(atlas)} {parcel_name} parcels are drawn; {drawn} of them are not part of the input "
             "and are shown as empty atlas sectors."
         )
     if data.mode == "projection":
         placed = int(data.nodes["bna_id"].notna().sum()) if "bna_id" in data.nodes else 0
-        note = f"{placed} of {len(data.nodes)} regions placed in Brainnetome"
+        note = f"{placed} of {len(data.nodes)} regions placed in {_atlas_name(data)}"
         if "coverage" in data.nodes:
             note += f"; mean labelled coverage {float(data.nodes['coverage'].astype(float).mean()):.0%}"
         if "ambiguous" in data.nodes:
@@ -1658,7 +1666,7 @@ function draw() {
   var full = n.original || n.full || n.label || "";
   if (full && full !== disp && full !== nid) parts.push(full);
   else if (n.full && n.full !== disp && n.full !== full && n.full !== nid) parts.push(n.full);
-  parts.push(n.hemi ? (n.hemi === "L" ? "left hemisphere" : "right hemisphere") : "hemisphere unknown");
+  parts.push(n.hemi ? ({ L: "left hemisphere", R: "right hemisphere", M: "midline" }[n.hemi] || n.hemi) : "hemisphere unknown");
   if (n.lobe) parts.push(n.lobe);
   if (n.gyrus) parts.push(n.gyrus);
   if (n.region && n.region !== n.net) parts.push(n.region);

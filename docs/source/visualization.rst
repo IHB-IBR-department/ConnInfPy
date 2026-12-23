@@ -180,7 +180,17 @@ require an explicit MNI152NLin6Asym declaration. For spheres, the MNI152
 and MNI152NLin2009cAsym options use the supplied coordinates directly
 without registration. Treat those annotations as approximate. The atlas
 grid is consistent with the FSL MNI152 grid, but its header does not
-identify the exact template version. The line above
+identify the exact template version.
+
+Brainnetome has no cerebellar regions, so cerebellar input stays unassigned
+unless you tick **Include cerebellum (SUIT)**. The option appears once the SUIT
+atlas is downloaded (**Data → Atlas metadata**, or ``conninfpy download-atlases
+--atlas suit --accept-licenses``) and is then on by default. It adds 34
+cerebellar regions; where both atlases label a voxel, Brainnetome is used. In
+Python, pass ``cerebellum="anatom"`` to ``prepare_external_connectogram``. The
+annotation page has the same option.
+
+The line above
 the views always shows how many regions were placed, the mean labelled coverage
 and how many are ambiguous or unassigned; **Mapping details** lists them. Two
 regions can project to the same atlas parcel and stay separate regions. Keep

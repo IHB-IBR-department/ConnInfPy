@@ -448,7 +448,7 @@ class TestReportingAndBrainNet(unittest.TestCase):
                 "bna246_hierarchy.csv",
                 "bna246.csv",
                 "atl-Anatom_space-MNI_dseg.nii.gz",
-                "atl-Anatom_space-MNI_dseg.tsv",
+                "atl-Anatom.tsv",
             )
         ):
             out_interp_cb = self.tmp / "interp_methods_cb"

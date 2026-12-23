@@ -707,6 +707,7 @@ class _Codec:
                     _TYPE_TAG: "BrainnetomeReferenceBundled",
                     "resolution_mm": res_mm,
                     "profiles": bool(getattr(value, "profiles", None) is not None),
+                    "cerebellum": "anatom" if prov.get("cerebellum_atlas") else None,
                     "data_dir": self.encode(value.data_dir, hint=f"{hint}_data_dir"),
                     "cache_dir": self.encode(value.cache_dir, hint=f"{hint}_cache_dir"),
                     "provenance": self.encode(dict(prov), hint=f"{hint}_provenance"),
@@ -1033,6 +1034,7 @@ class _Decoder:
                 resolution_mm=int(node.get("resolution_mm", 1)),
                 profiles=bool(node.get("profiles", True)),
                 cache_dir=cache_dir,
+                cerebellum=node.get("cerebellum"),
             )
         if tag == "BrainnetomeReference":
             from conninfpy.atlas.brainnetome import BrainnetomeReference

@@ -188,6 +188,20 @@ def atlas_resource_available(
         return False
 
 
+_CEREBELLAR_FILES = (
+    "atl-Anatom.tsv",
+    "atl-Anatom_space-MNI_dseg.nii.gz",
+    "atl-Buckner7_space-MNI_dseg.nii.gz",
+    "atl-Buckner17.tsv",
+    "atl-Buckner17_space-MNI_dseg.nii.gz",
+)
+
+
+def cerebellar_atlas_available(*, atlas_dir: Optional[Union[str, Path]] = None) -> bool:
+    """Return True when every file behind ``cerebellum="anatom"`` is cached and verified."""
+    return all(atlas_resource_available(name, atlas_dir=atlas_dir) for name in _CEREBELLAR_FILES)
+
+
 def read_bna_hierarchy(*, index: str = "roi_id"):
     """Read a fresh hierarchy table in the requested key order."""
     import pandas as pd

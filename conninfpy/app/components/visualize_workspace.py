@@ -26,6 +26,7 @@ from streamlit.components.v1 import html as st_html
 from conninfpy.app.utils.helpers import is_public_mode
 from conninfpy.plot.explorer import EXPLORER_VERSION, build_explorer_html
 from conninfpy.plot.external import (
+    has_cerebellum,
     detect_matrix_kind,
     prepare_external_connectogram,
     preview_external_connectogram,
@@ -573,6 +574,7 @@ def _render_regions_panel(public: bool):
             help="Projection needs the space of your coordinates or images. Nothing is guessed: "
             "without a selection nothing is projected. Example (visualization/): choose MNI152NLin6Asym for masks/ or parcellation.nii.gz.",
         )
+        spec["cerebellum"] = _cerebellum_control()
 
     if source == _SOURCE_ROI_TABLE:
         spec["rois_file"] = _visualize_file_uploader(
@@ -819,6 +821,28 @@ def _picked_folder(spec: dict[str, Any], kind: str) -> None:
         spec["awaiting"] = True
 
 
+def _cerebellum_control() -> str | None:
+    """Offer the SUIT cerebellum on top of Brainnetome, which has no cerebellar regions."""
+    from conninfpy.atlas.resources import cerebellar_atlas_available
+
+    if not cerebellar_atlas_available():
+        st.caption(
+            "Brainnetome has no cerebellar regions, so cerebellar input stays unassigned. To place it, download "
+            "the SUIT atlas in Data (Atlas metadata) or run "
+            "`conninfpy download-atlases --atlas suit --accept-licenses`."
+        )
+        return None
+    key = _keep_visualize_key("vz_cerebellum")
+    st.session_state.setdefault(key, True)
+    include = st.checkbox(
+        "Include cerebellum (SUIT)",
+        key=key,
+        help="Adds the 34 SUIT cerebellar regions to Brainnetome 246. Where both atlases label a voxel, "
+        "Brainnetome is used. Without it cerebellar regions stay unassigned.",
+    )
+    return "anatom" if include else None
+
+
 def _spec_signature(spec: dict[str, Any]):
     tokens = []
     for key in ("ids_file", "custom_file", "rois_file", "coords_file", "parcel_file", "annotations_file"):
@@ -834,6 +858,7 @@ def _spec_signature(spec: dict[str, Any]):
         spec.get("atlas_choice"),
         bool(spec.get("project")),
         spec.get("space"),
+        spec.get("cerebellum"),
         spec.get("radius"),
         bool(spec.get("use_radius_column")),
         bool(spec.get("order_confirmed")),
@@ -908,7 +933,7 @@ def _prepare(matrix_inputs: dict[str, Any], spec: dict[str, Any]):
                     raise ValueError(
                         "Select the MNI space of the input geometry before projecting to Brainnetome 246."
                     )
-                kwargs.update(project_to="bna", space=spec["space"])
+                kwargs.update(project_to="bna", space=spec["space"], cerebellum=spec.get("cerebellum"))
             elif source == _SOURCE_SPHERES:
                 kwargs.update(project_to="none")
             if source in (_SOURCE_SPHERES, _SOURCE_ROI_TABLE) and spec.get("radius") is not None:
@@ -973,10 +998,11 @@ def _looks_like_bna_ids(ids) -> bool:
 def _render_summary(data) -> None:
     """Counts, coverage and warnings that stay visible when details are collapsed."""
     _table, summary = preview_external_connectogram(data)
+    atlas_name = "Brainnetome 246 + SUIT cerebellum" if has_cerebellum(data) else "Brainnetome 246"
     mode_text = {
         "custom": "original regions (no Brainnetome mapping)",
         "native": "native Brainnetome 246 regions (exact IDs)",
-        "projection": "projected onto Brainnetome 246 (approximate)",
+        "projection": f"projected onto {atlas_name} (approximate)",
     }.get(data.mode, data.mode)
     if data.matrix_type == "pvalue":
         meaning = f"p < {data.alpha:g} ({data.p_type}); unit: {data.inference_unit}; correction: {data.correction}"
@@ -988,7 +1014,7 @@ def _render_summary(data) -> None:
     )
     if data.mode == "projection":
         placed = int(data.nodes["bna_id"].notna().sum())
-        bits = [f"{placed} of {len(data.nodes)} regions placed in Brainnetome"]
+        bits = [f"{placed} of {len(data.nodes)} regions placed in {atlas_name}"]
         if "coverage" in data.nodes:
             bits.append(f"mean labelled coverage {float(data.nodes['coverage'].astype(float).mean()):.0%}")
         ambiguous = int(data.nodes["ambiguous"].sum()) if "ambiguous" in data.nodes else 0

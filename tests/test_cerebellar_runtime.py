@@ -60,7 +60,7 @@ _HAS_CEREBELLAR_CACHE = all(
         "bna246_hierarchy.csv",
         "bna246.csv",
         "atl-Anatom_space-MNI_dseg.nii.gz",
-        "atl-Anatom_space-MNI_dseg.tsv",
+        "atl-Anatom.tsv",
     )
 )
 _CACHE_SKIP_REASON = "Brainnetome/SUIT atlas files not in local cache; run scripts/download_atlases.py"
